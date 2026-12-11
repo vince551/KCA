@@ -149,6 +149,121 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     }
   });
 
+  const reviewSchema = z.object({
+    decision: z.enum(["approved", "rejected"]),
+    reason: z.string().trim().max(500).optional().default("")
+  });
+
+  function requireCoordinator(request, response) {
+    if (!["coordinator", "admin"].includes(request.auth.role)) {
+      response.status(403).json({ error: "coordinator_access_required" });
+      return false;
+    }
+    return true;
+  }
+
+  router.get("/coordinator/guardian-consents", async (request, response) => {
+    if (!requireCoordinator(request, response)) return;
+    try {
+      const result = await pool.query(
+        `SELECT gc.id, gc.child_user_id, gc.guardian_name, gc.consent_text_version,
+                gc.status, gc.created_at,
+                u.full_name AS child_name, u.age, u.school, u.county, u.sub_county, u.ward,
+                u.role AS account_role
+         FROM guardian_consents gc
+         JOIN users u ON u.id = gc.child_user_id
+         WHERE gc.status = 'pending'
+         ORDER BY gc.created_at ASC
+         LIMIT 100`
+      );
+      return response.json({ applications: result.rows });
+    } catch {
+      return response.status(503).json({ error: "consent_review_unavailable" });
+    }
+  });
+
+  router.post("/coordinator/guardian-consents/:consentId/review", async (request, response) => {
+    if (!requireCoordinator(request, response)) return;
+    const params = z.object({ consentId: z.string().uuid() }).safeParse(request.params);
+    const parsed = reviewSchema.safeParse(request.body);
+    if (!params.success || !parsed.success) {
+      return response.status(400).json({ error: "invalid_review_request" });
+    }
+
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const selected = await client.query(
+        `SELECT gc.id, gc.child_user_id, gc.status AS consent_status,
+                u.role AS account_role, u.status AS account_status
+         FROM guardian_consents gc
+         JOIN users u ON u.id = gc.child_user_id
+         WHERE gc.id = $1
+         FOR UPDATE OF gc, u`,
+        [params.data.consentId]
+      );
+      const application = selected.rows[0];
+      if (!application) {
+        await client.query("ROLLBACK");
+        return response.status(404).json({ error: "consent_application_not_found" });
+      }
+      if (application.consent_status !== "pending") {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "consent_application_already_reviewed" });
+      }
+      if (!["public_child", "delegate"].includes(application.account_role)) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "invalid_child_account_role" });
+      }
+
+      const approved = parsed.data.decision === "approved";
+      const activateAccount = approved && application.account_role === "public_child";
+      await client.query(
+        `UPDATE guardian_consents
+         SET status = $1, reviewed_by = $2, reviewed_at = now(),
+             granted_at = CASE WHEN $1 = 'approved' THEN now() ELSE NULL END
+         WHERE id = $3`,
+        [parsed.data.decision, request.auth.user_id, application.id]
+      );
+      if (activateAccount) {
+        await client.query(
+          "UPDATE users SET status = 'active' WHERE id = $1 AND status = 'pending'",
+          [application.child_user_id]
+        );
+      }
+      await client.query(
+        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, $2, 'guardian_consent', $3, $4::jsonb)`,
+        [
+          request.auth.user_id,
+          approved ? "guardian_consent_approved" : "guardian_consent_rejected",
+          application.id,
+          JSON.stringify({
+            account_role: application.account_role,
+            account_activated: activateAccount,
+            reason: parsed.data.reason || null
+          })
+        ]
+      );
+      await client.query("COMMIT");
+      return response.status(200).json({
+        consent: { id: application.id, status: parsed.data.decision },
+        account: {
+          id: application.child_user_id,
+          activated: activateAccount
+        }
+      });
+    } catch {
+      if (client) {
+        try { await client.query("ROLLBACK"); } catch {}
+      }
+      return response.status(503).json({ error: "consent_review_unavailable" });
+    } finally {
+      client?.release();
+    }
+  });
+
   router.get("/me", (request, response) => {
     response.json({ user: { id: request.auth.user_id, role: request.auth.role } });
   });
