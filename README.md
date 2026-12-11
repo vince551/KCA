@@ -25,9 +25,9 @@ npm run build
 ```
 
 ## Important implementation status
-This repository currently contains a **frontend demonstration**, not a live Assembly service. Sign-in is simulated; sample delegates, agenda items, motions and status counts are illustrative. Form submissions are held only in the current browser session. There is no connected database, secure authentication, verified delegate register, real attendance, binding voting, or stakeholder messaging.
+This repository currently contains a **frontend demonstration plus a development API foundation**, not a live Assembly service. The React sign-in and registration screens remain simulated and are not connected to the API. Sample delegates, agenda items, motions and status counts are illustrative; form submissions are held only in the current browser session. A separate development API and Neon database exist, with tested login/session endpoints and a coordinator-only guardian-consent review API. There are no public registration flows, verified delegate register, real attendance, binding voting, or stakeholder messaging.
 
-Do not enter real children's personal information or safeguarding disclosures. Before production use, implement secure authentication and role-based access, data minimisation, consent and retention controls, moderation, audit logs, accessibility testing, and a restricted safeguarding workflow handled by trained and authorised personnel. Safeguarding disclosures must never be routed to public forums or ordinary moderation.
+Do not enter real children's personal information or safeguarding disclosures. The backend is development-only and is not ready for real child records. Before production use, complete frontend integration, registration and recovery, delegate verification, comprehensive resource-level authorisation, data minimisation, consent withdrawal and retention controls, moderation, safeguarding workflows, accessibility testing, and independent security/privacy review. Safeguarding disclosures must never be routed to public forums or ordinary moderation.
 
 Formal parliamentary procedures and standing orders must be checked against the applicable approved governance documents. This independent project does not claim government endorsement, does not replace recognised county or national children's assembly structures, and cannot compel stakeholder action.
 
