@@ -1,0 +1,94 @@
+import React, { useState } from 'react';
+import {
+  ArrowRight, Menu, X, Landmark, ShieldCheck, Users, MessageCircle,
+  Handshake, CalendarDays, FileText, HeartHandshake, ChevronRight,
+  Globe2, BookOpen, Megaphone, Accessibility, LockKeyhole
+} from 'lucide-react';
+import './public-landing.css';
+
+const pillars = [
+  { number:'01', icon:Landmark, title:'Official Assembly Hall', text:'A structured space for verified delegates to prepare for sittings, follow Assembly business and access approved records.', link:'Explore the Assembly' },
+  { number:'02', icon:MessageCircle, title:'Open Child Participation', text:'A welcoming route for children across Mombasa County to raise ideas, share community priorities and take part in consultations.', link:'Make your voice heard' },
+  { number:'03', icon:Handshake, title:'Shared Advocacy & Accountability', text:'A transparent journey from children’s contributions to review, referral, stakeholder response and follow-up.', link:'See how action is tracked' }
+];
+
+export default function PublicLanding({ onEnterWorkspace, onRegister }) {
+  const [menuOpen,setMenuOpen]=useState(false);
+  const closeMenu=()=>setMenuOpen(false);
+  const go=(id)=>{closeMenu();document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});};
+  return <div className="public-site">
+    <div className="public-topline"><span><Globe2 size={13}/> MOMBASA COUNTY · KENYA</span><span>Children’s participation. Shared responsibility.</span></div>
+    <header className="public-header">
+      <a className="public-brand" href="#home" onClick={closeMenu} aria-label="MCCeAS Sauti Yetu home">
+        <span className="public-brand-mark"><Landmark size={25}/></span>
+        <span className="public-brand-copy"><strong>MCCeAS</strong><small>SAUTI YETU</small></span>
+      </a>
+      <button className="public-menu-toggle" onClick={()=>setMenuOpen(!menuOpen)} aria-label={menuOpen?'Close menu':'Open menu'}>{menuOpen?<X/>:<Menu/>}</button>
+      <nav className={menuOpen?'public-nav open':'public-nav'} aria-label="Main navigation">
+        <button onClick={()=>go('home')}>Home</button><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('updates')}>Updates</button><button onClick={()=>go('safety')}>Safety</button>
+        <button className="public-nav-login" onClick={()=>{closeMenu();onEnterWorkspace();}}>Assembly workspace <ArrowRight size={15}/></button>
+      </nav>
+    </header>
+
+    <main id="home">
+      <section className="public-hero">
+        <div className="public-hero-copy">
+          <div className="public-kicker"><span/> A DIGITAL SPACE FOR CHILDREN’S VOICES</div>
+          <h1>Our voices.<br/><em>Our county. Our future.</em></h1>
+          <p className="public-hero-lede">A digital platform for children's representation, participation and accountability across Mombasa County.</p>
+          <div className="public-hero-actions">
+            <button className="public-button primary" onClick={onRegister}>Participate <ArrowRight size={17}/></button>
+            <button className="public-button secondary" onClick={()=>go('pillars')}>Discover the platform</button>
+          </div>
+          <div className="public-hero-note"><ShieldCheck size={17}/> Designed around dignity, safety and meaningful participation.</div>
+        </div>
+        <div className="public-hero-visual" aria-label="Illustration representing children’s participation">
+          <div className="public-orbit orbit-a"/><div className="public-orbit orbit-b"/>
+          <div className="public-seal"><Landmark size={53}/><strong>SAUTI<br/>YETU</strong><small>MCCeAS</small></div>
+          <div className="public-float float-one"><Users size={17}/><span><b>Representation</b><small>Children’s Assembly</small></span></div>
+          <div className="public-float float-two"><MessageCircle size={17}/><span><b>Participation</b><small>Every voice matters</small></span></div>
+          <div className="public-hero-caption">MOMBASA COUNTY CHILDREN E-ASSEMBLY</div>
+        </div>
+        <div className="public-hero-bottom"><span>01 / REPRESENTATION</span><span>02 / PARTICIPATION</span><span>03 / ACCOUNTABILITY</span></div>
+      </section>
+
+      <section className="public-intro" id="about">
+        <div><div className="public-eyebrow">ABOUT THE PLATFORM</div><h2>A place for children to be heard — and taken seriously.</h2></div>
+        <div className="public-intro-copy"><p>MCCeAS is the institutional platform identity. Sauti Yetu is the digital experience that brings Assembly information, open participation and accountability pathways together.</p><p>The first phase is focused on Mombasa County. Public participation is distinct from the formal responsibilities and voting rights of verified Assembly delegates.</p><button className="public-text-link" onClick={()=>go('pillars')}>Explore the three pillars <ArrowRight size={16}/></button></div>
+      </section>
+
+      <section className="public-pillars" id="pillars">
+        <div className="public-section-heading"><div><div className="public-eyebrow">ONE PLATFORM · THREE PATHWAYS</div><h2>How Sauti Yetu works</h2></div><p>Different ways to engage, connected by one commitment: children’s voices deserve a meaningful response.</p></div>
+        <div className="public-pillar-grid">{pillars.map(item=><article className="public-pillar-card" key={item.number}><div className="public-pillar-top"><span>{item.number}</span><item.icon size={23}/></div><h3>{item.title}</h3><p>{item.text}</p><button onClick={item.number==='01'?onEnterWorkspace:()=>go(item.number==='02'?'participate':'updates')}>{item.link}<ArrowRight size={15}/></button></article>)}</div>
+      </section>
+
+      <section className="public-participate" id="participate">
+        <div className="public-participate-icon"><MessageCircle size={26}/></div>
+        <div><div className="public-eyebrow">YOUR VOICE BELONGS HERE</div><h2>Have an idea about your community?</h2><p>Explore participation opportunities and learn how to contribute safely. Public contributions do not automatically become Assembly motions or official decisions.</p></div>
+        <button className="public-button light" onClick={onRegister}>Explore participation <ArrowRight size={16}/></button>
+      </section>
+
+      <section className="public-updates" id="updates">
+        <div className="public-section-heading"><div><div className="public-eyebrow">STAY INFORMED</div><h2>Assembly information & updates</h2></div><span className="public-preview-label">PLATFORM PREVIEW</span></div>
+        <div className="public-update-grid">
+          <article className="public-update-card"><span className="public-update-icon"><CalendarDays size={20}/></span><div><small>ASSEMBLY CALENDAR</small><h3>Upcoming sittings and activities</h3><p>Access the Assembly calendar and check the status of published activities.</p></div><button onClick={onEnterWorkspace}>Open calendar <ChevronRight size={16}/></button></article>
+          <article className="public-update-card"><span className="public-update-icon"><FileText size={20}/></span><div><small>PUBLIC RECORDS</small><h3>Documents and Assembly records</h3><p>Find approved public documents, reports and records when they are published.</p></div><button onClick={onEnterWorkspace}>Explore records <ChevronRight size={16}/></button></article>
+          <article className="public-update-card"><span className="public-update-icon"><HeartHandshake size={20}/></span><div><small>CHILDREN’S PRIORITIES</small><h3>From participation to follow-up</h3><p>Understand how issues may be reviewed, referred and tracked for a response.</p></div><button onClick={()=>go('pillars')}>See the process <ChevronRight size={16}/></button></article>
+        </div>
+        <p className="public-data-note"><span/> This is an early platform demonstration. Calendar entries, records and sample content inside the workspace are illustrative, not official live updates.</p>
+      </section>
+
+      <section className="public-safety" id="safety">
+        <div className="public-safety-icon"><LockKeyhole size={24}/></div>
+        <div><div className="public-eyebrow">SAFETY & PRIVACY FIRST</div><h2>Children’s safety is not an afterthought.</h2><p>Real participation must be supported by appropriate consent, privacy protections, trained safeguarding personnel and clear escalation procedures. Never post private information or safeguarding disclosures in public spaces.</p></div>
+        <button className="public-text-link" onClick={onEnterWorkspace}>Read safety guidance <ArrowRight size={16}/></button>
+      </section>
+    </main>
+
+    <footer className="public-footer">
+      <div className="public-footer-main"><div className="public-brand footer-brand"><span className="public-brand-mark"><Landmark size={23}/></span><span className="public-brand-copy"><strong>MCCeAS</strong><small>SAUTI YETU</small></span></div><p>A digital platform for children's representation, participation and accountability.</p><div className="public-footer-links"><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('safety')}>Safety & privacy</button><button onClick={onEnterWorkspace}>Assembly workspace</button></div></div>
+      <div className="public-footer-bottom"><span>© {new Date().getFullYear()} MCCeAS · Sauti Yetu</span><span>Independent digital platform concept · Mombasa County, Kenya</span></div>
+      <div className="public-disclaimer"><Accessibility size={14}/> This platform is a demonstration and does not claim government endorsement or replace recognised Assembly structures.</div>
+    </footer>
+  </div>;
+}
