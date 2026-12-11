@@ -83,7 +83,7 @@ test("login creates an opaque session and logout requires the session CSRF token
     const setCookie = login.headers.get("set-cookie");
     assert.match(setCookie, /HttpOnly/i);
     assert.match(setCookie, /Secure/i);
-    assert.match(setCookie, /SameSite=Strict/i);
+    assert.match(setCookie, /SameSite=None/i);
     const cookie = setCookie.split(";")[0];
 
     const me = await fetch(`${baseUrl}/auth/me`, { headers: { cookie } });
