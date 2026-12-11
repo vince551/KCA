@@ -253,6 +253,194 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     return true;
   }
 
+  function requirePermissionForRoute(request, response, permission) {
+    if (!hasPermission(request.auth.role, permission)) {
+      response.status(403).json({ error: "permission_denied" });
+      return false;
+    }
+    return true;
+  }
+
+  const accountFiltersSchema = z.object({
+    role: z.enum(["public_child", "delegate", "speaker", "clerk", "coordinator", "stakeholder", "admin"]).optional(),
+    status: z.enum(["pending", "active", "suspended", "archived"]).optional(),
+    q: z.string().trim().max(100).optional().default("")
+  });
+
+  router.get("/admin/accounts", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "accounts:manage")) return;
+    const filters = accountFiltersSchema.safeParse(request.query);
+    if (!filters.success) return response.status(400).json({ error: "invalid_account_filters" });
+    try {
+      const result = await pool.query(
+        `SELECT id, full_name, role, status, email_normalized, organisation,
+                county, sub_county, ward, created_at, last_login_at
+         FROM users
+         WHERE ($1::account_role IS NULL OR role = $1::account_role)
+           AND ($2::account_status IS NULL OR status = $2::account_status)
+           AND ($3 = '' OR full_name ILIKE '%' || $3 || '%'
+                OR COALESCE(email_normalized, '') ILIKE '%' || $3 || '%')
+         ORDER BY created_at DESC
+         LIMIT 100`,
+        [filters.data.role || null, filters.data.status || null, filters.data.q]
+      );
+      return response.json({ accounts: result.rows });
+    } catch {
+      return response.status(503).json({ error: "account_list_unavailable" });
+    }
+  });
+
+  const accountIdSchema = z.object({ userId: z.string().uuid() });
+  const accountStatusSchema = z.object({ status: z.enum(["active", "suspended"]) });
+  const accountRoleSchema = z.object({
+    role: z.enum(["public_child", "delegate", "speaker", "clerk", "coordinator", "stakeholder", "admin"]),
+    reason: z.string().trim().min(3).max(500)
+  });
+
+  router.patch("/admin/accounts/:userId/status", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "accounts:manage")) return;
+    const params = accountIdSchema.safeParse(request.params);
+    const body = accountStatusSchema.safeParse(request.body);
+    if (!params.success || !body.success) return response.status(400).json({ error: "invalid_account_status_request" });
+    if (params.data.userId === request.auth.user_id && body.data.status !== "active") {
+      return response.status(409).json({ error: "cannot_suspend_own_account" });
+    }
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const selected = await client.query(
+        "SELECT id, role, status FROM users WHERE id = $1 FOR UPDATE",
+        [params.data.userId]
+      );
+      const target = selected.rows[0];
+      if (!target) {
+        await client.query("ROLLBACK");
+        return response.status(404).json({ error: "account_not_found" });
+      }
+      if (target.role === "admin" && target.status === "active" && body.data.status === "suspended") {
+        const count = await client.query(
+          "SELECT count(*)::int AS active_admins FROM users WHERE role = 'admin' AND status = 'active'"
+        );
+        if (count.rows[0].active_admins <= 1) {
+          await client.query("ROLLBACK");
+          return response.status(409).json({ error: "cannot_suspend_last_active_admin" });
+        }
+      }
+      await client.query("UPDATE users SET status = $1, updated_at = now() WHERE id = $2", [body.data.status, target.id]);
+      await client.query(
+        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, $2, 'user', $3, $4::jsonb)`,
+        [request.auth.user_id, body.data.status === "suspended" ? "account_suspended" : "account_reactivated",
+         target.id, JSON.stringify({ previous_status: target.status, new_status: body.data.status })]
+      );
+      await client.query("COMMIT");
+      return response.json({ account: { id: target.id, status: body.data.status } });
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "account_status_update_unavailable" });
+    } finally {
+      client?.release();
+    }
+  });
+
+  router.patch("/admin/accounts/:userId/role", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "roles:manage")) return;
+    const params = accountIdSchema.safeParse(request.params);
+    const body = accountRoleSchema.safeParse(request.body);
+    if (!params.success || !body.success) return response.status(400).json({ error: "invalid_account_role_request" });
+    if (params.data.userId === request.auth.user_id) {
+      return response.status(409).json({ error: "cannot_change_own_role" });
+    }
+    if (body.data.role === "admin" && request.auth.role !== "admin") {
+      return response.status(403).json({ error: "administrator_authority_required" });
+    }
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const selected = await client.query(
+        "SELECT id, role, status FROM users WHERE id = $1 FOR UPDATE",
+        [params.data.userId]
+      );
+      const target = selected.rows[0];
+      if (!target) {
+        await client.query("ROLLBACK");
+        return response.status(404).json({ error: "account_not_found" });
+      }
+      if (target.role === "admin" && target.status === "active" && body.data.role !== "admin") {
+        const count = await client.query(
+          "SELECT count(*)::int AS active_admins FROM users WHERE role = 'admin' AND status = 'active'"
+        );
+        if (count.rows[0].active_admins <= 1) {
+          await client.query("ROLLBACK");
+          return response.status(409).json({ error: "cannot_demote_last_active_admin" });
+        }
+      }
+      await client.query("UPDATE users SET role = $1, updated_at = now() WHERE id = $2", [body.data.role, target.id]);
+      await client.query(
+        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'account_role_changed', 'user', $2, $3::jsonb)`,
+        [request.auth.user_id, target.id, JSON.stringify({
+          previous_role: target.role, new_role: body.data.role, reason: body.data.reason
+        })]
+      );
+      await client.query("COMMIT");
+      return response.json({ account: { id: target.id, role: body.data.role } });
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "account_role_update_unavailable" });
+    } finally {
+      client?.release();
+    }
+  });
+
+  const delegateVerificationSchema = z.object({
+    verificationReference: z.string().trim().min(3).max(120),
+    notes: z.string().trim().max(500).optional().default("")
+  });
+
+  router.post("/coordinator/delegates/:userId/verify", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "delegates:verify")) return;
+    const params = accountIdSchema.safeParse(request.params);
+    const body = delegateVerificationSchema.safeParse(request.body);
+    if (!params.success || !body.success) return response.status(400).json({ error: "invalid_delegate_verification" });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const selected = await client.query(
+        "SELECT id, role, status FROM users WHERE id = $1 FOR UPDATE",
+        [params.data.userId]
+      );
+      const candidate = selected.rows[0];
+      if (!candidate) {
+        await client.query("ROLLBACK");
+        return response.status(404).json({ error: "account_not_found" });
+      }
+      if (candidate.role !== "public_child" || candidate.status !== "active") {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "account_not_eligible_for_delegate_verification" });
+      }
+      await client.query("UPDATE users SET role = 'delegate', updated_at = now() WHERE id = $1", [candidate.id]);
+      await client.query(
+        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES ($1, 'delegate_verified', 'user', $2, $3::jsonb)`,
+        [request.auth.user_id, candidate.id, JSON.stringify({
+          verification_reference: body.data.verificationReference,
+          notes: body.data.notes || null
+        })]
+      );
+      await client.query("COMMIT");
+      return response.json({ account: { id: candidate.id, role: "delegate", status: "active" } });
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "delegate_verification_unavailable" });
+    } finally {
+      client?.release();
+    }
+  });
+
   router.get("/coordinator/guardian-consents", async (request, response) => {
     if (!requireCoordinator(request, response)) return;
     try {
