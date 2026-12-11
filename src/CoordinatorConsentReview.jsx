@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { ArrowRight, Check, RefreshCw, ShieldCheck, X } from 'lucide-react';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/, '');
@@ -26,7 +26,6 @@ export default function CoordinatorConsentReview({ onClose, notify }) {
     finally { setBusy(false); }
   }, []);
 
-  useEffect(() => { loadQueue(); }, [loadQueue]);
 
   const login = async event => {
     event.preventDefault(); setBusy(true); setError('');
@@ -53,7 +52,7 @@ export default function CoordinatorConsentReview({ onClose, notify }) {
     try {
       const response = await fetch(`${API_BASE}/auth/coordinator/guardian-consents/${application.id}/review`, {
         method: 'POST', credentials: 'include',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
         body: JSON.stringify({ decision, reason: note || '' })
       });
       const data = await response.json().catch(() => ({}));
