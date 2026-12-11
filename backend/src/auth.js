@@ -231,9 +231,9 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(hashtext('sauti_yetu_initial_admin_bootstrap'))");
       const existingAdmin = await client.query(
-        "SELECT count(*)::int AS active_admins FROM users WHERE role = 'admin' AND status = 'active'"
+        "SELECT count(*)::int AS existing_admins FROM users WHERE role = 'admin'"
       );
-      if (existingAdmin.rows[0].active_admins > 0) {
+      if (existingAdmin.rows[0].existing_admins > 0) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "initial_admin_already_provisioned" });
       }
