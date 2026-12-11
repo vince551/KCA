@@ -10,8 +10,10 @@ export function migrationChecksum(sql) {
 }
 
 export function normalizeMigrationSql(sql) {
+  // Migration files may begin with SQL comments before their transaction wrapper.
+  // Strip only a leading BEGIN after whitespace/comments, then the trailing COMMIT.
   return sql
-    .replace(/^\s*BEGIN\s*;?/i, "")
+    .replace(/^(?:(?:\s+)|(?:--[^\n]*(?:\n|$))|(?:\/\*[\s\S]*?\*\/))*BEGIN\s*;?/i, "")
     .replace(/COMMIT\s*;?\s*$/i, "")
     .trim();
 }
