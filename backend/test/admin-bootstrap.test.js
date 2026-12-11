@@ -21,7 +21,7 @@ function makePool(activeAdmins = 0) {
       return {
         async query(sql) {
           statements.push(sql);
-          if (sql.includes("SELECT count(*)::int AS active_admins")) return { rows: [{ active_admins: activeAdmins }] };
+          if (sql.includes("SELECT count(*)::int AS existing_admins")) return { rows: [{ existing_admins: activeAdmins }] };
           if (sql.includes("SELECT id FROM users WHERE email_normalized")) return { rows: [], rowCount: 0 };
           if (sql.includes("INSERT INTO users")) return { rows: [{ id: userId }] };
           return { rows: [] };
