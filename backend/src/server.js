@@ -1,0 +1,106 @@
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import pg from "pg";
+import { z } from "zod";
+
+const { Pool } = pg;
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  DATABASE_URL: z.string().trim().optional().default(""),
+  DATABASE_SSL: z.enum(["true", "false"]).default("false"),
+  CORS_ORIGINS: z.string().default("http://localhost:5173")
+});
+
+export function loadConfig(source = process.env) {
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) {
+    throw new Error("Invalid API environment configuration.");
+  }
+
+  const config = parsed.data;
+  return {
+    ...config,
+    corsOrigins: config.CORS_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean)
+  };
+}
+
+export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"] } = {}) {
+  const app = express();
+
+  app.disable("x-powered-by");
+  app.use(helmet());
+  app.use(cors({
+    credentials: true,
+    origin(origin, callback) {
+      // Non-browser clients do not send Origin. Browser origins must be allowlisted.
+      if (!origin || corsOrigins.includes(origin)) return callback(null, true);
+      return callback(new Error("Origin not allowed"));
+    }
+  }));
+  app.use(express.json({ limit: "100kb" }));
+
+  app.get("/health/live", (_request, response) => {
+    response.status(200).json({ status: "ok", service: "sauti-yetu-api" });
+  });
+
+  app.get("/health/ready", async (_request, response) => {
+    if (!pool) {
+      return response.status(503).json({ status: "not_ready", reason: "database_not_configured" });
+    }
+
+    try {
+      await pool.query("SELECT 1");
+      return response.status(200).json({ status: "ready", database: "connected" });
+    } catch {
+      return response.status(503).json({ status: "not_ready", reason: "database_unavailable" });
+    }
+  });
+
+  app.use((_request, response) => {
+    response.status(404).json({ error: "not_found" });
+  });
+
+  app.use((error, _request, response, _next) => {
+    if (error?.message === "Origin not allowed") {
+      return response.status(403).json({ error: "origin_not_allowed" });
+    }
+    if (error instanceof SyntaxError && "body" in error) {
+      return response.status(400).json({ error: "invalid_json" });
+    }
+    return response.status(500).json({ error: "internal_server_error" });
+  });
+
+  return app;
+}
+
+export function createPool(config) {
+  if (!config.DATABASE_URL) return null;
+  return new Pool({
+    connectionString: config.DATABASE_URL,
+    ssl: config.DATABASE_SSL === "true" ? { rejectUnauthorized: true } : undefined,
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000
+  });
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  const config = loadConfig();
+  const pool = createPool(config);
+  const app = createApp({ pool, corsOrigins: config.corsOrigins });
+  const server = app.listen(config.PORT, () => {
+    process.stdout.write(`Sauti Yetu API listening on port ${config.PORT}\n`);
+  });
+
+  const shutdown = async () => {
+    server.close();
+    if (pool) await pool.end();
+  };
+
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+}
