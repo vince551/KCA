@@ -1,4 +1,4 @@
-name: Frontend build check
+name: Application checks
 
 on:
   push:
@@ -11,7 +11,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  frontend:
+    name: Frontend build
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -20,7 +21,25 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install dependencies
+      - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
       - name: Build frontend
         run: npm run build
+
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install API dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run API tests
+        run: npm test
