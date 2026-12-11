@@ -83,6 +83,8 @@ test("login creates an opaque session and logout requires the session CSRF token
     assert.equal(login.status, 200);
     const body = await login.json();
     assert.equal(body.user.role, "coordinator");
+    assert.ok(body.user.permissions.includes("children:review"));
+    assert.equal(body.user.permissions.includes("votes:cast"), false);
     assert.ok(body.csrfToken);
     const setCookie = login.headers.get("set-cookie");
     assert.match(setCookie, /HttpOnly/i);
@@ -93,7 +95,7 @@ test("login creates an opaque session and logout requires the session CSRF token
     const me = await fetch(`${baseUrl}/auth/me`, { headers: { cookie } });
     assert.equal(me.status, 200);
     const restored = await me.json();
-    assert.deepEqual(restored.user, { id: user.id, name: user.full_name, role: "coordinator" });
+    assert.deepEqual(restored.user, { id: user.id, name: user.full_name, role: "coordinator", permissions: body.user.permissions });
     assert.ok(restored.csrfToken);
 
     const blockedLogout = await fetch(`${baseUrl}/auth/logout`, {
