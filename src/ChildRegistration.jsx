@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/, '');
 
 export default function ChildRegistration({ onClose, notify }) {
   const [form, setForm] = useState({
