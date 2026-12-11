@@ -14,7 +14,8 @@ const envSchema = z.object({
   DATABASE_URL: z.string().trim().optional().default(""),
   DATABASE_SSL: z.enum(["true", "false"]).default("false"),
   CORS_ORIGINS: z.string().default("http://localhost:5173"),
-  AUTH_FINGERPRINT_SECRET: z.string().optional().default("")
+  AUTH_FINGERPRINT_SECRET: z.string().optional().default(""),
+  ADMIN_BOOTSTRAP_TOKEN: z.string().optional().default("")
 });
 
 export function loadConfig(source = process.env) {
@@ -48,7 +49,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
   app.set("trust proxy", 1);
 
   if (pool) {
-    app.use("/auth", createAuthRouter({ pool, production, fingerprintSecret }));
+    app.use("/auth", createAuthRouter({ pool, production, fingerprintSecret, bootstrapToken: process.env.ADMIN_BOOTSTRAP_TOKEN || "" }));
   }
 
   app.get("/health/live", (_request, response) => {
