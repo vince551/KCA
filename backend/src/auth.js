@@ -187,7 +187,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
 
       const passphraseHash = await argon2.hash(input.passphrase, { type: argon2.argon2id });
       const loginId = `SY-${randomBytes(4).toString("hex").toUpperCase()}`;
-      const loginIdHash = digest(loginId);
+      const loginIdHash = digest(loginId.toLowerCase());
       const encryptedPhone = encryptPhone(phone, fingerprintSecret);
       client = await pool.connect();
       await client.query("BEGIN");
