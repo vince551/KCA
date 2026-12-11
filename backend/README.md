@@ -2,7 +2,7 @@
 
 ## Current implementation status
 
-The repository began as a React 18 + Vite frontend demonstration. The frontend sign-in and registration interactions remain simulated and are not connected to the API. The development API now includes a tested authentication foundation (Argon2id credential verification, opaque server-side sessions, secure cookies, CSRF checks, login throttling, and active-account enforcement). No public registration, guardian-consent approval, verified delegate registry, live attendance, binding vote, or stakeholder messaging is enabled.
+The repository began as a React 18 + Vite frontend demonstration. The frontend sign-in and registration interactions remain simulated and are not connected to the API. The development API now includes tested authentication and coordinator consent-review foundations (Argon2id credential verification, opaque server-side sessions, secure cookies, CSRF checks, login throttling, active-account enforcement, and audited guardian-consent decisions). Public registration, delegate verification, live attendance, binding voting, and stakeholder messaging are not enabled.
 
 The repository includes an initial Express API with liveness/readiness endpoints, PostgreSQL pool support, environment validation, security headers, CORS allowlisting, and automated health tests. A separate Neon development database (`sauti-yetu-dev`) has four checked-in SQL migrations applied and recorded in its migration ledger. The Render development API (`sauti-yetu-dev-api`) is deployed from `main` and configured to use that database. The deployment is a development foundation only. The API authentication endpoints are implemented, but no real accounts have been seeded and no public registration or production workflows are enabled.
 
@@ -44,11 +44,13 @@ Use UUIDs for externally exposed record identifiers. Foreign keys use restrictiv
 - `POST /auth/login` accepts an email/password for adult roles or a generated child login ID/passphrase for child roles. It verifies Argon2id hashes and allows only `active` accounts.
 - `GET /auth/me` returns the authenticated user's UUID and server-held role.
 - `POST /auth/logout` revokes the current server-side session and requires the session-bound `X-CSRF-Token`.
+- `GET /auth/coordinator/guardian-consents` lists up to 100 pending consent applications for coordinator/admin accounts only.
+- `POST /auth/coordinator/guardian-consents/:consentId/review` accepts `approved` or `rejected`; decisions are transactional and append an audit event. Approval activates only `public_child` accounts. Delegate accounts stay pending.
 - Successful login sets an opaque, HttpOnly, SameSite=Strict session cookie. Only its SHA-256 digest is stored in `auth_sessions`; the CSRF token is also stored only as a digest.
 - Sessions have an eight-hour absolute lifetime and a 30-minute idle timeout. Login attempts are counted by keyed account/network fingerprints; configure `AUTH_FINGERPRINT_SECRET` to a random secret of at least 32 characters in the API environment.
 - Login failures use a generic response. Pending, suspended, and archived accounts cannot sign in.
 
-This is an authentication foundation, not a complete account lifecycle. There is deliberately no public registration, password recovery, guardian approval, delegate promotion, email verification, or admin account-management endpoint yet. The frontend is not wired to these routes. Do not create production or child accounts until those workflows and safeguarding controls are independently reviewed.
+This is an authentication and limited account-review foundation, not a complete account lifecycle. Public registration, password recovery, guardian consent capture/withdrawal, delegate promotion, adult email verification, and general admin account management are not implemented. The frontend is not wired to these routes. Do not create production or child accounts until the remaining workflows and safeguarding controls are independently reviewed.
 
 ### Child and delegate accounts
 
@@ -117,7 +119,7 @@ A public child cannot enter the official hall or vote. A stakeholder cannot quer
 1. `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` — implemented development authentication foundation.
 2. `POST /auth/child/register` — pending child profile; guardian consent workflow; never activates without approved consent.
 3. `POST /auth/recovery` — verified guardian/adult recovery process.
-4. `POST /coordinator/children/:id/verify-delegate` — audited role upgrade on the existing account.
+4. `POST /coordinator/children/:id/verify-delegate` — audited role upgrade on the existing account (not yet implemented).
 5. `GET/POST /public/concerns` — moderated public participation with safeguarding routing separated.
 6. `GET/POST /clerk/sittings`, `GET/POST /clerk/motions` — authorised sitting administration.
 7. `POST /motions/:id/debate-requests`, `POST /debate-requests/:id/decision` — queue management.
@@ -128,7 +130,7 @@ A public child cannot enter the official hall or vote. A stakeholder cannot quer
 
 - Re-run the migration runner against the Neon development database using its private `DATABASE_URL`; verify it reports all three migrations already applied and that checksums match.
 - Unit-test role and resource-level access for every endpoint, including negative tests.
-- Test guardian consent pending/approved/withdrawn transitions and delegate upgrade.
+- Test guardian consent pending/approved/rejected transitions, coordinator-only access, and delegate upgrade (the withdrawal and delegate-upgrade workflows remain outstanding).
 - Test account enumeration resistance, rate limits, session rotation, CSRF and revocation.
 - Test concurrent duplicate votes and voting-window boundaries.
 - Verify public/stakeholder SQL projections cannot expose child identities or restricted narratives.
@@ -172,4 +174,4 @@ Treat applied migration files as immutable. Make schema changes in a new, sequen
 
 ## Not yet implemented
 
-Four SQL migrations have been applied to the separate Neon development database and verified in its migration ledger. The repository's Node.js migration runner has passed CI tests, but has not yet been executed by its own process against that database. The Render API is development-only; no production database or production deployment is configured. Authentication endpoints exist, but registration, consent verification, password recovery, full role/resource middleware, Jitsi integration and the PDF pipeline remain future work. Do not connect real child data until these controls have been implemented and independently reviewed.
+Four SQL migrations have been applied to the separate Neon development database and verified in its migration ledger. The repository's Node.js migration runner has passed CI tests, but has not yet been executed by its own process against that database. The Render API is development-only; no production database or production deployment is configured. Login/session endpoints and a coordinator-only guardian-consent review/activation API are implemented, but registration, consent capture/withdrawal, delegate verification, password recovery, comprehensive role/resource middleware, Jitsi integration and the PDF pipeline remain future work. Do not connect real child data until these controls have been implemented and independently reviewed.
