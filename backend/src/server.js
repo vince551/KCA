@@ -45,7 +45,13 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
   }));
   app.use(express.json({ limit: "100kb" }));
 
-  app.set("trust proxy", 1);\n\n  if (pool) {\n    app.use("/auth", createAuthRouter({ pool, production, fingerprintSecret }));\n  }\n\n  app.get("/health/live", (_request, response) => {
+  app.set("trust proxy", 1);
+
+  if (pool) {
+    app.use("/auth", createAuthRouter({ pool, production, fingerprintSecret }));
+  }
+
+  app.get("/health/live", (_request, response) => {
     response.status(200).json({ status: "ok", service: "sauti-yetu-api" });
   });
 
