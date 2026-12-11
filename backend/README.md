@@ -201,3 +201,15 @@ Treat applied migration files as immutable. Make schema changes in a new, sequen
 ## Not yet implemented
 
 Four SQL migrations have been applied to the separate Neon development database and verified in its migration ledger. The repository's Node.js migration runner has passed CI tests, but has not yet been executed by its own process against that database. The Render API is development-only; no production database or production deployment is configured. Login/session endpoints and a coordinator-only guardian-consent review/activation API are implemented, but registration, consent capture/withdrawal, delegate verification, password recovery, comprehensive role/resource middleware, Jitsi integration and the PDF pipeline remain future work. Do not connect real child data until these controls have been implemented and independently reviewed.
+
+
+## One-time initial administrator provisioning
+
+The API supports a one-time bootstrap endpoint at `POST /auth/bootstrap/first-admin`. It creates the first active administrator only when no active administrator exists. It is protected by a temporary high-entropy `ADMIN_BOOTSTRAP_TOKEN` held only in the Render API environment; the browser must never receive this token.
+
+1. Generate a separate random secret of at least 32 characters and set it as `ADMIN_BOOTSTRAP_TOKEN` in the Render API environment.
+2. After the service restarts, send one HTTPS POST to `/auth/bootstrap/first-admin` with header `x-admin-bootstrap-token` and JSON fields `fullName`, `email`, and `password`. Use the intended administrator's verified work email and a unique password of at least 12 characters.
+3. The API hashes the password with Argon2id, serializes competing bootstrap attempts with a PostgreSQL advisory transaction lock, creates an active `admin` account, and writes an audit event.
+4. Immediately remove `ADMIN_BOOTSTRAP_TOKEN` from Render and redeploy/restart the API. The endpoint also refuses to create another initial administrator once one is active.
+
+The endpoint does not grant admin access based on an email address, does not expose the bootstrap secret in frontend code, and does not accept a phone number as an authentication credential. Do not send the bootstrap token or password in chat, source control, query strings, or logs. The administrator should sign in through the official-account login using the verified email and password. This provisioning path is for the first administrator only; subsequent staff accounts must be created through an authenticated, audited administrator workflow.
