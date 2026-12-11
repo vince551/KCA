@@ -67,7 +67,7 @@ function App() {
         setName(data.user.name || 'Sauti Yetu user');
         setRole(roleLabels[data.user.role] || 'Account holder');
         setAccountRole(data.user.role || '');
-        setPermissions(data.user.permissions || []);
+        setPermissions(Array.isArray(data.user.permissions) ? data.user.permissions : ['workspace:read', 'forums:read', 'proposals:read', 'proposals:create']);
         setCsrfToken(data.csrfToken || '');
         setSignedIn(true);
         setExperience('workspace');
@@ -94,7 +94,7 @@ function App() {
       setName(data.user?.name || 'Sauti Yetu user');
       setRole(roleLabels[data.user?.role] || 'Account holder');
       setAccountRole(data.user?.role || '');
-      setPermissions(data.user?.permissions || []);
+      setPermissions(Array.isArray(data.user?.permissions) ? data.user.permissions : ['workspace:read', 'forums:read', 'proposals:read', 'proposals:create']);
       setCsrfToken(data.csrfToken || '');
       setSignedIn(true);
       setExperience('workspace');
