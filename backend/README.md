@@ -137,6 +137,27 @@ npm start
 
 The API listens on port 4000 by default. Check `GET /health/live` for process liveness and `GET /health/ready` for database readiness. Readiness returns HTTP 503 until `DATABASE_URL` is configured and reachable. Set `DATABASE_SSL=true` only when the database provider requires verified TLS. Never commit the real `.env` file.
 
+## Database migrations
+
+The migration runner applies numbered SQL files in `database/migrations/` in filename order.
+
+After setting `DATABASE_URL` in `backend/.env` and confirming it points to a disposable development database, run:
+
+```bash
+cd backend
+npm install
+npm run migrate
+```
+
+The runner:
+- Takes a PostgreSQL advisory lock to prevent concurrent migration processes.
+- Creates `sauti_yetu_schema_migrations` to record applied migration names and SHA-256 checksums.
+- Applies each migration and its ledger entry in the same database transaction.
+- Verifies checksums and refuses to silently rerun an edited migration.
+- Rolls back a failed migration and exits with a non-zero status.
+
+Treat applied migration files as immutable. Make schema changes in a new, sequentially numbered SQL file. Back up any database containing data before applying schema changes. The runner does not seed sample accounts or child data.
+
 ## Not yet implemented
 
 The PostgreSQL schema has not yet been applied by a migrations runner, and no production database credentials or deployment are configured. Authentication/session endpoints, consent verification, role middleware, Jitsi integration and the PDF pipeline remain future work. Do not connect real child data until these controls have been implemented and independently reviewed.
