@@ -7,6 +7,7 @@ import {
   PanelLeftClose
 } from 'lucide-react';
 import { agenda, motions as initialMotions, forums as initialForums, members } from './data';
+import PublicLanding from './PublicLanding.jsx';
 
 const navGroups = [
   { label: 'WORKSPACE', items: [
@@ -19,6 +20,7 @@ const navGroups = [
 ];
 
 function App() {
+  const [experience, setExperience] = useState('public');
   const [active, setActive] = useState('Overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
@@ -54,6 +56,8 @@ function App() {
   const pageDescription = active === 'Overview'
     ? 'Here is what is happening across the Mombasa County Children E-Assembly.'
     : descriptions[active] || 'A shared space for children to participate, deliberate and follow up on issues that matter.';
+
+  if (experience === 'public') return <PublicLanding onEnterWorkspace={() => setExperience('workspace')} onRegister={() => { setExperience('workspace'); setModal('register'); }} />;
 
   return <div className="app-shell">
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
