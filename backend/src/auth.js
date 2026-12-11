@@ -5,7 +5,8 @@ import { z } from "zod";
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(200),
-  secret: z.string().min(8).max(256)
+  secret: z.string().min(8).max(256),
+  accountType: z.enum(["child", "official"]).optional()
 });
 
 const SESSION_COOKIE = "sauti_yetu_session";
@@ -76,7 +77,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
 
       const childHash = digest(identifier);
       const account = await pool.query(
-        `SELECT id, role, status, email_normalized, password_hash, passphrase_hash
+        `SELECT id, full_name, role, status, email_normalized, password_hash, passphrase_hash
          FROM users
          WHERE email_normalized = $1 OR child_login_id_hash = $2
          LIMIT 1`,
@@ -84,7 +85,10 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       );
       const user = account.rows[0];
       let valid = false;
-      if (user && user.status === "active") {
+      const roleMatches = !parsed.data.accountType || (parsed.data.accountType === "child"
+        ? ["public_child", "delegate", "speaker"].includes(user?.role)
+        : ["clerk", "coordinator", "stakeholder", "admin"].includes(user?.role));
+      if (user && user.status === "active" && roleMatches) {
         const storedHash = ["public_child", "delegate"].includes(user.role)
           ? user.passphrase_hash
           : user.password_hash;
@@ -112,7 +116,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
 
       response.cookie(SESSION_COOKIE, sessionToken, cookieOptions(production, SESSION_TTL_MS));
       return response.status(200).json({
-        user: { id: user.id, role: user.role },
+        user: { id: user.id, name: user.full_name, role: user.role },
         csrfToken,
         expiresAt: expiresAt.toISOString()
       });
@@ -207,7 +211,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     try {
       const result = await pool.query(
         `SELECT s.id AS session_id, s.user_id, s.csrf_token_hash, s.expires_at,
-                u.role, u.status
+                u.role, u.status, u.full_name
          FROM auth_sessions s
          JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = $1 AND s.revoked_at IS NULL
@@ -350,8 +354,23 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     }
   });
 
-  router.get("/me", (request, response) => {
-    response.json({ user: { id: request.auth.user_id, role: request.auth.role } });
+  router.get("/me", async (request, response) => {
+    try {
+      // Rotate the CSRF token on session restoration so a page refresh never
+      // requires storing the previous token in browser storage.
+      const csrfToken = randomBytes(32).toString("base64url");
+      await pool.query(
+        "UPDATE auth_sessions SET csrf_token_hash = $1 WHERE id = $2",
+        [digest(csrfToken), request.auth.session_id]
+      );
+      return response.json({
+        user: { id: request.auth.user_id, name: request.auth.full_name, role: request.auth.role },
+        csrfToken,
+        expiresAt: request.auth.expires_at
+      });
+    } catch {
+      return response.status(503).json({ error: "authentication_unavailable" });
+    }
   });
 
   router.post("/logout", async (request, response) => {
