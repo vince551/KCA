@@ -4,6 +4,7 @@ import cors from "cors";
 import helmet from "helmet";
 import pg from "pg";
 import { z } from "zod";
+import { createAuthRouter } from "./auth.js";
 
 const { Pool } = pg;
 
@@ -12,7 +13,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   DATABASE_URL: z.string().trim().optional().default(""),
   DATABASE_SSL: z.enum(["true", "false"]).default("false"),
-  CORS_ORIGINS: z.string().default("http://localhost:5173")
+  CORS_ORIGINS: z.string().default("http://localhost:5173"),
+  AUTH_FINGERPRINT_SECRET: z.string().optional().default("")
 });
 
 export function loadConfig(source = process.env) {
@@ -28,7 +30,7 @@ export function loadConfig(source = process.env) {
   };
 }
 
-export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"] } = {}) {
+export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"], production = false, fingerprintSecret = "" } = {}) {
   const app = express();
 
   app.disable("x-powered-by");
@@ -43,7 +45,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
   }));
   app.use(express.json({ limit: "100kb" }));
 
-  app.get("/health/live", (_request, response) => {
+  app.set("trust proxy", 1);\n\n  if (pool) {\n    app.use("/auth", createAuthRouter({ pool, production, fingerprintSecret }));\n  }\n\n  app.get("/health/live", (_request, response) => {
     response.status(200).json({ status: "ok", service: "sauti-yetu-api" });
   });
 
@@ -91,7 +93,7 @@ export function createPool(config) {
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const config = loadConfig();
   const pool = createPool(config);
-  const app = createApp({ pool, corsOrigins: config.corsOrigins });
+  const app = createApp({ pool, corsOrigins: config.corsOrigins, production: config.NODE_ENV === "production", fingerprintSecret: config.AUTH_FINGERPRINT_SECRET });
   const server = app.listen(config.PORT, () => {
     process.stdout.write(`Sauti Yetu API listening on port ${config.PORT}\n`);
   });
