@@ -31,7 +31,7 @@ export function loadConfig(source = process.env) {
   };
 }
 
-export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"], production = false, fingerprintSecret = "" } = {}) {
+export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"], production = false, fingerprintSecret = "", bootstrapToken = "" } = {}) {
   const app = express();
 
   app.disable("x-powered-by");
@@ -49,7 +49,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
   app.set("trust proxy", 1);
 
   if (pool) {
-    app.use("/auth", createAuthRouter({ pool, production, fingerprintSecret, bootstrapToken: process.env.ADMIN_BOOTSTRAP_TOKEN || "" }));
+    app.use("/auth", createAuthRouter({ pool, production, fingerprintSecret, bootstrapToken }));
   }
 
   app.get("/health/live", (_request, response) => {
@@ -100,7 +100,7 @@ export function createPool(config) {
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const config = loadConfig();
   const pool = createPool(config);
-  const app = createApp({ pool, corsOrigins: config.corsOrigins, production: config.NODE_ENV === "production", fingerprintSecret: config.AUTH_FINGERPRINT_SECRET });
+  const app = createApp({ pool, corsOrigins: config.corsOrigins, production: config.NODE_ENV === "production", fingerprintSecret: config.AUTH_FINGERPRINT_SECRET, bootstrapToken: config.ADMIN_BOOTSTRAP_TOKEN });
   const server = app.listen(config.PORT, () => {
     process.stdout.write(`Sauti Yetu API listening on port ${config.PORT}\n`);
   });
