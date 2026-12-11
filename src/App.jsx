@@ -4,7 +4,7 @@ import {
   ChevronRight, CircleHelp, ClipboardList, FileText, Flag, Handshake,
   HeartHandshake, Home, Landmark, Menu, MessageCircle, Plus, Search,
   ShieldCheck, Sparkles, Users, Vote, X, Send, Clock3, MapPin, LogOut,
-  PanelLeftClose
+  PanelLeftClose, UserCheck, UserCog
 } from 'lucide-react';
 import { agenda, motions as initialMotions, forums as initialForums, members } from './data';
 import PublicLanding from './PublicLanding.jsx';
@@ -20,6 +20,9 @@ const navGroups = [
   ]},
   { label: 'CHILDREN’S VOICES', items: [
     ['Open Forums', MessageCircle, 'forums:read'], ['Community Proposals', Flag, 'proposals:read'], ['Stakeholder Action', Handshake, 'stakeholder:assignments:read']
+  ]},
+  { label: 'GOVERNANCE & OVERSIGHT', items: [
+    ['Delegate Verification', UserCheck, 'delegates:verify'], ['Administration', UserCog, 'accounts:manage']
   ]}
 ];
 
@@ -174,6 +177,8 @@ function App() {
         {active === 'Open Forums' && <Forums forums={forums} onOpen={setModal}/>}
         {active === 'Community Proposals' && <Proposals forums={forums} onOpen={setModal}/>}
         {active === 'Stakeholder Action' && <Stakeholder/>}
+        {active === 'Delegate Verification' && <DelegateVerification csrfToken={csrfToken} notify={notify}/>}
+        {active === 'Administration' && <AdminConsole csrfToken={csrfToken} notify={notify}/>}
 
         <footer className="main-footer"><div><b>MCCeAS</b> · Mombasa County Children E-Assembly</div><div>Children’s participation. Shared responsibility. <span>© 2026</span></div></footer>
       </div>
@@ -195,7 +200,9 @@ const descriptions = {
   'Hansard & Records': 'Browse sitting records, minutes and official documents.',
   'Open Forums': 'A public participation space where children can share experiences and ideas.',
   'Community Proposals': 'Ideas raised by children for discussion, referral and follow-up.',
-  'Stakeholder Action': 'Follow the journey from children’s contributions to stakeholder responses.'
+  'Stakeholder Action': 'Follow the journey from children’s contributions to stakeholder responses.',
+  'Delegate Verification': 'Review active public participants and record verified Assembly delegate appointments.',
+  'Administration': 'Manage authorised accounts, role assignments and access status.'
 };
 
 function SectionHeader({title, action, onAction}) { return <div className="section-head"><div><h2>{title}</h2></div>{action && <button className="text-action" onClick={onAction}>{action}<ArrowRight size={14}/></button>}</div>; }
@@ -245,5 +252,142 @@ function Records(){return <><div className="hansard-document"><div className="ha
 function Forums({forums,onOpen}){return <><div className="notice-banner"><MessageCircle size={19}/><div><b>Open participation is not delegate voting</b><span>Any child may contribute to public discussions. Contributions do not grant parliamentary status or voting rights.</span></div></div><div className="forum-grid">{forums.map((f,i)=><article className="forum-card" key={f.title}><div className={`forum-card-icon ${f.color}`}>{i===0?<BookOpen size={21}/>:i===1?<HeartHandshake size={21}/>:<Activity size={21}/>}</div><span className="eyebrow">{f.category}</span><h3>{f.title}</h3><p>{f.text}</p><div className="forum-card-foot"><span><MessageCircle size={14}/>{f.replies} contributions</span><button onClick={()=>onOpen('proposal')}>Contribute <ArrowRight size={14}/></button></div></article>)}</div><p className="footnote">This demonstration does not publish content to a server. Real public forums need moderation, privacy controls and safeguarding escalation.</p></>}
 function Proposals({forums,onOpen}){return <><div className="toolbar"><p className="muted">Ideas shared by children for discussion and possible referral.</p><button className="button button-primary" onClick={()=>onOpen('proposal')}><Plus size={16}/> New proposal</button></div><section className="panel">{forums.map((f,i)=><div className="record-row" key={f.title}><div className="proposal-number">{String(i+1).padStart(2,'0')}</div><div><b>{f.title}</b><small>{f.category} · {f.replies} contributions</small><p className="muted small">{f.text}</p></div><span className="pill">Received</span></div>)}</section><p className="footnote">A proposal is not automatically an Assembly motion or a government commitment.</p></>}
 function Stakeholder(){return <><div className="impact-banner"><Handshake size={24}/><div><h2>From children’s priorities to shared action</h2><p>Track referrals, responses and commitments transparently — without promising outcomes outside the Assembly’s control.</p></div></div><section className="panel"><SectionHeader title="Illustrative action tracker"/><div className="action-track">{[['01','Children raise an issue','Contribution received','done'],['02','Assembly or committee reviews','Review and prioritisation','done'],['03','Referral to relevant stakeholder','Referral pending','current'],['04','Response and follow-up','Awaiting response','']].map(a=><div className="action-step" key={a[0]}><span className={`step-number ${a[3]}`}>{a[0]}</span><div><b>{a[1]}</b><small>{a[2]}</small></div><span className={`step-state ${a[3]}`}>{a[3]==='done'?'Completed':a[3]==='current'?'In progress':'Upcoming'}</span></div>)}</div></section><p className="footnote">This is a workflow illustration. No stakeholder has been contacted and no real-world action status is being represented.</p></>}
+function DelegateVerification({csrfToken,notify}) {
+  const [candidates,setCandidates] = useState([]);
+  const [references,setReferences] = useState({});
+  const [notes,setNotes] = useState({});
+  const [loading,setLoading] = useState(true);
+  const [busy,setBusy] = useState('');
+  const [error,setError] = useState('');
+  const load = async () => {
+    setLoading(true); setError('');
+    try {
+      const response = await fetch(API_BASE + '/auth/coordinator/delegates/candidates', { credentials: 'include' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not load verification candidates.');
+      setCandidates(data.candidates || []);
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, []);
+  const verify = async (candidate) => {
+    const reference = (references[candidate.id] || '').trim();
+    if (reference.length < 3) { setError('Enter an election or appointment reference before verifying.'); return; }
+    setBusy(candidate.id); setError('');
+    try {
+      const response = await fetch(API_BASE + '/auth/coordinator/delegates/' + candidate.id + '/verify', {
+        method: 'POST', credentials: 'include',
+        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ verificationReference: reference, notes: notes[candidate.id] || '' })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Delegate verification failed.');
+      setCandidates(items => items.filter(item => item.id !== candidate.id));
+      notify('Delegate status verified and recorded.');
+    } catch (err) { setError(err.message); }
+    finally { setBusy(''); }
+  };
+  return <section className="panel">
+    <SectionHeader title="Delegate verification" action="Refresh" onAction={load}/>
+    <p className="muted small">Only active public-child accounts appear here. Confirm the election or appointment through the authorised Assembly process before changing status.</p>
+    {error && <p className="form-note" role="alert">{error}</p>}
+    {loading ? <p className="muted">Loading verification queue…</p> : candidates.length === 0 ? <p className="muted">No active public participants are currently awaiting delegate verification.</p> :
+      <div className="admin-list">{candidates.map(candidate => <article className="admin-account" key={candidate.id}>
+        <div className="admin-account-head"><div><b>{candidate.full_name}</b><small>{[candidate.ward,candidate.sub_county,candidate.county].filter(Boolean).join(' · ')}</small></div><span className="pill">Public participant</span></div>
+        <small className="muted">{candidate.school || 'School not recorded'}{candidate.age ? ' · Age ' + candidate.age : ''}</small>
+        <label>Election / appointment reference</label>
+        <input value={references[candidate.id] || ''} onChange={e=>setReferences(v=>({...v,[candidate.id]:e.target.value}))} placeholder="e.g. MCA-ELECTION-2026-014"/>
+        <label>Verification notes (optional)</label>
+        <input value={notes[candidate.id] || ''} onChange={e=>setNotes(v=>({...v,[candidate.id]:e.target.value}))} placeholder="Record the basis for verification"/>
+        <button className="button button-primary" disabled={busy===candidate.id} onClick={()=>verify(candidate)}>{busy===candidate.id?'Recording…':'Verify delegate'}</button>
+      </article>)}</div>}
+  </section>;
+}
+
+function AdminConsole({csrfToken,notify}) {
+  const [accounts,setAccounts] = useState([]);
+  const [query,setQuery] = useState('');
+  const [status,setStatus] = useState('active');
+  const [loading,setLoading] = useState(true);
+  const [busy,setBusy] = useState('');
+  const [error,setError] = useState('');
+  const [roles,setRoles] = useState({});
+  const [reasons,setReasons] = useState({});
+  const load = async () => {
+    setLoading(true); setError('');
+    try {
+      const params = new URLSearchParams();
+      if (status) params.set('status',status);
+      if (query.trim()) params.set('q',query.trim());
+      const response = await fetch(API_BASE + '/auth/admin/accounts?' + params.toString(), { credentials: 'include' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Could not load accounts.');
+      setAccounts(data.accounts || []);
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { load(); }, [status]);
+  const updateStatus = async (account) => {
+    const next = account.status === 'active' ? 'suspended' : 'active';
+    if (!window.confirm((next === 'suspended' ? 'Suspend ' : 'Reactivate ') + account.full_name + '?')) return;
+    setBusy(account.id); setError('');
+    try {
+      const response = await fetch(API_BASE + '/auth/admin/accounts/' + account.id + '/status', {
+        method: 'PATCH', credentials: 'include',
+        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ status: next })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Account status update failed.');
+      await load(); notify('Account status updated.');
+    } catch (err) { setError(err.message); }
+    finally { setBusy(''); }
+  };
+  const updateRole = async (account) => {
+    const next = roles[account.id] || account.role;
+    const reason = (reasons[account.id] || '').trim();
+    if (next === account.role) return;
+    if (reason.length < 3) { setError('A reason is required for every role change.'); return; }
+    setBusy(account.id); setError('');
+    try {
+      const response = await fetch(API_BASE + '/auth/admin/accounts/' + account.id + '/role', {
+        method: 'PATCH', credentials: 'include',
+        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
+        body: JSON.stringify({ role: next, reason })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Role update failed.');
+      setRoles(v=>({...v,[account.id]:next}));
+      await load(); notify('Account role updated and audited.');
+    } catch (err) { setError(err.message); }
+    finally { setBusy(''); }
+  };
+  const roleOptions = ['public_child','delegate','speaker','clerk','coordinator','stakeholder','admin'];
+  return <>
+    <section className="panel">
+      <SectionHeader title="Account administration" action="Refresh" onAction={load}/>
+      <p className="muted small">Account changes are restricted to administrators and written to the audit log. Never assign a formal Assembly role without documented authority.</p>
+      <div className="toolbar admin-filters">
+        <div className="search-box"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&load()} placeholder="Search name or official email"/></div>
+        <select value={status} onChange={e=>setStatus(e.target.value)}><option value="active">Active accounts</option><option value="suspended">Suspended accounts</option><option value="">All statuses</option></select>
+        <button className="button button-light" onClick={load}>Search</button>
+      </div>
+      {error && <p className="form-note" role="alert">{error}</p>}
+      {loading ? <p className="muted">Loading accounts…</p> : accounts.length === 0 ? <p className="muted">No accounts match these filters.</p> :
+        <div className="admin-list">{accounts.map(account=><article className="admin-account" key={account.id}>
+          <div className="admin-account-head"><div><b>{account.full_name}</b><small>{account.email_normalized || 'Child login account'} · {[account.ward,account.sub_county].filter(Boolean).join(' · ')}</small></div><span className="pill">{account.status}</span></div>
+          <div className="admin-role-row"><label>Assigned role</label><select value={roles[account.id] || account.role} onChange={e=>setRoles(v=>({...v,[account.id]:e.target.value}))}>{roleOptions.map(value=><option key={value} value={value}>{value.replace('_',' ')}</option>)}</select><button className="button button-light" disabled={busy===account.id || (roles[account.id] || account.role)===account.role} onClick={()=>updateRole(account)}>Save role</button></div>
+          {(roles[account.id] || account.role)!==account.role && <input value={reasons[account.id] || ''} onChange={e=>setReasons(v=>({...v,[account.id]:e.target.value}))} placeholder="Reason for role change (required)"/>}
+          <button className="button button-outline" disabled={busy===account.id} onClick={()=>updateStatus(account)}>{account.status==='active'?'Suspend account':'Reactivate account'}</button>
+        </article>)}</div>}
+    </section>
+    <section className="panel admin-contact">
+      <div><span className="eyebrow">PLATFORM CONTACT</span><h3>System administration contact</h3><p className="muted small">Use these details for authorised platform administration correspondence.</p></div>
+      <a href="mailto:architectvince7@gmail.com">architectvince7@gmail.com</a>
+      <a href="tel:+254718896349">+254 718 896 349</a>
+    </section>
+  </>;
+}
+
 function Modal({type,onClose,onSubmit,proposal,setProposal,proposalTitle,setProposalTitle,notify}){const isProposal=type==='proposal';if(type==='register')return <ChildRegistration onClose={onClose} notify={notify}/>;return <div className="modal-backdrop" onMouseDown={onClose}><div className="modal" onMouseDown={e=>e.stopPropagation()}><button className="modal-x" onClick={onClose}><X size={18}/></button>{isProposal?<><div className="modal-symbol"><MessageCircle size={22}/></div><div className="eyebrow">CHILDREN’S PARTICIPATION</div><h2>Share your voice</h2><p className="muted">Share an idea or concern respectfully. Please do not include private details about yourself or another child.</p><form onSubmit={onSubmit}><label>Give your idea a title</label><input value={proposalTitle} onChange={e=>setProposalTitle(e.target.value)} placeholder="What would you like to talk about?" required/><label>Your contribution</label><textarea value={proposal} onChange={e=>setProposal(e.target.value)} placeholder="Describe the issue or idea..." rows="5" required/><div className="form-note"><ShieldCheck size={15}/> Demo only: this contribution stays in this browser session and is not sent anywhere.</div><button className="button button-primary full" type="submit"><Send size={16}/> Add contribution</button></form></>:type==='agenda'?<><div className="modal-symbol"><CalendarDays size={22}/></div><div className="eyebrow">PROPOSED PROGRAMME</div><h2>Plenary Sitting No. 04</h2><p className="muted">Thursday, 12 November 2026 · 9:00 AM – 1:00 PM</p><Agenda/><p className="footnote">Illustrative agenda only. Confirm approved procedure and sitting details with the Assembly Secretariat.</p><button className="button button-primary full" onClick={onClose}>Close</button></>:<><div className="modal-symbol"><ShieldCheck size={22}/></div><div className="eyebrow">CHILD SAFEGUARDING</div><h2>Safety comes first</h2><ul className="safety-list"><li>Do not post phone numbers, home addresses, passwords or private documents.</li><li>Be respectful. Do not bully, threaten or identify another child without consent.</li><li>Do not share abuse disclosures in public forums. Use a restricted, trained safeguarding channel.</li><li>If someone is in immediate danger, contact a trusted adult or appropriate child-protection service.</li></ul><button className="button button-primary full" onClick={onClose}>I understand</button></>}</div></div>}
 export default App;
