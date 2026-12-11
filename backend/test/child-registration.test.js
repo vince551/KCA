@@ -10,7 +10,7 @@ async function withServer(app, run) {
   finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 }
 
-test("child registration creates a pending account and consent with encrypted guardian contact", async () => {
+test("child registration creates an active account with a generated login ID and no guardian data", async () => {
   const statements = [];
   const pool = {
     async query(sql) {
@@ -23,54 +23,53 @@ test("child registration creates a pending account and consent with encrypted gu
         async query(sql, params = []) {
           statements.push({ sql, params });
           if (sql.includes("INSERT INTO users")) return { rows: [{ id: "4f1e2d4c-5b6a-4789-8abc-1234567890ab" }] };
-          if (sql.includes("INSERT INTO guardian_consents")) return { rows: [{ id: "3f1e2d4c-5b6a-4789-8abc-1234567890ab" }] };
           return { rows: [] };
         },
         release() {}
       };
     }
   };
+
   await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
     const response = await fetch(`${baseUrl}/auth/register/child`, {
-      method: "POST", headers: { "content-type": "application/json" },
+      method: "POST",
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({
         childName: "Sample Child", age: 13, school: "Mombasa School",
-        subCounty: "Nyali", ward: "Frere Town", guardianName: "Sample Guardian",
-        guardianPhone: "0712345678", passphrase: "mango river ocean", guardianAttestation: true
+        subCounty: "Nyali", ward: "Frere Town", passphrase: "mango river ocean"
       })
     });
     assert.equal(response.status, 201);
     const body = await response.json();
-    assert.equal(body.application.status, "pending");
+    assert.equal(body.account.status, "active");
     assert.match(body.loginId, /^SY-[A-F0-9]{8}$/);
     const userInsert = statements.find(({ sql }) => sql.includes("INSERT INTO users"));
     assert.ok(userInsert);
-    assert.ok(Buffer.isBuffer(userInsert.params[6]));
+    assert.ok(userInsert.params[6].startsWith("$argon2"));
     assert.ok(Buffer.isBuffer(userInsert.params[7]));
-    assert.notEqual(userInsert.params[7].toString("utf8"), "254712345678");
-    assert.ok(userInsert.params[8].startsWith("$argon2"));
-    assert.ok(statements.some(({ sql }) => sql.includes("INSERT INTO guardian_consents")));
+    assert.equal(userInsert.sql.includes("guardian_phone"), false);
+    assert.equal(statements.some(({ sql }) => sql.includes("INSERT INTO guardian_consents")), false);
     assert.ok(statements.some(({ sql }) => sql.includes("INSERT INTO audit_logs")));
     assert.ok(statements.some(({ sql }) => sql === "COMMIT"));
   });
 });
 
-test("registration rejects invalid guardian phone and absent guardian attestation", async () => {
+test("registration rejects invalid child details and passphrases shorter than twelve characters", async () => {
   const pool = { async query() { throw new Error("Database should not be queried"); } };
   await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
-    const body = {
-      childName: "Sample Child", age: 13, school: "Mombasa School", subCounty: "Nyali",
-      ward: "Frere Town", guardianName: "Guardian", guardianPhone: "12345",
-      passphrase: "mango river ocean", guardianAttestation: true
+    const base = {
+      childName: "Sample Child", age: 13, school: "Mombasa School",
+      subCounty: "Nyali", ward: "Frere Town", passphrase: "short"
     };
-    const invalidPhone = await fetch(`${baseUrl}/auth/register/child`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
-    });
-    assert.equal(invalidPhone.status, 400);
-    const noConsent = await fetch(`${baseUrl}/auth/register/child`, {
+    const response = await fetch(`${baseUrl}/auth/register/child`, {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...body, guardianPhone: "0712345678", guardianAttestation: false })
+      body: JSON.stringify(base)
     });
-    assert.equal(noConsent.status, 400);
+    assert.equal(response.status, 400);
+    const missingLocation = await fetch(`${baseUrl}/auth/register/child`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...base, passphrase: "a sufficiently long passphrase" , ward: "" })
+    });
+    assert.equal(missingLocation.status, 400);
   });
 });
