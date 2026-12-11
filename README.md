@@ -41,3 +41,7 @@ MCCeAS means **Mombasa County Children E-Assembly**. “Sauti Yetu” is the pla
 - Public-child access does not confer delegate, speaker or parliamentary voting privileges. Delegate verification remains a separate process.
 - Frontend API setting: `VITE_API_BASE_URL=https://sauti-yetu-dev-api.onrender.com`. The frontend's deployed origin must also be added to Render's `CORS_ORIGINS` allowlist. Do not use a wildcard origin with credentialed cookies.
 - The current form records a guardian declaration but does not independently verify guardian identity by SMS/OTP. A trained coordinator must verify consent through an approved procedure before approval. Do not use real child information until the safeguarding and privacy controls have been independently reviewed.
+
+
+## Initial administrator setup
+The backend includes a one-time, server-secret-gated endpoint for provisioning the first administrator. It is not an automatic email-based role assignment. Follow the instructions in [backend/README.md](backend/README.md#one-time-initial-administrator-provisioning), use a temporary high-entropy secret stored only in the Render API environment, and remove that secret immediately after successful setup. Do not put real child data or administrator credentials in source control or chat.
