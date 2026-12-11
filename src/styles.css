@@ -470,3 +470,31 @@ input,textarea,select{accent-color:#0757ad}
   .sidebar,.topbar,.profile-switch,.safety-card,.session-pill,.button,.hero-panel,.floating-note,.stat-card,.panel,.pillar-strip,.impact-card,.forum-card,.sitting-card,.motion-row,.notice-banner,.impact-banner,.hall-topline,.hall-stage,.speaker-screen,.speaker-caption,.hall-quorum,.queue-table,.vote-choice,.hansard-document,.modal,.toast{-webkit-backdrop-filter:none;backdrop-filter:none;background-color:rgba(255,255,255,.9)}
   .sidebar,.hall-topline,.hall-stage,.impact-card,.toast{background-color:rgba(0,31,136,.94)}
 }
+
+
+/* Coordinator and administrator control screens */
+.admin-list{display:grid;gap:14px;margin-top:18px}
+.admin-account{display:grid;gap:10px;padding:16px;border:1px solid var(--line,#24364f);border-radius:14px;background:rgba(9,22,40,.42)}
+.admin-account-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.admin-account-head>div{display:grid;gap:5px;min-width:0}
+.admin-account-head b{color:var(--text,#eef4ff)}
+.admin-account-head small{color:var(--muted,#93a4ba);overflow-wrap:anywhere}
+.admin-role-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.admin-role-row label{margin:0}
+.admin-role-row select{min-width:150px;flex:1}
+.admin-account input,.admin-account select,.admin-filters select{min-height:42px;border:1px solid var(--line,#31435d);border-radius:9px;background:#0b1a2d;color:var(--text,#eef4ff);padding:9px 11px}
+.admin-account label{font-size:12px;color:var(--muted,#93a4ba);font-weight:600;margin-bottom:-5px}
+.admin-contact{display:grid;gap:10px;margin-top:18px}
+.admin-contact h3{margin:5px 0}
+.admin-contact a{color:#8dbbff;text-decoration:none;overflow-wrap:anywhere}
+.admin-contact a:hover{text-decoration:underline}
+.admin-filters{align-items:center;gap:10px;flex-wrap:wrap}
+.admin-filters .search-box{flex:1;min-width:180px}
+@media(max-width:640px){
+ .admin-account{padding:13px}
+ .admin-account-head{flex-direction:column}
+ .admin-role-row{align-items:stretch}
+ .admin-role-row select{width:100%;flex-basis:100%}
+ .admin-filters .search-box{width:100%;flex-basis:100%}
+ .admin-filters select{flex:1}
+}
