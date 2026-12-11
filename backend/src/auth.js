@@ -375,7 +375,11 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "account_credential_type_mismatch" });
       }
-      if (target.role === "public_child" && ["delegate", "speaker"].includes(body.data.role)) {
+      if (targetIsChildAccount && body.data.role === "speaker" && target.role !== "speaker") {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "use_authorised_speaker_designation" });
+      }
+      if (target.role === "public_child" && body.data.role === "delegate") {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "use_authorised_assembly_verification" });
       }
