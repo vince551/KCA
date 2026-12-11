@@ -4,19 +4,18 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-a
 
 export default function ChildRegistration({ onClose, notify }) {
   const [form, setForm] = useState({
-    childName: '', age: '', school: '', subCounty: '', ward: '', gender: '',
-    guardianName: '', guardianPhone: '', passphrase: '', guardianAttestation: false
+    childName: '', age: '', school: '', subCounty: '', ward: '', gender: '', passphrase: ''
   });
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
 
-  const update = (event) => {
-    const { name, value, type, checked } = event.target;
-    setForm(current => ({ ...current, [name]: type === 'checkbox' ? checked : value }));
+  const update = event => {
+    const { name, value } = event.target;
+    setForm(current => ({ ...current, [name]: value }));
   };
 
-  const submit = async (event) => {
+  const submit = async event => {
     event.preventDefault();
     setBusy(true);
     setError('');
@@ -29,16 +28,15 @@ export default function ChildRegistration({ onClose, notify }) {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         const messages = {
-          invalid_registration: 'Check the application fields and guardian declaration.',
-          invalid_guardian_phone: 'Enter a valid Kenyan guardian phone number.',
-          application_already_exists: 'An application with these details already exists.',
+          invalid_registration: 'Check the details and passphrase, then try again.',
+          application_already_exists: 'An account with these details already exists. Try signing in.',
           registration_rate_limited: 'Too many attempts. Please try again later.'
         };
-        throw new Error(messages[data.error] || 'The application service is unavailable. Please try again later.');
+        throw new Error(messages[data.error] || 'Account registration is unavailable. Please try again later.');
       }
       setResult(data);
     } catch (err) {
-      setError(err.message || 'Could not submit the application.');
+      setError(err.message || 'Could not create your account.');
     } finally {
       setBusy(false);
     }
@@ -48,12 +46,12 @@ export default function ChildRegistration({ onClose, notify }) {
     <div className="modal" onMouseDown={event => event.stopPropagation()}>
       <button className="modal-x" onClick={onClose}>×</button>
       <div className="modal-symbol">✓</div>
-      <div className="eyebrow">APPLICATION RECEIVED</div>
-      <h2>Thank you. Your application is pending review.</h2>
-      <p className="muted">A coordinator must review the guardian consent before this child account can be activated.</p>
-      <div className="form-note"><b>Child login ID</b><br/><strong>{result.loginId}</strong><br/>Keep this ID private. It will be needed with the passphrase to sign in after approval.</div>
-      <p className="footnote">Application reference: {result.application.id}</p>
-      <button className="button button-primary full" onClick={() => { notify('Application submitted and awaiting coordinator review.'); onClose(); }}>Close</button>
+      <div className="eyebrow">ACCOUNT CREATED</div>
+      <h2>Your Sauti Yetu account is ready.</h2>
+      <p className="muted">You can now sign in and take part in open child participation. This account does not make you an elected or verified Assembly delegate.</p>
+      <div className="form-note"><b>Your child login ID</b><br/><strong>{result.loginId}</strong><br/>Save this ID privately. You will need it with your passphrase to sign in.</div>
+      <p className="footnote">Do not share your passphrase or post personal information in public forums.</p>
+      <button className="button button-primary full" onClick={() => { notify('Your participation account has been created.'); onClose(); }}>Close</button>
     </div>
   </div>;
 
@@ -61,11 +59,11 @@ export default function ChildRegistration({ onClose, notify }) {
     <div className="modal" onMouseDown={event => event.stopPropagation()}>
       <button className="modal-x" onClick={onClose}>×</button>
       <div className="modal-symbol">♧</div>
-      <div className="eyebrow">GUARDIAN-LED CHILD APPLICATION</div>
-      <h2>Apply to join Sauti Yetu</h2>
-      <p className="muted">A parent or legal guardian should complete this form with the child. The account remains inactive until a coordinator reviews the consent.</p>
+      <div className="eyebrow">OPEN CHILD PARTICIPATION</div>
+      <h2>Create your Sauti Yetu account</h2>
+      <p className="muted">You do not need guardian approval to explore public Assembly information or share a voice. Only provide the details needed to create your participation account.</p>
       <form onSubmit={submit}>
-        <label>Child's full name</label>
+        <label>Your name or chosen display name</label>
         <input name="childName" value={form.childName} onChange={update} minLength="2" maxLength="160" required />
         <div className="register-grid">
           <div><label>Age</label><input name="age" type="number" min="5" max="17" value={form.age} onChange={update} required /></div>
@@ -76,15 +74,12 @@ export default function ChildRegistration({ onClose, notify }) {
           <div><label>Sub-county</label><input name="subCounty" value={form.subCounty} onChange={update} required /></div>
           <div><label>Ward</label><input name="ward" value={form.ward} onChange={update} required /></div>
         </div>
-        <label>Guardian's full name</label><input name="guardianName" value={form.guardianName} onChange={update} required />
-        <label>Guardian's phone number</label><input name="guardianPhone" type="tel" inputMode="tel" placeholder="07xx xxx xxx or 2547xx xxx xxx" value={form.guardianPhone} onChange={update} required />
         <label>Create a private passphrase (at least 12 characters)</label><input name="passphrase" type="password" autoComplete="new-password" value={form.passphrase} onChange={update} minLength="12" maxLength="128" required />
-        <label className="consent-check"><input name="guardianAttestation" type="checkbox" checked={form.guardianAttestation} onChange={update} required /> I am the child's parent or legal guardian. I have read the consent information and authorise this application for review.</label>
         {error && <p role="alert" className="form-note">{error}</p>}
-        <div className="form-note">The guardian phone number is encrypted before storage. The application is not activated automatically. Do not submit safeguarding disclosures here.</div>
-        <button className="button button-primary full" type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit application'} <span>→</span></button>
+        <div className="form-note">Use a display name if you prefer not to share your full name. Do not enter phone numbers, home addresses or safeguarding disclosures. This development service is not approved for real child records yet.</div>
+        <button className="button button-primary full" type="submit" disabled={busy}>{busy ? 'Creating account…' : 'Create participation account'} <span>→</span></button>
       </form>
-      <p className="footnote">This development workflow records a guardian declaration; it does not yet provide SMS/OTP identity verification or consent withdrawal.</p>
+      <p className="footnote">Participation accounts do not grant delegate, speaker or voting privileges. Formal delegate status requires a separate authorised verification process.</p>
     </div>
   </div>;
 }
