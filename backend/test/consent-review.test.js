@@ -104,7 +104,7 @@ test("coordinator can approve guardian consent and activate a public child atomi
 
     const review = await fetch(`${baseUrl}/auth/coordinator/guardian-consents/${consentId}/review`, {
       method: "POST",
-      headers: { cookie, "content-type": "application/json" },
+      headers: { cookie, "content-type": "application/json", "x-csrf-token": (await login.clone().json()).csrfToken },
       body: JSON.stringify({ decision: "approved", reason: "Guardian consent verified" })
     });
     assert.equal(review.status, 200);
