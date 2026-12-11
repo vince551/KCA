@@ -400,6 +400,22 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     notes: z.string().trim().max(500).optional().default("")
   });
 
+  router.get("/coordinator/delegates/candidates", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "delegates:verify")) return;
+    try {
+      const result = await pool.query(
+        `SELECT id, full_name, age, school, county, sub_county, ward, created_at
+         FROM users
+         WHERE role = 'public_child' AND status = 'active'
+         ORDER BY created_at ASC
+         LIMIT 100`
+      );
+      return response.json({ candidates: result.rows });
+    } catch {
+      return response.status(503).json({ error: "delegate_candidates_unavailable" });
+    }
+  });
+
   router.post("/coordinator/delegates/:userId/verify", async (request, response) => {
     if (!requirePermissionForRoute(request, response, "delegates:verify")) return;
     const params = accountIdSchema.safeParse(request.params);
