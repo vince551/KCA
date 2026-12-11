@@ -109,6 +109,13 @@ The current capability policy separates public participation from formal Assembl
 | Stakeholder | Read assigned action items and submit updates on those assignments |
 | Admin | Account/role/configuration management and audit access; no automatic access to restricted child records |
 
+Current coordinator/admin routes:
+- `GET /auth/coordinator/delegates/candidates` — list active public-child accounts eligible for formal verification.
+- `POST /auth/coordinator/delegates/:userId/verify` — promote an active public-child account to delegate with an election/appointment reference and audit record.
+- `GET /auth/admin/accounts` — filtered account listing for authorised administrators.
+- `PATCH /auth/admin/accounts/:userId/status` — suspend/reactivate an account with an audit record; the final active administrator cannot be suspended.
+- `PATCH /auth/admin/accounts/:userId/role` — change an official account role with a reason and audit record. It rejects cross-family credential changes and blocks direct public-child-to-delegate/speaker promotion; delegate verification uses the coordinator route.
+
 The registry is the policy source for new API modules. Each protected route must apply the relevant server middleware and enforce record-level ownership or assignment scope in its database query. Hiding a menu item is only a usability measure, never the security boundary. Operational endpoints for votes, sittings, stakeholder updates, delegate verification and admin management are not yet implemented; permissions listed for those future modules do not mean those workflows are live.
 
 ## Child safeguarding and privacy requirements
