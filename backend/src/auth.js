@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import argon2 from "argon2";
+import express from "express";
 import { z } from "zod";
 
 const loginSchema = z.object({
@@ -48,7 +49,7 @@ function cookieOptions(production, maxAge) {
 }
 
 export function createAuthRouter({ pool, production = false, fingerprintSecret = "" }) {
-  const router = (awaitImportExpressRouter());
+  const router = express.Router();
   const configured = Boolean(pool && fingerprintSecret.length >= 32);
 
   router.post("/login", async (request, response) => {
@@ -169,11 +170,3 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
   return router;
 }
 
-function awaitImportExpressRouter() {
-  // Express is injected through this tiny lazy import-free factory to keep the
-  // router's dependencies explicit in tests and in the application entrypoint.
-  return createRouter();
-}
-
-import express from "express";
-const createRouter = () => express.Router();
