@@ -4,7 +4,7 @@
 
 The repository began as a React 18 + Vite frontend demonstration. The current sign-in and registration interactions are simulated; there is no deployed API, database connection, real authentication, verified delegate registry, live attendance, binding vote, or stakeholder messaging.
 
-This branch introduces a PostgreSQL data model and implementation/security guidance. It does **not** make the frontend forms secure or production-ready.
+The repository now includes an initial Express API with liveness/readiness endpoints, PostgreSQL pool support, environment validation, security headers, CORS allowlisting, and automated health tests. The API is not yet connected to a configured database or deployed. This does **not** make the frontend forms secure or production-ready.
 
 ## Architecture decision
 
@@ -123,6 +123,20 @@ A public child cannot enter the official hall or vote. A stakeholder cannot quer
 - Run dependency, secret, static-analysis and vulnerability scans.
 - Complete privacy impact assessment, safeguarding review, accessibility testing, backup/restore test and incident-response plan.
 
+## Run the API locally
+
+From the repository root:
+
+```bash
+cd backend
+npm install
+cp .env.example .env
+npm test
+npm start
+```
+
+The API listens on port 4000 by default. Check `GET /health/live` for process liveness and `GET /health/ready` for database readiness. Readiness returns HTTP 503 until `DATABASE_URL` is configured and reachable. Set `DATABASE_SSL=true` only when the database provider requires verified TLS. Never commit the real `.env` file.
+
 ## Not yet implemented
 
-No API server, database connection, migrations runner, authentication/session endpoint, consent verification endpoint, Jitsi integration, PDF pipeline or production secrets are configured by this commit. Do not connect real child data until these controls have been implemented and independently reviewed.
+The PostgreSQL schema has not yet been applied by a migrations runner, and no production database credentials or deployment are configured. Authentication/session endpoints, consent verification, role middleware, Jitsi integration and the PDF pipeline remain future work. Do not connect real child data until these controls have been implemented and independently reviewed.
