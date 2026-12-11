@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import argon2 from "argon2";
 import express from "express";
 import { z } from "zod";
@@ -118,6 +118,116 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       });
     } catch {
       return response.status(503).json({ error: "authentication_unavailable" });
+    }
+  });
+
+
+  const registrationSchema = z.object({
+    childName: z.string().trim().min(2).max(160),
+    age: z.coerce.number().int().min(5).max(17),
+    school: z.string().trim().min(2).max(200),
+    subCounty: z.string().trim().min(2).max(100),
+    ward: z.string().trim().min(2).max(100),
+    gender: z.string().trim().max(40).optional().default(""),
+    guardianName: z.string().trim().min(2).max(160),
+    guardianPhone: z.string().trim().min(9).max(20),
+    passphrase: z.string().min(12).max(128),
+    guardianAttestation: z.literal(true)
+  });
+
+  function normalizeKenyanPhone(value) {
+    const digits = value.replace(/\\D/g, "");
+    if (/^0[17]\\d{8}$/.test(digits)) return `254${digits.slice(1)}`;
+    if (/^254[17]\\d{8}$/.test(digits)) return digits;
+    return null;
+  }
+
+  function encryptPhone(value, secret) {
+    const key = createHash("sha256").update(secret).digest();
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", key, iv);
+    const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
+  }
+
+  router.post("/register/child", async (request, response) => {
+    if (!configured) return response.status(503).json({ error: "registration_not_configured" });
+    const parsed = registrationSchema.safeParse(request.body);
+    if (!parsed.success) return response.status(400).json({ error: "invalid_registration" });
+
+    const input = parsed.data;
+    const phone = normalizeKenyanPhone(input.guardianPhone);
+    if (!phone) return response.status(400).json({ error: "invalid_guardian_phone" });
+
+    const network = request.ip || request.socket.remoteAddress || "unknown";
+    const phoneLookup = fingerprint(fingerprintSecret, phone);
+    const networkLookup = fingerprint(fingerprintSecret, network);
+    const accountLookup = fingerprint(fingerprintSecret, `${input.childName.toLowerCase()}|${input.school.toLowerCase()}|${phone}`);
+
+    let client;
+    try {
+      const limits = await pool.query(
+        `SELECT
+          (SELECT count(*)::int FROM auth_attempts WHERE account_lookup_hash = $1 AND attempted_at > now() - interval '1 hour') AS account_attempts,
+          (SELECT count(*)::int FROM auth_attempts WHERE network_fingerprint = $2 AND attempted_at > now() - interval '1 hour') AS network_attempts`,
+        [accountLookup, networkLookup]
+      );
+      if (limits.rows[0].account_attempts >= 3 || limits.rows[0].network_attempts >= 10) {
+        return response.status(429).json({ error: "registration_rate_limited" });
+      }
+
+      const duplicate = await pool.query(
+        `SELECT 1 FROM users
+         WHERE lower(full_name) = lower($1) AND school = $2
+           AND guardian_phone_lookup_hash = $3
+         LIMIT 1`,
+        [input.childName, input.school, phoneLookup]
+      );
+      if (duplicate.rowCount) return response.status(409).json({ error: "application_already_exists" });
+
+      const passphraseHash = await argon2.hash(input.passphrase, { type: argon2.argon2id });
+      const loginId = `SY-${randomBytes(4).toString("hex").toUpperCase()}`;
+      const loginIdHash = digest(loginId);
+      const encryptedPhone = encryptPhone(phone, fingerprintSecret);
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const created = await client.query(
+        `INSERT INTO users
+          (full_name, role, status, age, gender, school, county, sub_county, ward,
+           guardian_phone_lookup_hash, guardian_phone_ciphertext, passphrase_hash, child_login_id_hash)
+         VALUES ($1, 'public_child', 'pending', $2, NULLIF($3, ''), $4, 'Mombasa', $5, $6, $7, $8, $9, $10)
+         RETURNING id`,
+        [input.childName, input.age, input.gender, input.school, input.subCounty, input.ward,
+         phoneLookup, encryptedPhone, passphraseHash, loginIdHash]
+      );
+      const userId = created.rows[0].id;
+      const consent = await client.query(
+        `INSERT INTO guardian_consents
+          (child_user_id, guardian_name, guardian_phone_lookup_hash, consent_text_version, status)
+         VALUES ($1, $2, $3, 'mcc eas-guardian-consent-v1', 'pending')
+         RETURNING id`,
+        [userId, input.guardianName, phoneLookup]
+      );
+      await client.query(
+        "INSERT INTO auth_attempts (account_lookup_hash, network_fingerprint, succeeded) VALUES ($1, $2, true)",
+        [accountLookup, networkLookup]
+      );
+      await client.query(
+        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES (NULL, 'child_application_submitted', 'guardian_consent', $1, $2::jsonb)`,
+        [consent.rows[0].id, JSON.stringify({ account_role: "public_child", consent_text_version: "mcc eas-guardian-consent-v1" })]
+      );
+      await client.query("COMMIT");
+      return response.status(201).json({
+        application: { id: consent.rows[0].id, status: "pending" },
+        loginId,
+        message: "Application received. The account remains inactive until a coordinator reviews the guardian consent."
+      });
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "registration_unavailable" });
+    } finally {
+      client?.release();
     }
   });
 
