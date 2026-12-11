@@ -2,9 +2,9 @@
 
 ## Current implementation status
 
-The repository began as a React 18 + Vite frontend demonstration. The frontend sign-in and registration interactions remain simulated and are not connected to the API. The development API now includes tested authentication and coordinator consent-review foundations (Argon2id credential verification, opaque server-side sessions, secure cookies, CSRF checks, login throttling, active-account enforcement, and audited guardian-consent decisions). Public registration, delegate verification, live attendance, binding voting, and stakeholder messaging are not enabled.
+The repository began as a React 18 + Vite frontend demonstration. The workspace sign-in is now connected to the API: child/delegate accounts use their generated Sauti Yetu login ID and passphrase, while authorised adult roles use work email and password. Session restoration, CSRF-token rotation and logout are wired to the API. Child self-registration creates an active public-participation account; this does not grant delegate or voting privileges. Assembly operations, live attendance, binding voting, public proposal persistence and stakeholder messaging remain prototype-only.
 
-The repository includes an initial Express API with liveness/readiness endpoints, PostgreSQL pool support, environment validation, security headers, CORS allowlisting, and automated health tests. A separate Neon development database (`sauti-yetu-dev`) has four checked-in SQL migrations applied and recorded in its migration ledger. The Render development API (`sauti-yetu-dev-api`) is deployed from `main` and configured to use that database. The deployment is a development foundation only. The API authentication endpoints are implemented, but no real accounts have been seeded and no public registration or production workflows are enabled.
+The repository includes an Express API with liveness/readiness endpoints, PostgreSQL pool support, environment validation, security headers, CORS allowlisting, Argon2id authentication and automated tests. Five SQL migrations are now checked in; migration 0005 removes the obsolete requirement for a guardian-phone lookup hash on child accounts. The Neon development database and Render development API must be brought up to migration 0005 before child registration can succeed. This remains a development foundation, not a production-ready child-services platform.
 
 ## Architecture decision
 
@@ -42,24 +42,24 @@ Use UUIDs for externally exposed record identifiers. Foreign keys use restrictiv
 ### Implemented API authentication foundation
 
 - `POST /auth/login` accepts an email/password for adult roles or a generated child login ID/passphrase for child roles. It verifies Argon2id hashes and allows only `active` accounts.
-- `GET /auth/me` returns the authenticated user's UUID and server-held role.
+- `GET /auth/me` returns the authenticated user's UUID, display name and server-held role, and rotates the CSRF token for a restored session.
 - `POST /auth/logout` revokes the current server-side session and requires the session-bound `X-CSRF-Token`.
 - `GET /auth/coordinator/guardian-consents` lists up to 100 pending consent applications for coordinator/admin accounts only.
 - `POST /auth/coordinator/guardian-consents/:consentId/review` accepts `approved` or `rejected`; decisions are transactional and append an audit event. Approval activates only `public_child` accounts. Delegate accounts stay pending.
-- Successful login sets an opaque, HttpOnly, SameSite=Strict session cookie. Only its SHA-256 digest is stored in `auth_sessions`; the CSRF token is also stored only as a digest.
+- Successful login sets an opaque, HttpOnly session cookie. Only its SHA-256 digest is stored in `auth_sessions`; the CSRF token is also stored only as a digest. Browser requests use credentialed CORS.
 - Sessions have an eight-hour absolute lifetime and a 30-minute idle timeout. Login attempts are counted by keyed account/network fingerprints; configure `AUTH_FINGERPRINT_SECRET` to a random secret of at least 32 characters in the API environment.
 - Login failures use a generic response. Pending, suspended, and archived accounts cannot sign in.
 
-This is an authentication and limited account-review foundation, not a complete account lifecycle. Public registration, password recovery, guardian consent capture/withdrawal, delegate promotion, adult email verification, and general admin account management are not implemented. The frontend is not wired to these routes. Do not create production or child accounts until the remaining workflows and safeguarding controls are independently reviewed.
+This is an authentication and limited account-lifecycle foundation, not a complete production system. Password recovery, delegate promotion, adult email verification, general admin account management and the wider Assembly API remain outstanding. Frontend login does not make the sample motions, votes, forums or records live. Do not enter real child records until the database migration, deployment configuration, privacy notice, safeguarding controls and operational procedures have been independently reviewed.
 
 ### Child and delegate accounts
 
-1. A guardian provides consent using a reviewed, versioned consent notice.
-2. A child profile is created in `pending` status.
-3. The guardian phone is normalised server-side. Store its encrypted value only if operationally required, and store an HMAC-SHA-256 lookup digest using a server-side pepper for account lookup. Never store a plaintext phone as the login key.
-4. Store a passphrase hash generated with Argon2id. Never log, email, or retain the three words.
-5. A trained/authorised coordinator reviews the consent record. Only an approved consent can activate the child account.
-6. A delegate upgrade changes the existing account's role after an authorised coordinator verifies the election/appointment and consent evidence. It must not create a duplicate account or reset credentials.
+1. Public child registration creates a `public_child` account in `active` status with the minimum fields currently required by the registration schema.
+2. The API generates a random `SY-XXXXXXXX` login ID and stores only its SHA-256 digest in `child_login_id_hash`.
+3. Store a passphrase hash generated with Argon2id. Never log, email, or retain the passphrase.
+4. A public-child account grants open participation access only. It does not grant elected-delegate status, Assembly speaking privileges or voting rights.
+5. A delegate upgrade must change the existing account's role only after an authorised process verifies the election/appointment and applicable safeguarding requirements. It must not create a duplicate account or reset credentials.
+6. Guardian contact is not a required login identifier. Any consent or legal basis required for processing children's personal data must be handled through a separately reviewed safeguarding and privacy process; removing a guardian-phone field is not a determination that consent is never legally required.
 7. Guardian-initiated recovery must use a separately verified process. Do not implement a weak “phone number only” reset.
 
 Picture passphrases are an accessibility alternative to the same secret, not a second factor. Their mapping must be private and the server must verify the same secret hash; never reveal the selected sequence in logs or analytics.
@@ -128,7 +128,8 @@ A public child cannot enter the official hall or vote. A stakeholder cannot quer
 
 ## Verification checklist before production
 
-- Re-run the migration runner against the Neon development database using its private `DATABASE_URL`; verify it reports all three migrations already applied and that checksums match.
+- Run the migration runner against the Neon development database using its private `DATABASE_URL`; verify migration 0005 is applied and checksums match.
+- Configure `VITE_API_BASE_URL` in the frontend deployment, and set `CORS_ORIGINS` on Render to the exact frontend origin(s). Keep `AUTH_FINGERPRINT_SECRET` private and at least 32 characters.
 - Unit-test role and resource-level access for every endpoint, including negative tests.
 - Test guardian consent pending/approved/rejected transitions, coordinator-only access, and delegate upgrade (the withdrawal and delegate-upgrade workflows remain outstanding).
 - Test account enumeration resistance, rate limits, session rotation, CSRF and revocation.
