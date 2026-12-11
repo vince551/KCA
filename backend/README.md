@@ -4,7 +4,7 @@
 
 The repository began as a React 18 + Vite frontend demonstration. The current sign-in and registration interactions are simulated; there is no deployed API, database connection, real authentication, verified delegate registry, live attendance, binding vote, or stakeholder messaging.
 
-The repository now includes an initial Express API with liveness/readiness endpoints, PostgreSQL pool support, environment validation, security headers, CORS allowlisting, and automated health tests. The API is not yet connected to a configured database or deployed. This does **not** make the frontend forms secure or production-ready.
+The repository now includes an initial Express API with liveness/readiness endpoints, PostgreSQL pool support, environment validation, security headers, CORS allowlisting, and automated health tests. A separate Neon development database (`sauti-yetu-dev`) has been provisioned and the three checked-in SQL migrations have been applied and schema-verified there. The API itself is not yet configured with that database connection or deployed. This does **not** make the frontend forms secure or production-ready.
 
 ## Architecture decision
 
@@ -114,7 +114,7 @@ A public child cannot enter the official hall or vote. A stakeholder cannot quer
 
 ## Verification checklist before production
 
-- Apply migrations to a disposable PostgreSQL database and run schema/migration tests.
+- Re-run the migration runner against the Neon development database using its private `DATABASE_URL`; verify it reports all three migrations already applied and that checksums match.
 - Unit-test role and resource-level access for every endpoint, including negative tests.
 - Test guardian consent pending/approved/withdrawn transitions and delegate upgrade.
 - Test account enumeration resistance, rate limits, session rotation, CSRF and revocation.
@@ -160,4 +160,4 @@ Treat applied migration files as immutable. Make schema changes in a new, sequen
 
 ## Not yet implemented
 
-The PostgreSQL schema has not yet been applied by a migrations runner, and no production database credentials or deployment are configured. Authentication/session endpoints, consent verification, role middleware, Jitsi integration and the PDF pipeline remain future work. Do not connect real child data until these controls have been implemented and independently reviewed.
+The three SQL migrations have been applied to the separate Neon development database and verified in its migration ledger. The repository's Node.js migration runner has passed CI tests, but has not yet been executed locally against that database. No production database is configured and no API deployment has been created. Authentication/session endpoints, consent verification, role middleware, Jitsi integration and the PDF pipeline remain future work. Do not connect real child data until these controls have been implemented and independently reviewed.
