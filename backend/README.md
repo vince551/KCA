@@ -205,11 +205,11 @@ Four SQL migrations have been applied to the separate Neon development database 
 
 ## One-time initial administrator provisioning
 
-The API supports a one-time bootstrap endpoint at `POST /auth/bootstrap/first-admin`. It creates the first active administrator only when no active administrator exists. It is protected by a temporary high-entropy `ADMIN_BOOTSTRAP_TOKEN` held only in the Render API environment; the browser must never receive this token.
+The API supports a one-time bootstrap endpoint at `POST /auth/bootstrap/first-admin`. It creates the first active administrator only when no administrator account exists. It is protected by a temporary high-entropy `ADMIN_BOOTSTRAP_TOKEN` held only in the Render API environment; the browser must never receive this token.
 
 1. Generate a separate random secret of at least 32 characters and set it as `ADMIN_BOOTSTRAP_TOKEN` in the Render API environment.
 2. After the service restarts, send one HTTPS POST to `/auth/bootstrap/first-admin` with header `x-admin-bootstrap-token` and JSON fields `fullName`, `email`, and `password`. Use the intended administrator's verified work email and a unique password of at least 12 characters.
 3. The API hashes the password with Argon2id, serializes competing bootstrap attempts with a PostgreSQL advisory transaction lock, creates an active `admin` account, and writes an audit event.
-4. Immediately remove `ADMIN_BOOTSTRAP_TOKEN` from Render and redeploy/restart the API. The endpoint also refuses to create another initial administrator once one is active.
+4. Immediately remove `ADMIN_BOOTSTRAP_TOKEN` from Render and redeploy/restart the API. The endpoint also refuses to create another initial administrator once one exists.
 
 The endpoint does not grant admin access based on an email address, does not expose the bootstrap secret in frontend code, and does not accept a phone number as an authentication credential. Do not send the bootstrap token or password in chat, source control, query strings, or logs. The administrator should sign in through the official-account login using the verified email and password. This provisioning path is for the first administrator only; subsequent staff accounts must be created through an authenticated, audited administrator workflow.
