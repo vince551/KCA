@@ -318,6 +318,10 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         await client.query("ROLLBACK");
         return response.status(404).json({ error: "account_not_found" });
       }
+      if (!["active", "suspended"].includes(target.status)) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "account_requires_provisioning" });
+      }
       if (target.role === "admin" && target.status === "active" && body.data.status === "suspended") {
         const count = await client.query(
           "SELECT count(*)::int AS active_admins FROM users WHERE role = 'admin' AND status = 'active'"
@@ -367,6 +371,10 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       if (!target) {
         await client.query("ROLLBACK");
         return response.status(404).json({ error: "account_not_found" });
+      }
+      if (target.status !== "active") {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "account_requires_provisioning" });
       }
       const childAccountRoles = ["public_child", "delegate", "speaker"];
       const targetIsChildAccount = childAccountRoles.includes(target.role);
