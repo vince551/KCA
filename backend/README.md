@@ -93,6 +93,24 @@ Enforce authorisation in API middleware and again in the service/data-access lay
 
 A public child cannot enter the official hall or vote. A stakeholder cannot query users, guardian consent records, individual child profiles, or raw concerns. Stakeholder access is scoped by an active `stakeholder_assignments` row. The supplied SQL views are projections, not a replacement for per-request authorisation.
 
+## Implemented role-authorisation foundation
+
+`backend/src/authorization.js` is the server-side permission registry. It exposes `getPermissions(role)`, `hasPermission(role, permission)` and default-deny `requirePermission(permission)` middleware. Login and `GET /auth/me` return the server-calculated permission list; the browser uses it to filter navigation and protected workspace actions.
+
+The current capability policy separates public participation from formal Assembly powers:
+
+| Role | Current capability examples |
+|---|---|
+| Public child | Read public forums/proposals, submit proposals, read own profile |
+| Delegate | Public child capabilities plus assigned Assembly access, motions, attendance, debate requests, eligible voting and records |
+| Speaker | Delegate capabilities plus debate management and presiding controls |
+| Clerk | Sitting, motion, attendance and official-record administration |
+| Coordinator | Child-account review, delegate verification, concern triage and safeguarding referrals |
+| Stakeholder | Read assigned action items and submit updates on those assignments |
+| Admin | Account/role/configuration management and audit access; no automatic access to restricted child records |
+
+The registry is the policy source for new API modules. Each protected route must apply the relevant server middleware and enforce record-level ownership or assignment scope in its database query. Hiding a menu item is only a usability measure, never the security boundary. Operational endpoints for votes, sittings, stakeholder updates, delegate verification and admin management are not yet implemented; permissions listed for those future modules do not mean those workflows are live.
+
 ## Child safeguarding and privacy requirements
 
 - Collect only fields needed for participation and eligibility. Make gender optional.
