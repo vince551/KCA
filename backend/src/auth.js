@@ -368,6 +368,17 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         await client.query("ROLLBACK");
         return response.status(404).json({ error: "account_not_found" });
       }
+      const childAccountRoles = ["public_child", "delegate", "speaker"];
+      const targetIsChildAccount = childAccountRoles.includes(target.role);
+      const requestedIsChildAccount = childAccountRoles.includes(body.data.role);
+      if (targetIsChildAccount !== requestedIsChildAccount) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "account_credential_type_mismatch" });
+      }
+      if (target.role === "public_child" && ["delegate", "speaker"].includes(body.data.role)) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "use_authorised_assembly_verification" });
+      }
       if (target.role === "admin" && target.status === "active" && body.data.role !== "admin") {
         const count = await client.query(
           "SELECT count(*)::int AS active_admins FROM users WHERE role = 'admin' AND status = 'active'"
