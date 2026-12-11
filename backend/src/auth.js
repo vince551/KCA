@@ -247,7 +247,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
 
   function requireCoordinator(request, response) {
     if (!hasPermission(request.auth.role, "children:review")) {
-      response.status(403).json({ error: "permission_denied" });
+      response.status(403).json({ error: "coordinator_access_required" });
       return false;
     }
     return true;
