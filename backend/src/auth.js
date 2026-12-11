@@ -42,7 +42,7 @@ function cookieOptions(production, maxAge) {
   return {
     httpOnly: true,
     secure: production,
-    sameSite: "strict",
+    sameSite: production ? "none" : "lax",
     path: "/",
     maxAge
   };
@@ -252,6 +252,12 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         return response.status(401).json({ error: "authentication_required" });
       }
       request.auth = result.rows[0];
+      if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+        const supplied = request.get("x-csrf-token") || "";
+        if (!supplied || !safeEqual(digest(supplied), request.auth.csrf_token_hash)) {
+          return response.status(403).json({ error: "csrf_validation_failed" });
+        }
+      }
       await pool.query("UPDATE auth_sessions SET last_seen_at = now() WHERE id = $1", [request.auth.session_id]);
       return next();
     } catch {
