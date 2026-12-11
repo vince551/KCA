@@ -129,10 +129,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     subCounty: z.string().trim().min(2).max(100),
     ward: z.string().trim().min(2).max(100),
     gender: z.string().trim().max(40).optional().default(""),
-    guardianName: z.string().trim().min(2).max(160),
-    guardianPhone: z.string().trim().min(9).max(20),
-    passphrase: z.string().min(12).max(128),
-    guardianAttestation: z.literal(true)
+    passphrase: z.string().min(12).max(128)
   });
 
   function normalizeKenyanPhone(value) {
@@ -156,13 +153,9 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     if (!parsed.success) return response.status(400).json({ error: "invalid_registration" });
 
     const input = parsed.data;
-    const phone = normalizeKenyanPhone(input.guardianPhone);
-    if (!phone) return response.status(400).json({ error: "invalid_guardian_phone" });
-
     const network = request.ip || request.socket.remoteAddress || "unknown";
-    const phoneLookup = fingerprint(fingerprintSecret, phone);
     const networkLookup = fingerprint(fingerprintSecret, network);
-    const accountLookup = fingerprint(fingerprintSecret, `${input.childName.toLowerCase()}|${input.school.toLowerCase()}|${phone}`);
+    const accountLookup = fingerprint(fingerprintSecret, `${input.childName.toLowerCase()}|${input.school.toLowerCase()}|${network}`);
 
     let client;
     try {
@@ -178,10 +171,10 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
 
       const duplicate = await pool.query(
         `SELECT 1 FROM users
-         WHERE lower(full_name) = lower($1) AND school = $2
-           AND guardian_phone_lookup_hash = $3
+         WHERE lower(full_name) = lower($1) AND lower(school) = lower($2)
+           AND role = 'public_child'
          LIMIT 1`,
-        [input.childName, input.school, phoneLookup]
+        [input.childName, input.school]
       );
       if (duplicate.rowCount) return response.status(409).json({ error: "application_already_exists" });
 
@@ -194,34 +187,27 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       const created = await client.query(
         `INSERT INTO users
           (full_name, role, status, age, gender, school, county, sub_county, ward,
-           guardian_phone_lookup_hash, guardian_phone_ciphertext, passphrase_hash, child_login_id_hash)
-         VALUES ($1, 'public_child', 'pending', $2, NULLIF($3, ''), $4, 'Mombasa', $5, $6, $7, $8, $9, $10)
+           passphrase_hash, child_login_id_hash)
+         VALUES ($1, 'public_child', 'active', $2, NULLIF($3, ''), $4, 'Mombasa', $5, $6, $7, $8)
          RETURNING id`,
         [input.childName, input.age, input.gender, input.school, input.subCounty, input.ward,
-         phoneLookup, encryptedPhone, passphraseHash, loginIdHash]
+         passphraseHash, loginIdHash]
       );
       const userId = created.rows[0].id;
-      const consent = await client.query(
-        `INSERT INTO guardian_consents
-          (child_user_id, guardian_name, guardian_phone_lookup_hash, consent_text_version, status)
-         VALUES ($1, $2, $3, 'mcc eas-guardian-consent-v1', 'pending')
-         RETURNING id`,
-        [userId, input.guardianName, phoneLookup]
-      );
       await client.query(
         "INSERT INTO auth_attempts (account_lookup_hash, network_fingerprint, succeeded) VALUES ($1, $2, true)",
         [accountLookup, networkLookup]
       );
       await client.query(
         `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
-         VALUES (NULL, 'child_application_submitted', 'guardian_consent', $1, $2::jsonb)`,
-        [consent.rows[0].id, JSON.stringify({ account_role: "public_child", consent_text_version: "mcc eas-guardian-consent-v1" })]
+         VALUES (NULL, 'public_child_account_created', 'user', $1, $2::jsonb)`,
+        [userId, JSON.stringify({ account_role: "public_child", activation: "self_registration" })]
       );
       await client.query("COMMIT");
       return response.status(201).json({
-        application: { id: consent.rows[0].id, status: "pending" },
+        account: { id: userId, status: "active" },
         loginId,
-        message: "Application received. The account remains inactive until a coordinator reviews the guardian consent."
+        message: "Your participation account is ready. Keep your login ID and passphrase private."
       });
     } catch {
       if (client) { try { await client.query("ROLLBACK"); } catch {} }
