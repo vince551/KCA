@@ -381,11 +381,6 @@ function AdminConsole({csrfToken,notify}) {
           <button className="button button-outline" disabled={busy===account.id} onClick={()=>updateStatus(account)}>{account.status==='active'?'Suspend account':'Reactivate account'}</button>
         </article>)}</div>}
     </section>
-    <section className="panel admin-contact">
-      <div><span className="eyebrow">PLATFORM CONTACT</span><h3>System administration contact</h3><p className="muted small">Use these details for authorised platform administration correspondence.</p></div>
-      <a href="mailto:architectvince7@gmail.com">architectvince7@gmail.com</a>
-      <a href="tel:+254718896349">+254 718 896 349</a>
-    </section>
   </>;
 }
 
