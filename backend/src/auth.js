@@ -132,21 +132,6 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     passphrase: z.string().min(12).max(128)
   });
 
-  function normalizeKenyanPhone(value) {
-    const digits = value.replace(/\D/g, "");
-    if (/^0[17]\d{8}$/.test(digits)) return `254${digits.slice(1)}`;
-    if (/^254[17]\d{8}$/.test(digits)) return digits;
-    return null;
-  }
-
-  function encryptPhone(value, secret) {
-    const key = createHash("sha256").update(secret).digest();
-    const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", key, iv);
-    const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-    return Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
-  }
-
   router.post("/register/child", async (request, response) => {
     if (!configured) return response.status(503).json({ error: "registration_not_configured" });
     const parsed = registrationSchema.safeParse(request.body);
@@ -181,7 +166,6 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       const passphraseHash = await argon2.hash(input.passphrase, { type: argon2.argon2id });
       const loginId = `SY-${randomBytes(4).toString("hex").toUpperCase()}`;
       const loginIdHash = digest(loginId.toLowerCase());
-      const encryptedPhone = encryptPhone(phone, fingerprintSecret);
       client = await pool.connect();
       await client.query("BEGIN");
       const created = await client.query(
