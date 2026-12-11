@@ -50,6 +50,13 @@ test("normalizes transaction wrappers so migration and ledger insert share one t
   assert.equal(normalizeMigrationSql("\nBEGIN;\nCREATE TABLE example(id int);\nCOMMIT;\n"), "CREATE TABLE example(id int);");
 });
 
+test("normalizes transaction wrappers after leading SQL comments", () => {
+  assert.equal(
+    normalizeMigrationSql("-- migration header\n/* details */\nBEGIN;\nCREATE TABLE example(id int);\nCOMMIT;"),
+    "CREATE TABLE example(id int);"
+  );
+});
+
 test("discovers migrations in numeric order and ignores unrelated files", async () => {
   const directory = await temporaryMigrations({
     "0002_second.sql": "BEGIN; SELECT 2; COMMIT;",
