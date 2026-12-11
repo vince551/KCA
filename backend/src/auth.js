@@ -50,7 +50,7 @@ function cookieOptions(production, maxAge) {
   };
 }
 
-export function createAuthRouter({ pool, production = false, fingerprintSecret = "" }) {
+export function createAuthRouter({ pool, production = false, fingerprintSecret = "", bootstrapToken = "" }) {
   const router = express.Router();
   const configured = Boolean(pool && fingerprintSecret.length >= 32);
 
@@ -201,6 +201,70 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     } catch {
       if (client) { try { await client.query("ROLLBACK"); } catch {} }
       return response.status(503).json({ error: "registration_unavailable" });
+    } finally {
+      client?.release();
+    }
+  });
+
+
+  const bootstrapSchema = z.object({
+    fullName: z.string().trim().min(2).max(160),
+    email: z.string().trim().email().max(200),
+    password: z.string().min(12).max(128)
+  });
+
+  // One-time, server-secret-gated bootstrap. It is deliberately not linked to
+  // a public email address and becomes unusable after the first active admin.
+  router.post("/bootstrap/first-admin", async (request, response) => {
+    const suppliedToken = request.get("x-admin-bootstrap-token") || "";
+    if (bootstrapToken.length < 32 || !safeEqual(suppliedToken, bootstrapToken)) {
+      return response.status(404).json({ error: "bootstrap_unavailable" });
+    }
+    const parsed = bootstrapSchema.safeParse(request.body);
+    if (!parsed.success) return response.status(400).json({ error: "invalid_bootstrap_request" });
+
+    const email = parsed.data.email.toLowerCase();
+    let client;
+    try {
+      const passwordHash = await argon2.hash(parsed.data.password, { type: argon2.argon2id });
+      client = await pool.connect();
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('sauti_yetu_initial_admin_bootstrap'))");
+      const existingAdmin = await client.query(
+        "SELECT count(*)::int AS active_admins FROM users WHERE role = 'admin' AND status = 'active'"
+      );
+      if (existingAdmin.rows[0].active_admins > 0) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "initial_admin_already_provisioned" });
+      }
+      const existingEmail = await client.query(
+        "SELECT id FROM users WHERE email_normalized = $1 LIMIT 1",
+        [email]
+      );
+      if (existingEmail.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "email_already_in_use" });
+      }
+      const created = await client.query(
+        `INSERT INTO users (full_name, role, status, email_normalized, password_hash)
+         VALUES ($1, 'admin', 'active', $2, $3)
+         RETURNING id`,
+        [parsed.data.fullName, email, passwordHash]
+      );
+      const userId = created.rows[0].id;
+      await client.query(
+        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES (NULL, 'initial_admin_provisioned', 'user', $1, $2::jsonb)`,
+        [userId, JSON.stringify({ role: "admin", method: "one_time_server_bootstrap" })]
+      );
+      await client.query("COMMIT");
+      return response.status(201).json({
+        account: { id: userId, role: "admin", status: "active" },
+        message: "Initial administrator created. Remove ADMIN_BOOTSTRAP_TOKEN from the API environment now."
+      });
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "admin_bootstrap_unavailable" });
     } finally {
       client?.release();
     }
