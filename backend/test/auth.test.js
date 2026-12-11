@@ -22,6 +22,7 @@ test("login creates an opaque session and logout requires the session CSRF token
   let revoked = false;
   const user = {
     id: "9d6c4b7d-13d9-4e1f-8b1c-1f6e53a7a9a0",
+    full_name: "Test Coordinator",
     role: "coordinator",
     status: "active",
     email_normalized: "coordinator@example.org",
@@ -50,10 +51,12 @@ test("login creates an opaque session and logout requires the session CSRF token
             csrf_token_hash: csrfHash,
             expires_at: new Date(Date.now() + 60_000),
             role: user.role,
-            status: "active"
+            status: "active",
+            full_name: user.full_name
           }]
         };
       }
+      if (sql.includes("UPDATE auth_sessions SET csrf_token_hash")) { csrfHash = params[0]; return { rows: [] }; }
       if (sql.includes("UPDATE auth_sessions SET last_seen_at")) return { rows: [] };
       if (sql.includes("UPDATE auth_sessions SET revoked_at")) {
         revoked = true;
@@ -88,7 +91,9 @@ test("login creates an opaque session and logout requires the session CSRF token
 
     const me = await fetch(`${baseUrl}/auth/me`, { headers: { cookie } });
     assert.equal(me.status, 200);
-    assert.deepEqual(await me.json(), { user: { id: user.id, role: "coordinator" } });
+    const restored = await me.json();
+    assert.deepEqual(restored.user, { id: user.id, name: user.full_name, role: "coordinator" });
+    assert.ok(restored.csrfToken);
 
     const blockedLogout = await fetch(`${baseUrl}/auth/logout`, {
       method: "POST",
@@ -100,7 +105,7 @@ test("login creates an opaque session and logout requires the session CSRF token
 
     const logout = await fetch(`${baseUrl}/auth/logout`, {
       method: "POST",
-      headers: { cookie, "x-csrf-token": body.csrfToken }
+      headers: { cookie, "x-csrf-token": restored.csrfToken }
     });
     assert.equal(logout.status, 200);
     assert.equal(revoked, true);
