@@ -76,7 +76,8 @@ test("login creates an opaque session and logout requires the session CSRF token
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         identifier: "Coordinator@Example.org",
-        secret: "correct horse battery staple"
+        secret: "correct horse battery staple",
+        accountType: "official"
       })
     });
     assert.equal(login.status, 200);
