@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypt
 import argon2 from "argon2";
 import express from "express";
 import { z } from "zod";
+import { getPermissions, hasPermission } from "./authorization.js";
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(200),
@@ -89,7 +90,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         ? ["public_child", "delegate", "speaker"].includes(user?.role)
         : ["clerk", "coordinator", "stakeholder", "admin"].includes(user?.role));
       if (user && user.status === "active" && roleMatches) {
-        const storedHash = ["public_child", "delegate"].includes(user.role)
+        const storedHash = ["public_child", "delegate", "speaker"].includes(user.role)
           ? user.passphrase_hash
           : user.password_hash;
         if (storedHash) {
@@ -116,7 +117,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
 
       response.cookie(SESSION_COOKIE, sessionToken, cookieOptions(production, SESSION_TTL_MS));
       return response.status(200).json({
-        user: { id: user.id, name: user.full_name, role: user.role },
+        user: { id: user.id, name: user.full_name, role: user.role, permissions: getPermissions(user.role) },
         csrfToken,
         expiresAt: expiresAt.toISOString()
       });
@@ -245,8 +246,8 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
   });
 
   function requireCoordinator(request, response) {
-    if (!["coordinator", "admin"].includes(request.auth.role)) {
-      response.status(403).json({ error: "coordinator_access_required" });
+    if (!hasPermission(request.auth.role, "children:review")) {
+      response.status(403).json({ error: "permission_denied" });
       return false;
     }
     return true;
@@ -364,7 +365,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         [digest(csrfToken), request.auth.session_id]
       );
       return response.json({
-        user: { id: request.auth.user_id, name: request.auth.full_name, role: request.auth.role },
+        user: { id: request.auth.user_id, name: request.auth.full_name, role: request.auth.role, permissions: getPermissions(request.auth.role) },
         csrfToken,
         expiresAt: request.auth.expires_at
       });
