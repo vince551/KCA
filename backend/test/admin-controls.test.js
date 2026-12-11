@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createServer } from "node:http";
+import { createApp } from "../src/server.js";
+
+const userId = "4f1e2d4c-5b6a-4789-8abc-1234567890ab";
+const sessionToken = "test-session-token";
+const csrfToken = "test-csrf-token";
+const cookie = `sauti_yetu_session=${sessionToken}`;
+const csrfHash = createHash("sha256").update(csrfToken).digest();
+
+async function withServer(app, run) {
+  const server = createServer(app);
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  try { await run(`http://127.0.0.1:${server.address().port}`); }
+  finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+}
+
+function sessionPool(role, clientQuery = async () => ({ rows: [] }), directQuery = async () => ({ rows: [] })) {
+  const statements = [];
+  return {
+    statements,
+    async query(sql, params = []) {
+      if (sql.includes("FROM auth_sessions s")) return { rows: [{
+        session_id: "session-1", user_id: userId, csrf_token_hash: csrfHash,
+        expires_at: new Date(Date.now() + 60_000), role, status: "active", full_name: "Test User"
+      }] };
+      if (sql.includes("UPDATE auth_sessions SET last_seen_at")) return { rows: [] };
+      return directQuery(sql, params);
+    },
+    async connect() {
+      return {
+        async query(sql, params = []) {
+          statements.push({ sql, params });
+          return clientQuery(sql, params);
+        },
+        release() {}
+      };
+    }
+  };
+}
+
+test("coordinator can verify an active public child as a delegate with an audit record", async () => {
+  const candidateId = "6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+  const pool = sessionPool("coordinator", async sql => {
+    if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [] };
+    if (sql.includes("SELECT id, role, status FROM users")) return {
+      rows: [{ id: candidateId, role: "public_child", status: "active" }]
+    };
+    if (sql.includes("UPDATE users SET role = 'delegate'")) return { rows: [] };
+    if (sql.includes("INSERT INTO audit_logs")) return { rows: [] };
+    throw new Error("Unexpected transaction query: " + sql);
+  });
+  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+    const response = await fetch(`${baseUrl}/auth/coordinator/delegates/${candidateId}/verify`, {
+      method: "POST",
+      headers: { cookie, "x-csrf-token": csrfToken, "content-type": "application/json" },
+      body: JSON.stringify({ verificationReference: "ELECTION-2026-014", notes: "Verified by the authorised coordinator." })
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      account: { id: candidateId, role: "delegate", status: "active" }
+    });
+    assert.ok(pool.statements.some(item => item.sql.includes("INSERT INTO audit_logs")));
+    assert.ok(pool.statements.some(item => item.sql === "COMMIT"));
+  });
+});
+
+test("coordinator cannot access administrator account listings", async () => {
+  const pool = sessionPool("coordinator");
+  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+    const response = await fetch(`${baseUrl}/auth/admin/accounts`, { headers: { cookie } });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: "permission_denied" });
+  });
+});
+
+test("administrator account listing returns account-management fields only", async () => {
+  const pool = sessionPool("admin", undefined, async sql => {
+    if (sql.includes("FROM users") && sql.includes("ORDER BY created_at DESC")) {
+      return { rows: [{ id: userId, full_name: "Test User", role: "coordinator", status: "active" }] };
+    }
+    throw new Error("Unexpected direct query: " + sql);
+  });
+  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+    const response = await fetch(`${baseUrl}/auth/admin/accounts?status=active`, { headers: { cookie } });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.accounts.length, 1);
+    assert.equal(body.accounts[0].role, "coordinator");
+  });
+});
