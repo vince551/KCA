@@ -4,7 +4,7 @@
 
 The repository began as a React 18 + Vite frontend demonstration. The current sign-in and registration interactions are simulated; there is no deployed API, database connection, real authentication, verified delegate registry, live attendance, binding vote, or stakeholder messaging.
 
-The repository now includes an initial Express API with liveness/readiness endpoints, PostgreSQL pool support, environment validation, security headers, CORS allowlisting, and automated health tests. A separate Neon development database (`sauti-yetu-dev`) has been provisioned and the three checked-in SQL migrations have been applied and schema-verified there. The API itself is not yet configured with that database connection or deployed. This does **not** make the frontend forms secure or production-ready.
+The repository includes an initial Express API with liveness/readiness endpoints, PostgreSQL pool support, environment validation, security headers, CORS allowlisting, and automated health tests. A separate Neon development database (`sauti-yetu-dev`) has four checked-in SQL migrations applied and recorded in its migration ledger. The Render development API (`sauti-yetu-dev-api`) is deployed from `main` and configured to use that database. The deployment is a development foundation only: the frontend forms are still simulated, and no real registration, authentication, or production workflows are enabled.
 
 ## Architecture decision
 
@@ -160,4 +160,4 @@ Treat applied migration files as immutable. Make schema changes in a new, sequen
 
 ## Not yet implemented
 
-The three SQL migrations have been applied to the separate Neon development database and verified in its migration ledger. The repository's Node.js migration runner has passed CI tests, but has not yet been executed locally against that database. No production database is configured and no API deployment has been created. Authentication/session endpoints, consent verification, role middleware, Jitsi integration and the PDF pipeline remain future work. Do not connect real child data until these controls have been implemented and independently reviewed.
+Four SQL migrations have been applied to the separate Neon development database and verified in its migration ledger. The repository's Node.js migration runner has passed CI tests, but has not yet been executed by its own process against that database. The Render API is development-only; no production database or production deployment is configured. Authentication/session endpoints, consent verification, role middleware, Jitsi integration and the PDF pipeline remain future work. Do not connect real child data until these controls have been implemented and independently reviewed.
