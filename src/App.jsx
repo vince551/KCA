@@ -15,11 +15,11 @@ const roleLabels = { public_child: 'Child participant', delegate: 'Assembly dele
 
 const navGroups = [
   { label: 'WORKSPACE', items: [
-    ['Overview', Home], ['Assembly Hall', Landmark], ['Order Paper', ClipboardList],
-    ['Motions & Voting', Vote], ['Members Register', Users], ['Hansard & Records', BookOpen]
+    ['Overview', Home, 'workspace:read'], ['Assembly Hall', Landmark, 'assembly:read'], ['Order Paper', ClipboardList, 'assembly:read'],
+    ['Motions & Voting', Vote, 'motions:read'], ['Members Register', Users, 'members:read'], ['Hansard & Records', BookOpen, 'records:read']
   ]},
   { label: 'CHILDREN’S VOICES', items: [
-    ['Open Forums', MessageCircle], ['Community Proposals', Flag], ['Stakeholder Action', Handshake]
+    ['Open Forums', MessageCircle, 'forums:read'], ['Community Proposals', Flag, 'proposals:read'], ['Stakeholder Action', Handshake, 'stakeholder:assignments:read']
   ]}
 ];
 
@@ -36,6 +36,8 @@ function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
   const [role, setRole] = useState('Assembly Secretariat');
+  const [accountRole, setAccountRole] = useState('');
+  const [permissions, setPermissions] = useState([]);
   const [name, setName] = useState('Guest');
   const [modal, setModal] = useState('');
   const [search, setSearch] = useState('');
@@ -49,7 +51,12 @@ function App() {
   const filteredMembers = useMemo(() => members.filter(m => (m.name + m.ward).toLowerCase().includes(search.toLowerCase())), [search]);
 
   const notify = (message) => { setNotice(message); window.setTimeout(() => setNotice(''), 3200); };
-  const navigate = (page) => { setActive(page); setSidebarOpen(false); setSearch(''); };
+  const canAccess = (permission) => permissions.includes(permission) || (!signedIn && ['workspace:read', 'forums:read', 'proposals:read', 'proposals:create'].includes(permission));
+  const navigate = (page) => {
+    const permission = navGroups.flatMap(group => group.items).find(item => item[0] === page)?.[2];
+    if (permission && !canAccess(permission)) { notify('Your account does not have access to that section.'); return; }
+    setActive(page); setSidebarOpen(false); setSearch('');
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -59,6 +66,8 @@ function App() {
         if (!mounted || !data?.user) return;
         setName(data.user.name || 'Sauti Yetu user');
         setRole(roleLabels[data.user.role] || 'Account holder');
+        setAccountRole(data.user.role || '');
+        setPermissions(data.user.permissions || []);
         setCsrfToken(data.csrfToken || '');
         setSignedIn(true);
         setExperience('workspace');
@@ -84,6 +93,8 @@ function App() {
       }
       setName(data.user?.name || 'Sauti Yetu user');
       setRole(roleLabels[data.user?.role] || 'Account holder');
+      setAccountRole(data.user?.role || '');
+      setPermissions(data.user?.permissions || []);
       setCsrfToken(data.csrfToken || '');
       setSignedIn(true);
       setExperience('workspace');
@@ -99,7 +110,7 @@ function App() {
     try {
       const response = await fetch(API_BASE + '/auth/logout', { method: 'POST', credentials: 'include', headers: { 'x-csrf-token': csrfToken } });
       if (!response.ok && response.status !== 401) throw new Error('Could not end your session. Please try again.');
-      setSignedIn(false); setCsrfToken(''); setName('Guest'); setRole('Assembly workspace');
+      setSignedIn(false); setCsrfToken(''); setName('Guest'); setRole('Assembly workspace'); setAccountRole(''); setPermissions([]);
       setLoginUsername(''); setLoginPassword(''); setExperience('public'); setActive('Overview');
       notify('You have signed out.');
     } catch (error) { notify(error.message || 'Sign-out failed. Please try again.'); }
@@ -131,10 +142,14 @@ function App() {
         <div className="profile-avatar">VO</div><div className="profile-copy"><b>{signedIn ? name : 'Assembly workspace'}</b><span>{signedIn ? role : 'Public demonstration'}</span></div><ChevronDown size={15}/>
       </div>
       <nav className="side-nav">
-        {navGroups.map(group => <div className="nav-group" key={group.label}>
-          <p>{group.label}</p>
-          {group.items.map(([label, Icon]) => <button key={label} onClick={() => navigate(label)} className={active === label ? 'nav-link active' : 'nav-link'}><Icon size={18}/><span>{label}</span>{label === 'Open Forums' && <span className="nav-count">3</span>}</button>)}
-        </div>)}
+        {navGroups.map(group => {
+          const allowedItems = group.items.filter(([, , permission]) => canAccess(permission));
+          if (!allowedItems.length) return null;
+          return <div className="nav-group" key={group.label}>
+            <p>{group.label}</p>
+            {allowedItems.map(([label, Icon]) => <button key={label} onClick={() => navigate(label)} className={active === label ? 'nav-link active' : 'nav-link'}><Icon size={18}/><span>{label}</span>{label === 'Open Forums' && <span className="nav-count">3</span>}</button>)}
+          </div>;
+        })}
       </nav>
       <div className="sidebar-bottom">
         <div className="safety-card"><div className="safety-icon"><ShieldCheck size={18}/></div><b>Your voice matters</b><p>Speak up respectfully. Your safety and privacy come first.</p><button onClick={() => setModal('safety')}>Safety guidelines <ArrowRight size={13}/></button></div>
@@ -148,7 +163,7 @@ function App() {
         <div className="top-actions"><div className="session-pill"><span/> {signedIn ? "SECURE SESSION" : "PUBLIC PREVIEW"}</div><button className="icon-btn notification-btn" onClick={() => notify('You are all caught up.')} aria-label="Notifications"><Bell size={19}/><i/></button><button className="user-chip" onClick={handleLogout} title={signedIn ? "Sign out" : "Sign in"}><span className="user-avatar">{signedIn ? name.slice(0,1).toUpperCase() : "G"}</span><span>{signedIn ? "Sign out" : "Sign in"}</span>{signedIn ? <LogOut size={14}/> : <ChevronDown size={14}/>}</button></div>
       </header>
       <div className="page-content">
-        <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>{active === 'Overview' ? 'DEMONSTRATION WORKSPACE' : 'MOMBASA COUNTY CHILDREN E-ASSEMBLY'}</div><h1>{pageTitle}{active === 'Overview' && <span className="heading-name">, {signedIn ? name.split(' ')[0] : 'delegate'}</span>}</h1><p>{pageDescription}</p></div><div className="heading-buttons"><button className="button button-light" onClick={() => setModal('agenda')}><CalendarDays size={16}/> View calendar</button><button className="button button-primary" onClick={() => setModal('proposal')}><Plus size={17}/> Submit a voice</button></div></section>
+        <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>{active === 'Overview' ? 'DEMONSTRATION WORKSPACE' : 'MOMBASA COUNTY CHILDREN E-ASSEMBLY'}</div><h1>{pageTitle}{active === 'Overview' && <span className="heading-name">, {signedIn ? name.split(' ')[0] : 'delegate'}</span>}</h1><p>{pageDescription}</p></div><div className="heading-buttons"><button className="button button-light" onClick={() => setModal('agenda')}><CalendarDays size={16}/> View calendar</button>{canAccess('proposals:create') && <button className="button button-primary" onClick={() => setModal('proposal')}><Plus size={17}/> Submit a voice</button>}</div></section>
 
         {active === 'Overview' && <Overview motions={motions} forums={forums} onNavigate={navigate} onOpen={setModal} onMotion={setSelectedMotion}/>}
         {active === 'Assembly Hall' && <AssemblyHall onOpen={setModal}/>}
