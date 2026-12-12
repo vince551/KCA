@@ -14,7 +14,8 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
  const can= p=>({child:["public_child","delegate","speaker"].includes(role),clerk:role==="clerk",coordinator:role==="coordinator",stakeholder:role==="stakeholder"})[p];
  const call=async(path,opts={})=>{const r=await fetch(API+"/auth/operations"+path,{credentials:"include",...opts,headers:{"content-type":"application/json",...(opts.method&&opts.method!=="GET"?{"x-csrf-token":csrfToken}:{}),...(opts.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Request failed");return d;};
  const load=async()=>{setLoading(true);setError("");try{
-  if(section==="Voices & Feedback"){const d=await call("/voices");setItems(d.voices||[]);}
+  if(section==="Voices & Feedback"){const d=await call("/voices");setItems(d.voices||[]);
+   if(role==="clerk"){const [m,r,st]=await Promise.all([call("/motions"),call("/resolutions"),call("/stakeholders")]);setMotions(m.motions||[]);setResolutions(r.resolutions||[]);setStakeholders(st.stakeholders||[]);}}
   if(section==="Voice Review & Fast-Track"){const d=await call("/review/voices");setItems(d.voices||[]);}
   if(section==="Assembly Operations"){const [s,m]=await Promise.all([call("/sittings"),call("/motions")]);setSittings(s.sittings||[]);setMotions(m.motions||[]);
    if(role==="clerk"){const [r,st]=await Promise.all([call("/resolutions"),call("/stakeholders")]);setResolutions(r.resolutions||[]);setStakeholders(st.stakeholders||[]);}}
