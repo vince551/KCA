@@ -135,6 +135,103 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+
+  const safeguardingDecisionSchema=z.object({
+    decision:z.enum(["keep_open","record_referral"]),
+    referralNotes:z.string().trim().min(10).max(4000),
+    destinationOrganisation:z.string().trim().min(2).max(200).optional(),
+    externalReference:z.string().trim().min(2).max(160).optional(),
+    followUpDueAt:z.string().datetime().optional()
+  }).strict().refine(value=>value.decision!=="record_referral"||(Boolean(value.destinationOrganisation)&&Boolean(value.externalReference)));
+
+  router.patch("/review/safeguarding/:voiceId",async(request,response)=>{
+    if(!allowed(request,response,"safeguarding:refer"))return;
+    const params=z.object({voiceId:uuid}).safeParse(request.params);
+    const body=safeguardingDecisionSchema.safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_safeguarding_decision"});
+    let client;
+    try{
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const selected=await client.query(
+        "SELECT id,theme,status FROM concerns WHERE id=$1 FOR UPDATE",
+        [params.data.voiceId]
+      );
+      const concern=selected.rows[0];
+      if(!concern||concern.theme!=="protection"||concern.status==="referred_to_safeguarding"){
+        await client.query("ROLLBACK");
+        return response.status(404).json({error:"safeguarding_concern_not_found"});
+      }
+      if(body.data.decision==="keep_open"){
+        const updated=await client.query(
+          "UPDATE concerns SET status='under_review',is_public=false,moderation_note=$1,assigned_coordinator=$2,updated_at=now() WHERE id=$3 RETURNING id,status,updated_at",
+          [body.data.referralNotes,request.auth.user_id,params.data.voiceId]
+        );
+        await audit(client,request.auth.user_id,"safeguarding_concern_kept_under_review","concern",params.data.voiceId,{});
+        await client.query("COMMIT");
+        return response.json({concern:updated.rows[0]});
+      }
+      const dueAt=body.data.followUpDueAt?new Date(body.data.followUpDueAt):null;
+      await client.query(
+        "UPDATE concerns SET status='referred_to_safeguarding',is_public=false,moderation_note=$1,assigned_coordinator=$2,referral_due_at=$3,updated_at=now() WHERE id=$4",
+        [body.data.referralNotes,request.auth.user_id,dueAt,params.data.voiceId]
+      );
+      const referral=await client.query(
+        `INSERT INTO safeguarding_referrals
+          (concern_id,referred_by,destination_organisation,external_reference,referral_notes,follow_up_due_at)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         RETURNING id,concern_id,destination_organisation,external_reference,referral_notes,follow_up_due_at,referral_status,created_at`,
+        [params.data.voiceId,request.auth.user_id,body.data.destinationOrganisation,body.data.externalReference,body.data.referralNotes,dueAt]
+      );
+      await audit(client,request.auth.user_id,"safeguarding_external_referral_recorded","safeguarding_referral",referral.rows[0].id,{concern_id:params.data.voiceId,destination_organisation:body.data.destinationOrganisation,external_reference:body.data.externalReference});
+      await client.query("COMMIT");
+      return response.status(201).json({referral:referral.rows[0]});
+    }catch{
+      if(client){try{await client.query("ROLLBACK");}catch{}}
+      return response.status(503).json({error:"safeguarding_decision_unavailable"});
+    }finally{client?.release();}
+  });
+
+  router.get("/review/safeguarding/history",async(request,response)=>{
+    if(!allowed(request,response,"safeguarding:refer"))return;
+    try{
+      const result=await pool.query(
+        `SELECT sr.id,sr.concern_id,c.title,c.county,c.sub_county,c.ward,
+                sr.destination_organisation,sr.external_reference,sr.referral_notes,
+                sr.follow_up_due_at,sr.referral_status,sr.created_at,u.full_name AS referred_by_name
+         FROM safeguarding_referrals sr
+         JOIN concerns c ON c.id=sr.concern_id
+         JOIN users u ON u.id=sr.referred_by
+         ORDER BY sr.created_at DESC LIMIT 100`
+      );
+      await audit(pool,request.auth.user_id,"safeguarding_referral_history_accessed","safeguarding_referrals",null,{returned_count:result.rows.length});
+      return response.json({referrals:result.rows});
+    }catch{
+      return response.status(503).json({error:"safeguarding_history_unavailable"});
+    }
+  });
+
+  router.patch("/safeguarding-referrals/:referralId/status",async(request,response)=>{
+    if(!allowed(request,response,"safeguarding:refer"))return;
+    const params=z.object({referralId:uuid}).safeParse(request.params);
+    const body=z.object({status:z.enum(["follow_up_due","completed","withdrawn"])}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_safeguarding_follow_up"});
+    try{
+      const updated=await pool.query(
+        "UPDATE safeguarding_referrals SET referral_status=$1,updated_at=now() WHERE id=$2 RETURNING id,referral_status,updated_at",
+        [body.data.status,params.data.referralId]
+      );
+      if(!updated.rowCount)return response.status(404).json({error:"safeguarding_referral_not_found"});
+      await pool.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'safeguarding_referral_follow_up_updated','safeguarding_referral',$2,$3::jsonb)",
+        [request.auth.user_id,params.data.referralId,JSON.stringify({status:body.data.status})]
+      );
+      return response.json({referral:updated.rows[0]});
+    }catch{
+      return response.status(503).json({error:"safeguarding_follow_up_unavailable"});
+    }
+  });
+
   router.patch("/review/voices/:voiceId", async (request, response) => {
     if (!allowed(request, response, "concerns:triage")) return;
     const params = z.object({ voiceId: uuid }).safeParse(request.params);
@@ -153,7 +250,7 @@ export function createOperationsRouter({ pool }) {
       const updated = await client.query(
         `UPDATE concerns SET status=$1, is_public=$2, urgency=CASE WHEN $1='escalated' THEN 'urgent' ELSE urgency END,
            moderation_note=NULLIF($3,''), assigned_coordinator=$4, updated_at=now()
-         WHERE id=$5 AND status <> 'referred_to_safeguarding'
+         WHERE id=$5 AND status <> 'referred_to_safeguarding' AND theme <> 'protection'
          RETURNING id, status, is_public, updated_at`,
         [body.data.status, body.data.publish && body.data.status !== "referred_to_safeguarding",
           body.data.note, request.auth.user_id, params.data.voiceId]
