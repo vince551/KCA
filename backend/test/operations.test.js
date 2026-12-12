@@ -197,3 +197,27 @@ test("document upload intent rejects non-PDF files and files over the size limit
   assert.equal(tooLarge.status,400);
  });
 });
+
+
+test("Clerk can create a private PDF upload intent with a short-lived signed URL",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab",documentId="af1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const keys=["AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","AWS_ENDPOINT_URL_S3","AWS_REGION","AWS_S3_BUCKET"];
+ const previous=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ for(const [k,v] of Object.entries({AWS_ACCESS_KEY_ID:"test-access",AWS_SECRET_ACCESS_KEY:"test-secret",AWS_ENDPOINT_URL_S3:"https://storage.example.test",AWS_REGION:"eu-central-1",AWS_S3_BUCKET:"mcceas-official-records"}))process.env[k]=v;
+ let inserted=false;
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql.includes("SELECT id FROM sittings WHERE id=$1"))return {rowCount:1,rows:[{id:sittingId}]};
+  if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("INSERT INTO official_documents")){inserted=true;assert.equal(params[3],"Sitting minutes");return {rowCount:1,rows:[{id:documentId,title:params[3],status:"pending_upload"}]};}
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ try {
+  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+   const res=await fetch(base+"/auth/operations/documents/upload-intent",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({title:"Sitting minutes",documentType:"minutes",fileName:"minutes.pdf",contentType:"application/pdf",byteSize:2048,sittingId})});
+   assert.equal(res.status,201);const data=await res.json();assert.equal(data.document.id,documentId);assert.equal(data.upload.method,"PUT");assert.match(data.upload.url,/X-Amz-Signature=/);assert.equal(inserted,true);
+  });
+ } finally {
+  for(const k of keys){if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];}
+ }
+});
