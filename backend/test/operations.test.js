@@ -137,3 +137,39 @@ test("Clerk attendance register returns the full sitting roster",async()=>{
   assert.equal(res.status,200);assert.equal((await res.json()).attendance.length,1);assert.equal(paramsSeen[1],true);
  });
 });
+
+
+test("delegate can read only the published agenda for a formal sitting",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("delegate",async sql=>{
+  if(sql.includes("FROM agenda_items ai"))return {rows:[{id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",item_number:1,title:"Opening remarks",status:"published"}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/agenda",{headers:{cookie}});
+  assert.equal(res.status,200);const data=await res.json();assert.equal(data.agenda.length,1);assert.equal(data.agenda[0].status,"published");
+ });
+});
+
+test("public child cannot access formal sitting agenda",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab",pool=poolFor("public_child");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/agenda",{headers:{cookie}});
+  assert.equal(res.status,403);
+ });
+});
+
+test("Clerk can add an agenda item to a sitting and the action is audited",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab",itemId="8f1e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false,audited=false;
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE"))return {rowCount:1,rows:[{id:sittingId,status:"draft"}]};
+  if(sql.includes("INSERT INTO agenda_items")){inserted=true;assert.equal(params[2],"Opening and adoption of agenda");return {rowCount:1,rows:[{id:itemId,sitting_id:sittingId,item_number:1,title:params[2],status:"draft"}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/agenda",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({title:"Opening and adoption of agenda"})});
+  assert.equal(res.status,201);assert.equal((await res.json()).agendaItem.item_number,1);assert.equal(inserted,true);assert.equal(audited,true);
+ });
+});
