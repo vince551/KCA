@@ -374,6 +374,16 @@ function AdminConsole({csrfToken,notify}) {
     try{await apiError(await fetch(API_BASE+'/auth/admin/accounts/'+account.id+'/role',{method:'PATCH',credentials:'include',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:JSON.stringify({role:next,reason})}));await loadAccounts();notify('Role updated. The change is recorded in the audit log.');}
     catch(err){setError(err.message);}finally{setBusy('');}
   };
+  const issueRecoveryToken=async account=>{
+    const reason=window.prompt("Record why credential recovery is required for "+account.full_name+". Minimum 10 characters.");
+    if(!reason||reason.trim().length<10)return;
+    setBusy(account.id);setError('');
+    try{
+      const data=await apiError(await fetch(API_BASE+'/auth/admin/accounts/'+account.id+'/recovery-token',{method:'POST',credentials:'include',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:JSON.stringify({reason:reason.trim()})}));
+      window.prompt("Deliver this one-time token to the verified account holder through a separate trusted channel. It expires at "+new Date(data.expiresAt).toLocaleString()+". Do not send it in a public message.",data.recoveryToken);
+      await loadAccounts();notify("One-time recovery token issued and audited.");
+    }catch(err){setError(err.message);}finally{setBusy('');}
+  };
   const roleOptions=['public_child','delegate','speaker','clerk','coordinator','stakeholder','admin'];
   const total=summary?.summary?.total||0;
   return <div className="admin-console">
@@ -419,6 +429,7 @@ function AdminConsole({csrfToken,notify}) {
             <div className="admin-role-row"><label>Assigned role</label><select value={roles[account.id]||account.role} onChange={e=>setRoles(v=>({...v,[account.id]:e.target.value}))}>{roleOptions.map(value=><option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}</select><button className="button button-light" disabled={busy===account.id||(roles[account.id]||account.role)===account.role} onClick={()=>updateRole(account)}>Save role</button></div>
             {(roles[account.id]||account.role)!==account.role&&<input value={reasons[account.id]||''} onChange={e=>setReasons(v=>({...v,[account.id]:e.target.value}))} placeholder="Reason for role change (required)"/>}
             <button className="button button-outline" disabled={busy===account.id} onClick={()=>updateStatus(account)}>{busy===account.id?'Updating…':account.status==='active'?'Suspend account':'Reactivate account'}</button>
+            <button className="button button-light" disabled={busy===account.id||account.status!=="active"} onClick={()=>issueRecoveryToken(account)}>Issue recovery token</button>
           </article>)}</div>}
       </>:<>
         <div className="toolbar admin-filters"><div className="search-box"><Search size={17}/><input value={auditQuery} onChange={e=>setAuditQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&loadAudit()} placeholder="Search action or administrator"/></div><select value={auditLimit} onChange={e=>setAuditLimit(e.target.value)}><option value="25">Latest 25</option><option value="50">Latest 50</option><option value="100">Latest 100</option></select><button className="button button-light" onClick={loadAudit}>Search</button></div>
