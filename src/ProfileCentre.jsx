@@ -3,7 +3,7 @@ import {KeyRound,Save,ShieldCheck,UserRound} from "lucide-react";
 
 const API=(import.meta.env.VITE_API_BASE_URL||"https://sauti-yetu-dev-api.onrender.com").replace(/\/$/,"");
 
-export default function ProfileCentre({role,csrfToken,notify}){
+export default function ProfileCentre({role,csrfToken,notify,onProfileUpdate}){
  const child=["public_child","delegate","speaker"].includes(role);
  const [profile,setProfile]=useState(null),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[changing,setChanging]=useState(false),[error,setError]=useState("");
  const [credentials,setCredentials]=useState({currentCredential:"",newCredential:"",confirmCredential:""});
@@ -19,7 +19,7 @@ export default function ProfileCentre({role,csrfToken,notify}){
  const save=async e=>{e.preventDefault();setSaving(true);setError("");try{
   const fields=child?["fullName","school","subCounty","ward","gender"]:["fullName","organisation"];
   const body=child?{fullName:profile.full_name,school:profile.school,subCounty:profile.sub_county,ward:profile.ward,gender:profile.gender}:{fullName:profile.full_name,organisation:profile.organisation};
-  const data=await call("/profile",{method:"PATCH",body:JSON.stringify(body)});setProfile(data.profile);notify("Your profile has been updated.");
+  const data=await call("/profile",{method:"PATCH",body:JSON.stringify(body)});setProfile(data.profile);onProfileUpdate?.(data.profile.full_name);notify("Your profile has been updated.");
  }catch(e){setError(e.message);}finally{setSaving(false);}};
  const changeCredential=async e=>{e.preventDefault();setError("");
   if(credentials.newCredential!==credentials.confirmCredential){setError("The new credentials do not match.");return;}
