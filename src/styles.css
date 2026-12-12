@@ -549,3 +549,24 @@ input,textarea,select{accent-color:#0757ad}
 .ops-debate-request label{font-size:10px;font-weight:700;color:#566b80}
 .ops-debate-request input{max-width:140px;border:1px solid #dfe7ee;border-radius:5px;padding:8px;background:#fff;color:#30465d}
 @media(max-width:650px){.ops-debate-request input{max-width:100%}}
+
+/* Self-service account centre */
+.profile-centre{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.profile-panel{background:var(--surface,#fff);border:1px solid var(--line,#e4eaf0);border-radius:7px;padding:20px;min-width:0}
+.profile-panel-heading{display:flex;gap:12px;align-items:flex-start;margin-bottom:18px;color:#bd9949}
+.profile-panel-heading>div{min-width:0}
+.profile-panel-heading h2{font:700 16px Georgia;color:#254361;margin:0 0 5px}
+.profile-panel-heading p{font:11px/1.5 Arial,sans-serif;color:#7e8fa1;margin:0}
+.profile-form{display:flex;flex-direction:column;gap:12px}
+.profile-form label{display:flex;flex-direction:column;gap:6px;font:700 10px Arial,sans-serif;color:#566b80}
+.profile-form input{width:100%;min-width:0;border:1px solid #dfe7ee;border-radius:5px;padding:11px 12px;background:#fff;color:#30465d;font:12px Arial,sans-serif}
+.profile-form input:focus{outline:2px solid #d8e4f0;border-color:#7893ae}
+.profile-form small{font:10px/1.5 Arial,sans-serif;color:#8796a5;font-weight:400}
+.profile-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.profile-readonly{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;border-top:1px solid #edf1f5;padding:12px 0;margin-top:4px}
+.profile-readonly span{font:10px Arial,sans-serif;color:#8291a0;text-transform:capitalize}
+.profile-readonly b{font:600 10px Arial,sans-serif;color:#405b75;text-transform:capitalize;overflow-wrap:anywhere}
+.profile-error{font:11px/1.5 Arial,sans-serif;color:#a44932;background:#fff4ef;border:1px solid #f1d8ce;padding:10px;border-radius:4px}
+.profile-security-note{grid-column:1/-1;display:flex;align-items:flex-start;gap:8px;font:10px/1.6 Arial,sans-serif;color:#7d8e9e;margin:0}
+.profile-security-note svg{flex-shrink:0;color:#bd9949}
+@media(max-width:760px){.profile-centre{grid-template-columns:1fr}.profile-panel{padding:16px}.profile-grid{grid-template-columns:1fr 1fr}}
