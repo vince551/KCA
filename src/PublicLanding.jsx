@@ -81,13 +81,23 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
 
       <section className="public-safety" id="safety">
         <div className="public-safety-icon"><LockKeyhole size={24}/></div>
-        <div><div className="public-eyebrow">SAFETY & PRIVACY FIRST</div><h2>Children’s safety is not an afterthought.</h2><p>Real participation must be supported by appropriate consent, privacy protections, trained safeguarding personnel and clear escalation procedures. Never post private information or safeguarding disclosures in public spaces.</p></div>
+        <div><div className="public-eyebrow">SAFETY & PRIVACY FIRST</div><h2>Children’s safety is not an afterthought.</h2><p>Share only information needed for participation. Contributions remain restricted to authorised reviewers until an approved, de-identified summary is published. Protection-related concerns are handled in a separate restricted review pathway and are never published. This platform is not an emergency response service. If someone is in immediate danger, contact a trusted adult or an appropriate local emergency service.</p><p className="public-safety-note">Before real-world onboarding, the Assembly must approve its safeguarding lead, referral directory, escalation timelines, privacy and retention schedule, and complaints pathway. Do not submit highly sensitive disclosures through the platform until those arrangements are formally in place.</p></div>
         <button className="public-text-link" onClick={onEnterWorkspace}>Read safety guidance <ArrowRight size={16}/></button>
+      </section>
+      <section className="public-privacy" id="privacy">
+        <div className="public-eyebrow">INFORMATION & ACCOUNTABILITY</div>
+        <h2>What information does the platform use?</h2>
+        <div className="public-privacy-grid">
+          <article><h3>Participation accounts</h3><p>Account name or display name, age, school and county location details are used to support participation. Gender is optional. Child login credentials are stored as secure hashes, not readable passwords.</p></article>
+          <article><h3>Voices and follow-up</h3><p>Contributions, review decisions, referrals and stakeholder responses are used to track issues and institutional follow-up. Public summaries are de-identified; safeguarding disclosures are excluded from publication.</p></article>
+          <article><h3>Formal Assembly records</h3><p>Verified delegate attendance, motions, voting records, resolutions and approved documents are restricted to the roles authorised to access them. Official actions are recorded in an audit trail.</p></article>
+        </div>
+        <p className="public-privacy-note">A formal privacy notice, retention periods, access and correction process, complaint route and responsible data-protection contacts must be approved by the institution before real children’s information is collected. This information page is not a substitute for that approved policy.</p>
       </section>
     </main>
 
     <footer className="public-footer">
-      <div className="public-footer-main"><div className="public-brand footer-brand"><span className="public-brand-mark"><Landmark size={23}/></span><span className="public-brand-copy"><strong>MCCeAS</strong><small>SAUTI YETU</small></span></div><p>A digital platform for children's representation, participation and accountability.</p><div className="public-footer-links"><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('safety')}>Safety & privacy</button><button onClick={onEnterWorkspace}>Secure sign in</button></div></div>
+      <div className="public-footer-main"><div className="public-brand footer-brand"><span className="public-brand-mark"><Landmark size={23}/></span><span className="public-brand-copy"><strong>MCCeAS</strong><small>SAUTI YETU</small></span></div><p>A digital platform for children's representation, participation and accountability.</p><div className="public-footer-links"><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('safety')}>Safety</button><button onClick={()=>go('privacy')}>Privacy information</button><button onClick={onEnterWorkspace}>Secure sign in</button></div></div>
       <div className="public-footer-bottom"><span>© {new Date().getFullYear()} MCCeAS · Sauti Yetu</span><span>Mombasa County, Kenya</span></div>
       <div className="public-disclaimer"><Accessibility size={14}/> MCCeAS supports digital participation and Assembly workflows. It does not replace recognised Assembly structures or confer public authority on unverified accounts.</div>
     </footer>
