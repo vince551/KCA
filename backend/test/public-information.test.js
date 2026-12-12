@@ -47,7 +47,7 @@ test("public document download returns a short-lived signed URL only for publish
  try{
   await serve(createApp({pool}),async base=>{
    const response=await fetch(base+"/public/documents/22222222-2222-4222-8222-222222222222/download");
-   assert.equal(response.status,200);const data=await response.json();assert.match(data.download.url,/X-Amz-Signature=/);assert.equal(data.document.fileName,"minutes.pdf");
+   assert.equal(response.status,200);const data=await response.json();assert.match(data.download.url,/X-Amz-Signature=/);assert.equal(data.document.fileName,"Minutes.pdf");
   });
  }finally{for(const k of keys){if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];}}
 });
