@@ -91,3 +91,44 @@ test("administrator account listing returns account-management fields only", asy
     assert.equal(body.accounts[0].role, "coordinator");
   });
 });
+
+
+test("administrator can read filtered audit events and coordinators cannot", async () => {
+  const pool = sessionPool("admin", undefined, async (sql, params) => {
+    if (sql.includes("FROM audit_logs a")) {
+      assert.equal(params[0], "account");
+      assert.equal(params[1], 25);
+      return { rows: [{
+        id: "1", action: "account_suspended", entity_type: "user",
+        entity_id: userId, metadata: { previous_status: "active", new_status: "suspended" },
+        created_at: new Date("2026-12-12T06:00:00Z"),
+        actor_name: "Test Administrator", actor_email: "admin@example.test"
+      }] };
+    }
+    throw new Error("Unexpected direct query: " + sql);
+  });
+  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+    const response = await fetch(`${baseUrl}/auth/admin/audit?q=account&limit=25`, { headers: { cookie } });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.events.length, 1);
+    assert.equal(body.events[0].action, "account_suspended");
+    assert.equal(body.events[0].actor_name, "Test Administrator");
+  });
+
+  const coordinatorPool = sessionPool("coordinator");
+  await withServer(createApp({ pool: coordinatorPool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+    const response = await fetch(`${baseUrl}/auth/admin/audit`, { headers: { cookie } });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: "permission_denied" });
+  });
+});
+
+test("audit filters reject invalid limits", async () => {
+  const pool = sessionPool("admin");
+  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+    const response = await fetch(`${baseUrl}/auth/admin/audit?limit=500`, { headers: { cookie } });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "invalid_audit_filters" });
+  });
+});
