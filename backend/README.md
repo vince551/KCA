@@ -7,7 +7,7 @@ The API is deployed on Render and uses PostgreSQL on Neon. The React client is c
 Implemented API capabilities include:
 - Child and authorised-official sign-in, session restoration, secure logout, CSRF protection, self-service profile updates and current-credential-verified password/passphrase changes.
 - Child self-registration for open participation; this does not grant delegate or voting privileges.
-- Role-based access control, administrator account management, audit trail and first-administrator provisioning.
+- Role-based access control, administrator account management, audited official-account provisioning, one-time credential recovery and first-administrator provisioning.
 - Private voice submissions, coordinator triage, escalation and de-identified publication.
 - A separate restricted safeguarding referral queue for protection-related contributions.
 - Clerk-managed sittings, ordered agendas/order papers, motions, verified-delegate ballots, resolution recording, private official PDF storage and controlled publication, and stakeholder assignments.
@@ -247,7 +247,10 @@ The authenticated API now includes these protected routes under `/auth/operation
 - `GET/POST /motions/:motionId/amendments`, `PATCH /amendments/:amendmentId/status` — amendment workflow.
 - `GET /records` — approved Assembly record access for authorised signed-in roles.
 - `GET /documents`, `POST /documents/upload-intent`, `POST /documents/:documentId/confirm`, `GET /documents/:documentId/download`, `PATCH /documents/:documentId/publish` — private PDF upload, server-side verification, short-lived signed downloads and Clerk publication controls.
+- `POST /admin/accounts` — administrator-provisioned Clerk, Coordinator, Stakeholder or additional Administrator account; the first credential is set through a one-time recovery token delivered out-of-band.
 - `POST /admin/accounts/:userId/recovery-token`, `POST /credentials/recover` — administrator-issued, 30-minute, single-use recovery tokens delivered out-of-band; recovery revokes existing sessions and is audit-logged.
+
+Delegate and Speaker accounts are not provisioned through this route; they require the coordinator's documented delegate-verification workflow.
 
 Migration `0010_credential_recovery.sql` stores hashed, expiring recovery tokens. Administrators must verify the account holder through an approved offline process before issuing a token; the platform does not email or message recovery tokens.
 
