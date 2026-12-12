@@ -70,3 +70,17 @@ test("public child cannot create formal Assembly sittings",async()=>{
   assert.equal(res.status,403);
  });
 });
+
+test("protection-related contributions are separated from routine coordinator review",async()=>{
+ const seen=[];
+ const pool=poolFor("coordinator",async sql=>{seen.push(sql);return {rows:[]};});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const normal=await fetch(base+"/auth/operations/review/voices",{headers:{cookie}});
+  assert.equal(normal.status,200);
+  const restricted=await fetch(base+"/auth/operations/review/safeguarding",{headers:{cookie}});
+  assert.equal(restricted.status,200);
+  assert.equal(seen.length,2);
+  assert.match(seen[0],/theme <> 'protection'/);
+  assert.match(seen[1],/theme='protection'/);
+ });
+});
