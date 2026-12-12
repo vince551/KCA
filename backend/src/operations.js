@@ -234,6 +234,143 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+
+  const agendaCreateSchema = z.object({
+    itemNumber: z.coerce.number().int().positive().optional(),
+    title: z.string().trim().min(5).max(240),
+    description: z.string().trim().max(4000).optional().default(""),
+    estimatedMinutes: z.coerce.number().int().min(1).max(180).optional(),
+    motionId: uuid.optional()
+  });
+  const agendaUpdateSchema = z.object({
+    itemNumber: z.coerce.number().int().positive().optional(),
+    title: z.string().trim().min(5).max(240).optional(),
+    description: z.string().trim().max(4000).optional(),
+    estimatedMinutes: z.coerce.number().int().min(1).max(180).nullable().optional(),
+    motionId: uuid.nullable().optional(),
+    status: z.enum(["draft","published"]).optional()
+  }).strict().refine(value => Object.keys(value).length > 0);
+
+  router.get("/sittings/:sittingId/agenda", async (request, response) => {
+    if (!allowed(request, response, "assembly:read")) return;
+    const params = z.object({ sittingId: uuid }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_sitting_id" });
+    try {
+      const canManage = hasPermission(request.auth.role,"assembly:manage");
+      const result = await pool.query(
+        `SELECT ai.id,ai.sitting_id,ai.item_number,ai.title,ai.description,
+                ai.estimated_minutes,ai.linked_motion_id,ai.status,ai.published_at,
+                m.title AS linked_motion_title
+         FROM agenda_items ai
+         JOIN sittings s ON s.id=ai.sitting_id
+         LEFT JOIN motions m ON m.id=ai.linked_motion_id
+         WHERE ai.sitting_id=$1 AND s.status<>'draft'
+           AND ($2::boolean OR ai.status='published')
+         ORDER BY ai.item_number`,
+        [params.data.sittingId,canManage]
+      );
+      return response.json({ agenda: result.rows });
+    } catch {
+      return response.status(503).json({ error: "sitting_agenda_unavailable" });
+    }
+  });
+
+  router.post("/sittings/:sittingId/agenda", async (request, response) => {
+    if (!allowed(request, response, "assembly:manage")) return;
+    const params = z.object({ sittingId: uuid }).safeParse(request.params);
+    const body = agendaCreateSchema.safeParse(request.body);
+    if (!params.success || !body.success) return response.status(400).json({ error: "invalid_agenda_item" });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const sitting = await client.query("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE",[params.data.sittingId]);
+      if (!sitting.rowCount || ["concluded","cancelled"].includes(sitting.rows[0].status)) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "sitting_unavailable_for_agenda" });
+      }
+      if (body.data.motionId) {
+        const linked = await client.query("SELECT id FROM motions WHERE id=$1 AND sitting_id=$2",[body.data.motionId,params.data.sittingId]);
+        if (!linked.rowCount) {
+          await client.query("ROLLBACK");
+          return response.status(400).json({ error: "linked_motion_must_belong_to_sitting" });
+        }
+      }
+      const created = await client.query(
+        `INSERT INTO agenda_items
+          (sitting_id,item_number,title,description,estimated_minutes,linked_motion_id,created_by)
+         VALUES ($1,COALESCE($2,(SELECT COALESCE(MAX(item_number),0)+1 FROM agenda_items WHERE sitting_id=$1)),
+           $3,$4,$5,$6,$7)
+         RETURNING id,sitting_id,item_number,title,description,estimated_minutes,linked_motion_id,status,published_at`,
+        [params.data.sittingId,body.data.itemNumber||null,body.data.title,body.data.description,
+         body.data.estimatedMinutes??null,body.data.motionId??null,request.auth.user_id]
+      );
+      await audit(client,request.auth.user_id,"assembly_agenda_item_created","agenda_item",created.rows[0].id,{sitting_id:params.data.sittingId,item_number:created.rows[0].item_number});
+      await client.query("COMMIT");
+      return response.status(201).json({ agendaItem: created.rows[0] });
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "agenda_item_creation_unavailable" });
+    } finally { client?.release(); }
+  });
+
+  router.patch("/agenda/:itemId", async (request, response) => {
+    if (!allowed(request, response, "assembly:manage")) return;
+    const params = z.object({ itemId: uuid }).safeParse(request.params);
+    const body = agendaUpdateSchema.safeParse(request.body);
+    if (!params.success || !body.success) return response.status(400).json({ error: "invalid_agenda_update" });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const existing = await client.query(
+        `SELECT ai.id,ai.sitting_id,s.status AS sitting_status
+         FROM agenda_items ai JOIN sittings s ON s.id=ai.sitting_id
+         WHERE ai.id=$1 FOR UPDATE OF ai,s`,
+        [params.data.itemId]
+      );
+      if (!existing.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(404).json({ error: "agenda_item_not_found" });
+      }
+      const sittingId=existing.rows[0].sitting_id;
+      if (["concluded","cancelled"].includes(existing.rows[0].sitting_status)) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "sitting_agenda_locked" });
+      }
+      if (body.data.motionId) {
+        const linked = await client.query("SELECT id FROM motions WHERE id=$1 AND sitting_id=$2",[body.data.motionId,sittingId]);
+        if (!linked.rowCount) {
+          await client.query("ROLLBACK");
+          return response.status(400).json({ error: "linked_motion_must_belong_to_sitting" });
+        }
+      }
+      const input=body.data;
+      const updated=await client.query(
+        `UPDATE agenda_items SET
+           item_number=COALESCE($2,item_number),
+           title=COALESCE($3,title),
+           description=COALESCE($4,description),
+           estimated_minutes=CASE WHEN $5::boolean THEN $6::smallint ELSE estimated_minutes END,
+           linked_motion_id=CASE WHEN $7::boolean THEN $8::uuid ELSE linked_motion_id END,
+           status=COALESCE($9,status),
+           published_at=CASE WHEN $9='published' AND status<>'published' THEN now() ELSE published_at END,
+           updated_by=$10,updated_at=now()
+         WHERE id=$1
+         RETURNING id,sitting_id,item_number,title,description,estimated_minutes,linked_motion_id,status,published_at`,
+        [params.data.itemId,input.itemNumber??null,input.title??null,input.description??null,
+         Object.hasOwn(input,"estimatedMinutes"),input.estimatedMinutes??null,
+         Object.hasOwn(input,"motionId"),input.motionId??null,input.status??null,request.auth.user_id]
+      );
+      await audit(client,request.auth.user_id,"assembly_agenda_item_updated","agenda_item",params.data.itemId,{fields:Object.keys(input)});
+      await client.query("COMMIT");
+      return response.json({ agendaItem: updated.rows[0] });
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "agenda_item_update_unavailable" });
+    } finally { client?.release(); }
+  });
+
   router.get("/motions", async (request, response) => {
     if (!allowed(request, response, "motions:read")) return;
     try {
