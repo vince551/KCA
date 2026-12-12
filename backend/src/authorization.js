@@ -1,7 +1,7 @@
 const ROLE_PERMISSIONS = Object.freeze({
   public_child: [
     "workspace:read", "forums:read", "proposals:read", "proposals:create",
-    "profile:read_own"
+    "profile:read_own", "documents:read"
   ],
   delegate: [
     "workspace:read", "forums:read", "proposals:read", "proposals:create",
@@ -11,7 +11,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   speaker: [
     "workspace:read", "forums:read", "proposals:read", "proposals:create",
     "profile:read_own", "assembly:read", "motions:read", "members:read",
-    "attendance:read_own", "debates:request", "motions:amend", "votes:cast", "records:read",
+    "attendance:read_own", "debates:request", "motions:amend", "votes:cast", "records:read", "documents:read",
     "debates:manage", "sittings:preside"
   ],
   clerk: [
@@ -21,12 +21,12 @@ const ROLE_PERMISSIONS = Object.freeze({
     "forums:read", "proposals:read", "profile:read_own"],
   coordinator: [
     "workspace:read", "forums:read", "proposals:read", "children:review",
-    "delegates:verify", "concerns:triage", "safeguarding:refer", "members:read", "profile:read_own"],
+    "delegates:verify", "concerns:triage", "safeguarding:refer", "members:read", "profile:read_own", "documents:read"],
   stakeholder: [
-    "workspace:read", "stakeholder:assignments:read", "stakeholder:updates:create", "profile:read_own"],
+    "workspace:read", "stakeholder:assignments:read", "stakeholder:updates:create", "profile:read_own", "documents:read"],
   admin: [
     "workspace:read", "accounts:manage", "roles:manage",
-    "configuration:manage", "audit:read", "profile:read_own"]
+    "configuration:manage", "audit:read", "profile:read_own", "documents:read"]
 });
 
 export function getPermissions(role) {
