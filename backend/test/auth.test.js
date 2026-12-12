@@ -183,3 +183,57 @@ test("child can change passphrase only after verifying the current one",async()=
   assert.equal(otherSessionsRevoked,true);assert.equal(audited,true);
  });
 });
+
+
+test("one-time recovery token resets a child passphrase and revokes sessions",async()=>{
+ const userId="4c2a1908-7654-4321-8abc-1234567890ab",token="one-time-recovery-token-that-is-long-enough";
+ const tokenHash=createHash("sha256").update(token).digest();
+ let credentialHash=null,tokenConsumed=false,sessionsRevoked=false,audited=false;
+ const pool={
+  async query(sql){
+   if(sql.includes("AS account_attempts"))return {rows:[{account_attempts:0,network_attempts:0}]};
+   throw new Error("Unexpected recovery query: "+sql);
+  },
+  async connect(){return {async query(sql,params=[]){
+   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+   if(sql.includes("FROM users u JOIN credential_recovery_tokens")){assert.deepEqual(params.slice(0,1),["child@example.org"]);assert.equal(Buffer.from(params[2]).toString("hex"),tokenHash.toString("hex"));return {rowCount:1,rows:[{id:userId,role:"public_child",status:"active",recovery_id:"recovery-1"}]};}
+   if(sql.includes("UPDATE users SET passphrase_hash")){credentialHash=params[0];return {rows:[]};}
+   if(sql.includes("UPDATE credential_recovery_tokens SET used_at")){tokenConsumed=true;return {rows:[]};}
+   if(sql.includes("UPDATE auth_sessions SET revoked_at")){sessionsRevoked=true;return {rows:[]};}
+   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+   if(sql.includes("INSERT INTO auth_attempts"))return {rows:[]};
+   throw new Error("Unexpected transaction query: "+sql);
+  },release(){}};}
+ };
+ await withServer(createApp({pool,fingerprintSecret:"a-test-fingerprint-secret-that-is-long-enough"}),async base=>{
+  const response=await fetch(base+"/auth/credentials/recover",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:"Child@Example.org",token,newCredential:"a newly chosen secure passphrase"})});
+  assert.equal(response.status,200);assert.equal((await response.json()).status,"credential_recovered");
+  assert.equal(await argon2.verify(credentialHash,"a newly chosen secure passphrase"),true);
+  assert.equal(tokenConsumed,true);assert.equal(sessionsRevoked,true);assert.equal(audited,true);
+ });
+});
+
+test("administrator can issue a short-lived one-time recovery token for another active account",async()=>{
+ const adminId="4c2a1908-7654-4321-8abc-1234567890ab",targetId="5c2a1908-7654-4321-8abc-1234567890ab";
+ const sessionToken="admin-recovery-session",csrf="admin-recovery-csrf";
+ const csrfHash=createHash("sha256").update(csrf).digest();let tokenHash=null,audited=false;
+ const pool={
+  async query(sql){
+   if(sql.includes("FROM auth_sessions s"))return {rows:[{session_id:"admin-session",user_id:adminId,csrf_token_hash:csrfHash,expires_at:new Date(Date.now()+60000),role:"admin",status:"active",full_name:"Admin"}]};
+   if(sql.includes("UPDATE auth_sessions SET last_seen_at"))return {rows:[]};
+   throw new Error("Unexpected admin recovery query: "+sql);
+  },
+  async connect(){return {async query(sql,params=[]){
+   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+   if(sql.includes("SELECT id,role,status FROM users WHERE id=$1 FOR UPDATE"))return {rowCount:1,rows:[{id:targetId,role:"public_child",status:"active"}]};
+   if(sql.includes("UPDATE credential_recovery_tokens SET used_at"))return {rows:[]};
+   if(sql.includes("INSERT INTO credential_recovery_tokens")){tokenHash=params[1];assert.equal(params[0],targetId);return {rows:[]};}
+   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+   throw new Error("Unexpected transaction query: "+sql);
+  },release(){}};}
+ };
+ await withServer(createApp({pool,fingerprintSecret:"a-test-fingerprint-secret-that-is-long-enough"}),async base=>{
+  const response=await fetch(base+"/auth/admin/accounts/"+targetId+"/recovery-token",{method:"POST",headers:{cookie:"sauti_yetu_session="+sessionToken,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({reason:"Account holder verified by authorised coordinator"})});
+  assert.equal(response.status,201);const data=await response.json();assert.ok(data.recoveryToken);assert.ok(data.expiresAt);assert.equal(Buffer.from(tokenHash).toString("hex"),createHash("sha256").update(data.recoveryToken).digest("hex"));assert.equal(audited,true);
+ });
+});
