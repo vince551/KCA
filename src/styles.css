@@ -634,3 +634,6 @@ input,textarea,select{accent-color:#0757ad}
 .ops-record>label{display:flex;flex-direction:column;gap:6px;margin:9px 0;font:700 10px Arial,sans-serif;color:#65788b}
 .ops-record>label input,.ops-record>label textarea{width:100%;min-width:0;padding:10px;border:1px solid #dfe7ee;border-radius:4px;background:#fff;color:#344b63;font:11px/1.5 Arial,sans-serif}
 .ops-record>label textarea{resize:vertical}
+
+
+.password-field{display:flex;flex-direction:column;align-items:flex-start;gap:6px;width:100%}.password-field input{width:100%;box-sizing:border-box}
