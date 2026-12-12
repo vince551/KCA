@@ -223,3 +223,33 @@ test("Clerk can create a private PDF upload intent with a short-lived signed URL
   for(const k of keys){if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];}
  }
 });
+
+
+test("routine voice triage cannot publish or alter a protection concern",async()=>{
+ const voiceId="ac1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("coordinator",async(sql)=>{
+  if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("UPDATE concerns SET status=$1")&&sql.includes("theme <> 'protection'"))return {rowCount:0,rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/review/voices/"+voiceId,{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"escalated",publish:true,note:"Do not publish protection-related content."})});
+  assert.equal(response.status,404);
+ });
+});
+
+test("safeguarding officer can record an external referral without publishing the concern",async()=>{
+ const voiceId="ac1e2d4c-5b6a-4789-8abc-1234567890ab",referralId="bc1e2d4c-5b6a-4789-8abc-1234567890ab";let concernPrivate=false,referralSaved=false,audited=false;
+ const pool=poolFor("coordinator",async(sql,params)=>{
+  if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("SELECT id,theme,status FROM concerns"))return {rowCount:1,rows:[{id:voiceId,theme:"protection",status:"submitted"}]};
+  if(sql.includes("UPDATE concerns SET status='referred_to_safeguarding'")){concernPrivate=true;assert.equal(params[0],"Referral made under approved safeguarding protocol.");return {rowCount:1,rows:[]};}
+  if(sql.includes("INSERT INTO safeguarding_referrals")){referralSaved=true;assert.equal(params[0],voiceId);assert.equal(params[2],"County safeguarding office");return {rowCount:1,rows:[{id:referralId,concern_id:voiceId,referral_status:"recorded"}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/review/safeguarding/"+voiceId,{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({decision:"record_referral",referralNotes:"Referral made under approved safeguarding protocol.",destinationOrganisation:"County safeguarding office",externalReference:"REF-2026-001"})});
+  assert.equal(response.status,201);assert.equal((await response.json()).referral.id,referralId);assert.equal(concernPrivate,true);assert.equal(referralSaved,true);assert.equal(audited,true);
+ });
+});
