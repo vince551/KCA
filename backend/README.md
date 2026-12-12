@@ -22,7 +22,7 @@ Implemented capabilities:
 - Private official PDF uploads, server-side object metadata/content-signature verification, short-lived signed downloads and Clerk-controlled publication.
 - Role-filtered access to published official documents.
 
-The platform does not invent quorum or majority rules, certify an Assembly appointment, provide emergency child-protection services, or compel stakeholder responses.
+The platform does not invent quorum or majority rules, certify an Assembly appointment, provide emergency child-protection services, or compel stakeholder responses. Committee membership and meeting records must follow the Assembly’s approved standing orders; committee voting and quorum rules are intentionally not implemented without those rules.
 
 ## Important operational boundaries
 
@@ -86,6 +86,9 @@ Delegate and Speaker accounts are not created through the official-account provi
 - `GET /stakeholders`, `POST /resolutions/:resolutionId/assignments` — Clerk referral to an active Stakeholder account.
 - `GET /stakeholder/assignments`, `POST /stakeholder/assignments/:assignmentId/updates` — assignment-scoped Stakeholder progress reporting.
 - `GET /documents`, `POST /documents/upload-intent`, `POST /documents/:documentId/confirm`, `GET /documents/:documentId/download`, `PATCH /documents/:documentId/publish` — private PDF upload, verification, short-lived downloads and Clerk publication controls.
+- `GET/POST /committees`, `PATCH /committees/:committeeId/status`, `GET /committees/:committeeId/members`, `POST /committees/:committeeId/members`, `PATCH /committee-memberships/:membershipId/status` — committee registry and Clerk-recorded appointments of active verified delegates/Speakers.
+- `GET/POST /committees/:committeeId/meetings`, `PATCH /committee-meetings/:meetingId/status` — committee meeting scheduling, publication, proceedings and minutes summaries.
+- `GET/POST /committees/:committeeId/reports`, `PATCH /committee-reports/:reportId/review` — member reports/recommendations and Clerk approval/publication.
 
 ## Role and data boundaries
 
@@ -116,8 +119,9 @@ Current migrations:
 9. `0009_official_documents.sql` — private official document metadata and object keys.
 10. `0010_credential_recovery.sql` — hashed, expiring one-time recovery tokens.
 11. `0011_safeguarding_referrals.sql` — restricted referral records and a public projection that excludes protection-themed concerns.
+12. `0012_committee_workspace.sql` — committee registry, membership appointments, meetings and reports.
 
-Migrations 0001–0011 are applied and recorded in the Neon development database migration ledger. The current Neon database and Render API are development resources, not an approved production environment.
+Migrations 0001–0012 are applied and recorded in the Neon development database migration ledger. The current Neon database and Render API are development resources, not an approved production environment.
 
 Run migrations only against a confirmed development database:
 
