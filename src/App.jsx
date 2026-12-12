@@ -25,6 +25,7 @@ const navGroups = [
     ['Assembly Operations', ClipboardList, 'assembly:read'],
     ['Committee Workspace', Users, 'committees:read_own'],
     ['Stakeholder Response', Handshake, 'stakeholder:assignments:read'],
+    ['Stakeholder Update Review', FileText, 'stakeholder:updates:review'],
     ['Official Documents', FileText, 'documents:read']
   ]},
   { label: 'GOVERNANCE & OVERSIGHT', items: [
