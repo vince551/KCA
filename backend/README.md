@@ -213,7 +213,7 @@ Treat applied migration files as immutable. Make schema changes in a new, sequen
 
 ## Not yet implemented
 
-The platform currently provides child registration and login, session and CSRF controls, role-based permissions, administrator account controls, coordinator delegate verification, voice review and safeguarding separation, Assembly sittings, motions, voting, attendance, debate requests, amendments, resolutions, stakeholder referrals and response tracking. Remaining work includes account recovery when the current credential is unavailable, full document and agenda management, operational audit and accessibility hardening, formal privacy/retention and safeguarding procedures, independent security review, and confirmation of institutional standing orders. The Render API and Neon database referenced in this project are development resources. Do not connect real child data or use this platform for official proceedings until operational governance, safeguarding, privacy, security and institutional approvals are in place.
+The platform currently provides child registration and login, session and CSRF controls, role-based permissions, administrator account controls, coordinator delegate verification, voice review and safeguarding separation, Assembly sittings, motions, voting, attendance, debate requests, amendments, resolutions, stakeholder referrals and response tracking. Remaining work includes account recovery when the current credential is unavailable, document storage and retrieval, operational audit and accessibility hardening, formal privacy/retention and safeguarding procedures, independent security review, and confirmation of institutional standing orders. The Render API and Neon database referenced in this project are development resources. Do not connect real child data or use this platform for official proceedings until operational governance, safeguarding, privacy, security and institutional approvals are in place.
 
 
 ## One-time initial administrator provisioning
@@ -241,5 +241,12 @@ The authenticated API now includes these protected routes under `/auth/operation
 - `POST /motions/:motionId/resolution`, `GET /resolutions` — clerk-recorded authorised resolution outcomes and minutes summaries.
 - `GET /stakeholders`, `POST /resolutions/:resolutionId/assignments` — clerk referral to an active stakeholder account.
 - `GET /stakeholder/assignments`, `POST /stakeholder/assignments/:assignmentId/updates` — assignment-scoped stakeholder progress reporting.
+- `GET/POST /sittings/:sittingId/agenda`, `PATCH /agenda/:itemId` — Clerk-managed ordered agenda items, private drafts and controlled publication.
+- `GET/POST /sittings/:sittingId/attendance` — delegate/speaker self-check-in and Clerk attendance register.
+- `GET/POST /motions/:motionId/debate-requests`, `PATCH /debate-requests/:requestId/decision` — Speaker-managed requests and allocated speaking time.
+- `GET/POST /motions/:motionId/amendments`, `PATCH /amendments/:amendmentId/status` — amendment workflow.
+- `GET /records` — approved Assembly record access for authorised signed-in roles.
+
+Migration `0008_sitting_agenda.sql` adds ordered agenda items linked to formal sittings and optional motions.
 
 Migration `0007_voice_triage_metadata.sql` adds urgency, source-forum and referral-due metadata to concerns. Run the numbered migration runner against the configured Neon development database before deploying the new API runtime. No sample child records are seeded. The Assembly interface does not invent quorum or majority rules; clerks record outcomes only after the applicable standing orders and authorised proceedings have been followed.
