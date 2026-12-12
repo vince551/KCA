@@ -261,3 +261,29 @@ test("administrator can provision an official account with an out-of-band first-
   assert.equal(response.status,201);const data=await response.json();assert.equal(data.account.id,targetId);assert.ok(data.recoveryToken);assert.equal(created,true);assert.equal(recoveryStored,true);assert.equal(audited,true);
  });
 });
+
+
+test("child can sign in with a chosen username and passphrase", async () => {
+  const passphraseHash = await argon2.hash("a private child passphrase", { type: argon2.argon2id });
+  let csrfHash;
+  const user = { id: "8d6c4b7d-13d9-4e1f-8b1c-1f6e53a7a9a0", full_name: "Sample Child", role: "public_child", status: "active", email_normalized: null, password_hash: null, passphrase_hash: passphraseHash };
+  const pool = {
+    async query(sql) {
+      if (sql.includes("AS account_attempts")) return { rows: [{ account_attempts: 0, network_attempts: 0 }] };
+      if (sql.includes("FROM users") && sql.includes("username = $1")) return { rows: [user] };
+      if (sql.includes("INSERT INTO auth_attempts")) return { rows: [] };
+      if (sql.includes("INSERT INTO auth_sessions")) { csrfHash = sql; return { rows: [] }; }
+      if (sql.includes("UPDATE users SET last_login_at")) return { rows: [] };
+      if (sql.includes("FROM auth_sessions s")) return { rows: [{ session_id: "child-session", user_id: user.id, csrf_token_hash: createHash("sha256").update("unused").digest(), expires_at: new Date(Date.now()+60000), role: user.role, status: "active", full_name: user.full_name }] };
+      throw new Error("Unexpected username login query: " + sql);
+    }
+  };
+  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+    const response = await fetch(baseUrl + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ identifier: "Sample.Child", secret: "a private child passphrase", accountType: "child" }) });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.user.role, "public_child");
+    assert.ok(body.csrfToken);
+    assert.ok(response.headers.get("set-cookie"));
+  });
+});
