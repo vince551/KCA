@@ -13,15 +13,9 @@ import OperationsCentre from './OperationsCentre.jsx';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/, '');
 const roleLabels = { public_child: 'Child participant', delegate: 'Assembly delegate', speaker: 'Assembly speaker', clerk: 'Assembly clerk', coordinator: 'Coordinator', stakeholder: 'Stakeholder', admin: 'Administrator' };
+const roleHome = { public_child: 'Voices & Feedback', delegate: 'Assembly Operations', speaker: 'Assembly Operations', clerk: 'Assembly Operations', coordinator: 'Voice Review & Fast-Track', stakeholder: 'Stakeholder Response', admin: 'Administration' };
 
 const navGroups = [
-  { label: 'WORKSPACE', items: [
-    ['Overview', Home, 'workspace:read'], ['Assembly Hall', Landmark, 'assembly:read'], ['Order Paper', ClipboardList, 'assembly:read'],
-    ['Motions & Voting', Vote, 'motions:read'], ['Members Register', Users, 'members:read'], ['Hansard & Records', BookOpen, 'records:read']
-  ]},
-  { label: 'CHILDREN’S VOICES', items: [
-    ['Open Forums', MessageCircle, 'forums:read'], ['Community Proposals', Flag, 'proposals:read'], ['Stakeholder Action', Handshake, 'stakeholder:assignments:read']
-  ]},
   { label: 'ASSEMBLY OPERATIONS', items: [
     ['Voices & Feedback', MessageCircle, 'proposals:read'],
     ['Voice Review & Fast-Track', Flag, 'concerns:triage'],
@@ -81,6 +75,7 @@ function App() {
         setPermissions(Array.isArray(data.user.permissions) ? data.user.permissions : ['workspace:read', 'forums:read', 'proposals:read', 'proposals:create']);
         setCsrfToken(data.csrfToken || '');
         setSignedIn(true);
+        setActive(roleHome[data.user.role] || 'Voices & Feedback');
         setExperience('workspace');
       })
       .catch(() => {});
@@ -108,6 +103,7 @@ function App() {
       setPermissions(Array.isArray(data.user?.permissions) ? data.user.permissions : ['workspace:read', 'forums:read', 'proposals:read', 'proposals:create']);
       setCsrfToken(data.csrfToken || '');
       setSignedIn(true);
+      setActive(roleHome[data.user?.role] || 'Voices & Feedback');
       setExperience('workspace');
       setLoginPassword('');
       setShowLogin(false);
@@ -139,7 +135,7 @@ function App() {
     ? 'Here is what is happening across the Mombasa County Children E-Assembly.'
     : descriptions[active] || 'A shared space for children to participate, deliberate and follow up on issues that matter.';
 
-  if (experience === 'public') return <PublicLanding onEnterWorkspace={() => setExperience('workspace')} onRegister={() => { setExperience('workspace'); setModal('register'); }} />;
+  if (experience === 'public') return <PublicLanding onEnterWorkspace={() => { setExperience('workspace'); setShowLogin(true); }} onRegister={() => { setExperience('workspace'); setModal('register'); }} />;
 
   return <div className="app-shell">
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
@@ -150,7 +146,7 @@ function App() {
       </div>
       <div className="workspace-label">DIGITAL ASSEMBLY</div>
       <div className="profile-switch">
-        <div className="profile-avatar">VO</div><div className="profile-copy"><b>{signedIn ? name : 'Assembly workspace'}</b><span>{signedIn ? role : 'Public demonstration'}</span></div><ChevronDown size={15}/>
+        <div className="profile-avatar">{signedIn ? name.split(' ').map(part=>part[0]).join('').slice(0,2).toUpperCase() : 'SY'}</div><div className="profile-copy"><b>{signedIn ? name : 'Assembly workspace'}</b><span>{signedIn ? role : 'Secure access required'}</span></div><ChevronDown size={15}/>
       </div>
       <nav className="side-nav">
         {navGroups.map(group => {
@@ -164,17 +160,17 @@ function App() {
       </nav>
       <div className="sidebar-bottom">
         <div className="safety-card"><div className="safety-icon"><ShieldCheck size={18}/></div><b>Your voice matters</b><p>Speak up respectfully. Your safety and privacy come first.</p><button onClick={() => setModal('safety')}>Safety guidelines <ArrowRight size={13}/></button></div>
-        <div className="sidebar-foot"><span className="online-dot"/> Demonstration environment <span>v1.0</span></div>
+        <div className="sidebar-foot"><span className="online-dot"/> MCCeAS secure workspace</div>
       </div>
     </aside>
     {sidebarOpen && <button className="mobile-scrim" onClick={() => setSidebarOpen(false)} aria-label="Close navigation"/>}
     <main className="main-area">
       <header className="topbar">
         <div className="top-left"><button className="icon-btn menu-btn" onClick={() => setSidebarOpen(true)} aria-label="Open menu"><Menu size={20}/></button><div className="crumb">MCCeAS <ChevronRight size={14}/><b>{active}</b></div></div>
-        <div className="top-actions"><div className="session-pill"><span/> {signedIn ? "SECURE SESSION" : "PUBLIC PREVIEW"}</div><button className="icon-btn notification-btn" onClick={() => notify('You are all caught up.')} aria-label="Notifications"><Bell size={19}/><i/></button><button className="user-chip" onClick={handleLogout} title={signedIn ? "Sign out" : "Sign in"}><span className="user-avatar">{signedIn ? name.slice(0,1).toUpperCase() : "G"}</span><span>{signedIn ? "Sign out" : "Sign in"}</span>{signedIn ? <LogOut size={14}/> : <ChevronDown size={14}/>}</button></div>
+        <div className="top-actions"><div className="session-pill"><span/> SECURE SESSION</div><button className="icon-btn notification-btn" onClick={() => notify('You are all caught up.')} aria-label="Notifications"><Bell size={19}/><i/></button><button className="user-chip" onClick={handleLogout} title={signedIn ? "Sign out" : "Sign in"}><span className="user-avatar">{signedIn ? name.slice(0,1).toUpperCase() : "G"}</span><span>{signedIn ? "Sign out" : "Sign in"}</span>{signedIn ? <LogOut size={14}/> : <ChevronDown size={14}/>}</button></div>
       </header>
       <div className="page-content">
-        <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>{active === 'Overview' ? 'DEMONSTRATION WORKSPACE' : 'MOMBASA COUNTY CHILDREN E-ASSEMBLY'}</div><h1>{pageTitle}{active === 'Overview' && <span className="heading-name">, {signedIn ? name.split(' ')[0] : 'delegate'}</span>}</h1><p>{pageDescription}</p></div><div className="heading-buttons"><button className="button button-light" onClick={() => setModal('agenda')}><CalendarDays size={16}/> View calendar</button>{canAccess('proposals:create') && <button className="button button-primary" onClick={() => setModal('proposal')}><Plus size={17}/> Submit a voice</button>}</div></section>
+        <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>MOMBASA COUNTY CHILDREN E-ASSEMBLY</div><h1>{pageTitle}{active === 'Overview' && <span className="heading-name">, {signedIn ? name.split(' ')[0] : 'delegate'}</span>}</h1><p>{pageDescription}</p></div><div className="heading-buttons"><button className="button button-light" onClick={() => setModal('agenda')}><CalendarDays size={16}/> View calendar</button>{canAccess('proposals:create') && <button className="button button-primary" onClick={() => setModal('proposal')}><Plus size={17}/> Submit a voice</button>}</div></section>
 
         {active === 'Overview' && <Overview motions={motions} forums={forums} onNavigate={navigate} onOpen={setModal} onMotion={setSelectedMotion}/>}
         {active === 'Assembly Hall' && <AssemblyHall onOpen={setModal}/>}
@@ -193,9 +189,9 @@ function App() {
       </div>
     </main>
 
-    {showLogin && <div className="modal-backdrop" onMouseDown={() => setShowLogin(false)}><div className="modal login-modal" onMouseDown={e => e.stopPropagation()}><button className="modal-x" onClick={() => setShowLogin(false)}><X size={18}/></button><div className="modal-symbol"><Landmark size={23}/></div><div className="eyebrow">MCCeAS SECURE ACCESS</div><h2>Welcome to Sauti Yetu</h2><p className="muted">One access point for children, delegates and authorised adults.</p><div className="login-tabs"><button className={loginMode==='child'?'selected':''} onClick={()=>{setLoginMode('child');setAuthError('');}}>Child / Delegate</button><button className={loginMode==='adult'?'selected':''} onClick={()=>{setLoginMode('official');setAuthError('');}}>Official / Stakeholder</button></div><form onSubmit={handleLogin}><label>{loginMode==='child'?'Child login ID':'Official work email'}</label><input value={loginUsername} onChange={e=>{setLoginUsername(e.target.value);setAuthError('');}} placeholder={loginMode==='child'?'e.g. SY-A1B2C3D4':'name@organisation.go.ke'} autoComplete="username" required/><label>{loginMode==='child'?'Private passphrase':'Password'}</label><input type="password" value={loginPassword} onChange={e=>{setLoginPassword(e.target.value);setAuthError('');}} placeholder={loginMode==='child'?'Enter your account passphrase':'Enter your password'} autoComplete="current-password" required/><div className="login-extra">{loginMode==='child'?<span>Use the SY login ID issued when your account was created.</span>:<span>Official accounts must be created or authorised by an administrator.</span>}</div>{authError&&<p className="form-note" role="alert">{authError}</p>}<button className="button button-primary full" type="submit" disabled={authBusy}>{authBusy?'Verifying account…':'Continue securely'} <ArrowRight size={16}/></button></form><div className="demo-warning"><ShieldCheck size={16}/> Your credentials are checked by the Sauti Yetu API. Sessions use secure, HTTP-only cookies.</div><button className="register-link" onClick={()=>{setShowLogin(false);setModal('register')}}>New to Sauti Yetu? <b>Explore child registration</b></button></div></div>}
+    {showLogin && <div className="modal-backdrop" onMouseDown={() => { setShowLogin(false); if (!signedIn) setExperience('public'); }}><div className="modal login-modal" onMouseDown={e => e.stopPropagation()}><button className="modal-x" onClick={() => { setShowLogin(false); if (!signedIn) setExperience('public'); }}><X size={18}/></button><div className="modal-symbol"><Landmark size={23}/></div><div className="eyebrow">MCCeAS SECURE ACCESS</div><h2>Welcome to Sauti Yetu</h2><p className="muted">One access point for children, delegates and authorised adults.</p><div className="login-tabs"><button className={loginMode==='child'?'selected':''} onClick={()=>{setLoginMode('child');setAuthError('');}}>Child / Delegate</button><button className={loginMode==='adult'?'selected':''} onClick={()=>{setLoginMode('official');setAuthError('');}}>Official / Stakeholder</button></div><form onSubmit={handleLogin}><label>{loginMode==='child'?'Child login ID':'Official work email'}</label><input value={loginUsername} onChange={e=>{setLoginUsername(e.target.value);setAuthError('');}} placeholder={loginMode==='child'?'e.g. SY-A1B2C3D4':'name@organisation.go.ke'} autoComplete="username" required/><label>{loginMode==='child'?'Private passphrase':'Password'}</label><input type="password" value={loginPassword} onChange={e=>{setLoginPassword(e.target.value);setAuthError('');}} placeholder={loginMode==='child'?'Enter your account passphrase':'Enter your password'} autoComplete="current-password" required/><div className="login-extra">{loginMode==='child'?<span>Use the SY login ID issued when your account was created.</span>:<span>Official accounts must be created or authorised by an administrator.</span>}</div>{authError&&<p className="form-note" role="alert">{authError}</p>}<button className="button button-primary full" type="submit" disabled={authBusy}>{authBusy?'Verifying account…':'Continue securely'} <ArrowRight size={16}/></button></form><div className="security-note"><ShieldCheck size={16}/> Your credentials are checked by the Sauti Yetu API. Sessions use secure, HTTP-only cookies.</div><button className="register-link" onClick={()=>{setShowLogin(false);setModal('register')}}>New to Sauti Yetu? <b>Explore child registration</b></button></div></div>}
 
-    {modal && <Modal type={modal} onClose={() => setModal('')} onSubmit={submitProposal} proposal={proposal} setProposal={setProposal} proposalTitle={proposalTitle} setProposalTitle={setProposalTitle} notify={notify}/>}
+    {modal && <Modal type={modal} onClose={() => { setModal(''); if (modal === 'register' && !signedIn) setExperience('public'); }} onSubmit={submitProposal} proposal={proposal} setProposal={setProposal} proposalTitle={proposalTitle} setProposalTitle={setProposalTitle} notify={notify}/>}
     {selectedMotion && <div className="modal-backdrop" onMouseDown={() => setSelectedMotion(null)}><div className="modal" onMouseDown={e => e.stopPropagation()}><button className="modal-x" onClick={() => setSelectedMotion(null)}><X size={18}/></button><div className="eyebrow">MOTION DETAILS · {selectedMotion.id}</div><h2>{selectedMotion.title}</h2><p className="muted">{selectedMotion.committee} · Submitted {selectedMotion.date}</p><div className="detail-stat"><span>Current status</span><b>{selectedMotion.status}</b></div><div className="detail-stat"><span>Recorded support (demo)</span><b>{selectedMotion.support} delegates</b></div><p className="muted small">Voting and delegate verification are not connected in this demonstration. No binding vote can be cast here.</p><button className="button button-primary full" onClick={() => setSelectedMotion(null)}>Close details</button></div></div>}
     {notice && <div className="toast"><Check size={17}/>{notice}</div>}
   </div>;
