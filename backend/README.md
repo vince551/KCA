@@ -10,7 +10,7 @@ Implemented API capabilities include:
 - Role-based access control, administrator account management, audit trail and first-administrator provisioning.
 - Private voice submissions, coordinator triage, escalation and de-identified publication.
 - A separate restricted safeguarding referral queue for protection-related contributions.
-- Clerk-managed sittings and motions, verified-delegate ballots, resolution recording and stakeholder assignments.
+- Clerk-managed sittings, ordered agendas/order papers, motions, verified-delegate ballots, resolution recording and stakeholder assignments.
 - Stakeholder progress updates scoped to each assigned resolution.
 
 The frontend now routes authenticated users to the operational workspace appropriate to their account role. Public pages expose the platform identity and approved-information pathway; private operations require sign-in.
