@@ -274,6 +274,7 @@ test("Clerk can appoint only an active verified delegate to a committee",async()
 test("committee member can submit a report only for their assigned committee",async()=>{
  const committeeId="cc1e2d4c-5b6a-4789-8abc-1234567890ab",reportId="ec1e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false,audited=false;
  const pool=poolFor("delegate",async(sql,params)=>{
+  if(sql.includes("SELECT id FROM assembly_committees"))return {rowCount:1,rows:[{id:committeeId}]};
   if(sql.includes("SELECT id FROM committee_memberships"))return {rowCount:1,rows:[{id:"fc1e2d4c-5b6a-4789-8abc-1234567890ab"}]};
   if(sql.includes("INSERT INTO committee_reports")){inserted=true;assert.equal(params[0],committeeId);assert.equal(params[4],userId);return {rowCount:1,rows:[{id:reportId,committee_id:committeeId,status:"submitted"}]};}
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
