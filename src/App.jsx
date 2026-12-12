@@ -305,83 +305,80 @@ function DelegateVerification({csrfToken,notify}) {
 }
 
 function AdminConsole({csrfToken,notify}) {
-  const [accounts,setAccounts] = useState([]);
-  const [query,setQuery] = useState('');
-  const [status,setStatus] = useState('active');
-  const [loading,setLoading] = useState(true);
-  const [busy,setBusy] = useState('');
-  const [error,setError] = useState('');
-  const [roles,setRoles] = useState({});
-  const [reasons,setReasons] = useState({});
-  const load = async () => {
-    setLoading(true); setError('');
-    try {
-      const params = new URLSearchParams();
-      if (status) params.set('status',status);
-      if (query.trim()) params.set('q',query.trim());
-      const response = await fetch(API_BASE + '/auth/admin/accounts?' + params.toString(), { credentials: 'include' });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Could not load accounts.');
-      setAccounts(data.accounts || []);
-    } catch (err) { setError(err.message); }
-    finally { setLoading(false); }
+  const [tab,setTab]=useState('accounts');
+  const [accounts,setAccounts]=useState([]);
+  const [events,setEvents]=useState([]);
+  const [query,setQuery]=useState('');
+  const [status,setStatus]=useState('active');
+  const [loading,setLoading]=useState(false);
+  const [busy,setBusy]=useState('');
+  const [error,setError]=useState('');
+  const [roles,setRoles]=useState({});
+  const [reasons,setReasons]=useState({});
+  const [auditQuery,setAuditQuery]=useState('');
+  const [auditLimit,setAuditLimit]=useState('50');
+  const apiError=async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'The request could not be completed.');return data;};
+  const loadAccounts=async()=>{
+    setLoading(true);setError('');
+    try{const params=new URLSearchParams();if(status)params.set('status',status);if(query.trim())params.set('q',query.trim());
+      const data=await apiError(await fetch(API_BASE+'/auth/admin/accounts?'+params,{credentials:'include'}));
+      setAccounts(data.accounts||[]);
+    }catch(err){setError(err.message);}finally{setLoading(false);}
   };
-  useEffect(() => { load(); }, [status]);
-  const updateStatus = async (account) => {
-    const next = account.status === 'active' ? 'suspended' : 'active';
-    if (!window.confirm((next === 'suspended' ? 'Suspend ' : 'Reactivate ') + account.full_name + '?')) return;
-    setBusy(account.id); setError('');
-    try {
-      const response = await fetch(API_BASE + '/auth/admin/accounts/' + account.id + '/status', {
-        method: 'PATCH', credentials: 'include',
-        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
-        body: JSON.stringify({ status: next })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Account status update failed.');
-      await load(); notify('Account status updated.');
-    } catch (err) { setError(err.message); }
-    finally { setBusy(''); }
+  const loadAudit=async()=>{
+    setLoading(true);setError('');
+    try{const params=new URLSearchParams({limit:auditLimit});if(auditQuery.trim())params.set('q',auditQuery.trim());
+      const data=await apiError(await fetch(API_BASE+'/auth/admin/audit?'+params,{credentials:'include'}));
+      setEvents(data.events||[]);
+    }catch(err){setError(err.message);}finally{setLoading(false);}
   };
-  const updateRole = async (account) => {
-    const next = roles[account.id] || account.role;
-    const reason = (reasons[account.id] || '').trim();
-    if (next === account.role) return;
-    if (reason.length < 3) { setError('A reason is required for every role change.'); return; }
-    setBusy(account.id); setError('');
-    try {
-      const response = await fetch(API_BASE + '/auth/admin/accounts/' + account.id + '/role', {
-        method: 'PATCH', credentials: 'include',
-        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
-        body: JSON.stringify({ role: next, reason })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || 'Role update failed.');
-      setRoles(v=>({...v,[account.id]:next}));
-      await load(); notify('Account role updated and audited.');
-    } catch (err) { setError(err.message); }
-    finally { setBusy(''); }
+  useEffect(()=>{if(tab==='accounts')loadAccounts();else loadAudit();},[tab,status]);
+  const updateStatus=async account=>{
+    const next=account.status==='active'?'suspended':'active';
+    if(!window.confirm((next==='suspended'?'Suspend ':'Reactivate ')+account.full_name+'?'))return;
+    setBusy(account.id);setError('');
+    try{await apiError(await fetch(API_BASE+'/auth/admin/accounts/'+account.id+'/status',{method:'PATCH',credentials:'include',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:JSON.stringify({status:next})}));await loadAccounts();notify('Account status updated and audited.');}
+    catch(err){setError(err.message);}finally{setBusy('');}
   };
-  const roleOptions = ['public_child','delegate','speaker','clerk','coordinator','stakeholder','admin'];
-  return <>
+  const updateRole=async account=>{
+    const next=roles[account.id]||account.role;const reason=(reasons[account.id]||'').trim();
+    if(next===account.role)return;if(reason.length<3){setError('A reason of at least 3 characters is required for every role change.');return;}
+    setBusy(account.id);setError('');
+    try{await apiError(await fetch(API_BASE+'/auth/admin/accounts/'+account.id+'/role',{method:'PATCH',credentials:'include',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:JSON.stringify({role:next,reason})}));await loadAccounts();notify('Role updated. The change is recorded in the audit log.');}
+    catch(err){setError(err.message);}finally{setBusy('');}
+  };
+  const roleOptions=['public_child','delegate','speaker','clerk','coordinator','stakeholder','admin'];
+  const count=accounts.length;
+  return <div className="admin-console">
     <section className="panel">
-      <SectionHeader title="Account administration" action="Refresh" onAction={load}/>
-      <p className="muted small">Account changes are restricted to administrators and written to the audit log. Never assign a formal Assembly role without documented authority.</p>
-      <div className="toolbar admin-filters">
-        <div className="search-box"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&load()} placeholder="Search name or official email"/></div>
-        <select value={status} onChange={e=>setStatus(e.target.value)}><option value="active">Active accounts</option><option value="suspended">Suspended accounts</option><option value="">All statuses</option></select>
-        <button className="button button-light" onClick={load}>Search</button>
+      <SectionHeader title="Administrator control centre" action="Refresh" onAction={()=>tab==='accounts'?loadAccounts():loadAudit()}/>
+      <p className="muted small">Privileged platform operations. Every account status and role change is recorded. Formal Assembly roles must be supported by documented authority.</p>
+      <div className="admin-tabs" role="tablist" aria-label="Administration sections">
+        <button className={tab==='accounts'?'selected':''} onClick={()=>setTab('accounts')}>Accounts</button>
+        <button className={tab==='audit'?'selected':''} onClick={()=>setTab('audit')}>Audit trail</button>
       </div>
-      {error && <p className="form-note" role="alert">{error}</p>}
-      {loading ? <p className="muted">Loading accounts…</p> : accounts.length === 0 ? <p className="muted">No accounts match these filters.</p> :
-        <div className="admin-list">{accounts.map(account=><article className="admin-account" key={account.id}>
-          <div className="admin-account-head"><div><b>{account.full_name}</b><small>{account.email_normalized || 'Child login account'} · {[account.ward,account.sub_county].filter(Boolean).join(' · ')}</small></div><span className="pill">{account.status}</span></div>
-          <div className="admin-role-row"><label>Assigned role</label><select value={roles[account.id] || account.role} onChange={e=>setRoles(v=>({...v,[account.id]:e.target.value}))}>{roleOptions.map(value=><option key={value} value={value}>{value.replace('_',' ')}</option>)}</select><button className="button button-light" disabled={busy===account.id || (roles[account.id] || account.role)===account.role} onClick={()=>updateRole(account)}>Save role</button></div>
-          {(roles[account.id] || account.role)!==account.role && <input value={reasons[account.id] || ''} onChange={e=>setReasons(v=>({...v,[account.id]:e.target.value}))} placeholder="Reason for role change (required)"/>}
-          <button className="button button-outline" disabled={busy===account.id} onClick={()=>updateStatus(account)}>{account.status==='active'?'Suspend account':'Reactivate account'}</button>
-        </article>)}</div>}
+      {error&&<p className="form-note" role="alert">{error}</p>}
+      {tab==='accounts'?<>
+        <div className="admin-metrics"><div><span>Accounts in this result</span><b>{loading?'…':count}</b></div><div><span>Active in result</span><b>{accounts.filter(a=>a.status==='active').length}</b></div><div><span>Suspended in result</span><b>{accounts.filter(a=>a.status==='suspended').length}</b></div></div>
+        <div className="toolbar admin-filters">
+          <div className="search-box"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&loadAccounts()} placeholder="Search name or official email"/></div>
+          <select value={status} onChange={e=>setStatus(e.target.value)}><option value="active">Active accounts</option><option value="suspended">Suspended accounts</option><option value="">All statuses</option></select>
+          <button className="button button-light" onClick={loadAccounts}>Search</button>
+        </div>
+        {loading?<p className="muted">Loading accounts…</p>:accounts.length===0?<p className="muted">No accounts match these filters.</p>:
+          <div className="admin-list">{accounts.map(account=><article className="admin-account" key={account.id}>
+            <div className="admin-account-head"><div><b>{account.full_name}</b><small>{account.email_normalized||'Child login account'} · {[account.ward,account.sub_county].filter(Boolean).join(' · ')}</small></div><span className="pill">{account.status}</span></div>
+            <div className="admin-role-row"><label>Assigned role</label><select value={roles[account.id]||account.role} onChange={e=>setRoles(v=>({...v,[account.id]:e.target.value}))}>{roleOptions.map(value=><option key={value} value={value}>{value.replace('_',' ')}</option>)}</select><button className="button button-light" disabled={busy===account.id||(roles[account.id]||account.role)===account.role} onClick={()=>updateRole(account)}>Save role</button></div>
+            {(roles[account.id]||account.role)!==account.role&&<input value={reasons[account.id]||''} onChange={e=>setReasons(v=>({...v,[account.id]:e.target.value}))} placeholder="Reason for role change (required)"/>}
+            <button className="button button-outline" disabled={busy===account.id} onClick={()=>updateStatus(account)}>{busy===account.id?'Updating…':account.status==='active'?'Suspend account':'Reactivate account'}</button>
+          </article>)}</div>}
+      </>:<>
+        <div className="toolbar admin-filters"><div className="search-box"><Search size={17}/><input value={auditQuery} onChange={e=>setAuditQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&loadAudit()} placeholder="Search action or administrator"/></div><select value={auditLimit} onChange={e=>setAuditLimit(e.target.value)}><option value="25">Latest 25</option><option value="50">Latest 50</option><option value="100">Latest 100</option></select><button className="button button-light" onClick={loadAudit}>Search</button></div>
+        {loading?<p className="muted">Loading audit events…</p>:events.length===0?<p className="muted">No audit events match this search.</p>:
+          <div className="audit-list">{events.map(event=><article className="audit-event" key={event.id}><div className="audit-event-top"><b>{event.action.replaceAll('_',' ')}</b><time>{new Date(event.created_at).toLocaleString()}</time></div><p>{event.actor_name||'System'}{event.actor_email?' · '+event.actor_email:''}</p><small>{event.entity_type} · {event.entity_id||'—'}</small>{event.metadata&&Object.keys(event.metadata).length>0&&<pre>{JSON.stringify(event.metadata,null,2)}</pre>}</article>)}</div>}
+      </>}
     </section>
-  </>;
+  </div>;
 }
 
 function Modal({type,onClose,onSubmit,proposal,setProposal,proposalTitle,setProposalTitle,notify}){const isProposal=type==='proposal';if(type==='register')return <ChildRegistration onClose={onClose} notify={notify}/>;return <div className="modal-backdrop" onMouseDown={onClose}><div className="modal" onMouseDown={e=>e.stopPropagation()}><button className="modal-x" onClick={onClose}><X size={18}/></button>{isProposal?<><div className="modal-symbol"><MessageCircle size={22}/></div><div className="eyebrow">CHILDREN’S PARTICIPATION</div><h2>Share your voice</h2><p className="muted">Share an idea or concern respectfully. Please do not include private details about yourself or another child.</p><form onSubmit={onSubmit}><label>Give your idea a title</label><input value={proposalTitle} onChange={e=>setProposalTitle(e.target.value)} placeholder="What would you like to talk about?" required/><label>Your contribution</label><textarea value={proposal} onChange={e=>setProposal(e.target.value)} placeholder="Describe the issue or idea..." rows="5" required/><div className="form-note"><ShieldCheck size={15}/> Demo only: this contribution stays in this browser session and is not sent anywhere.</div><button className="button button-primary full" type="submit"><Send size={16}/> Add contribution</button></form></>:type==='agenda'?<><div className="modal-symbol"><CalendarDays size={22}/></div><div className="eyebrow">PROPOSED PROGRAMME</div><h2>Plenary Sitting No. 04</h2><p className="muted">Thursday, 12 November 2026 · 9:00 AM – 1:00 PM</p><Agenda/><p className="footnote">Illustrative agenda only. Confirm approved procedure and sitting details with the Assembly Secretariat.</p><button className="button button-primary full" onClick={onClose}>Close</button></>:<><div className="modal-symbol"><ShieldCheck size={22}/></div><div className="eyebrow">CHILD SAFEGUARDING</div><h2>Safety comes first</h2><ul className="safety-list"><li>Do not post phone numbers, home addresses, passwords or private documents.</li><li>Be respectful. Do not bully, threaten or identify another child without consent.</li><li>Do not share abuse disclosures in public forums. Use a restricted, trained safeguarding channel.</li><li>If someone is in immediate danger, contact a trusted adult or appropriate child-protection service.</li></ul><button className="button button-primary full" onClick={onClose}>I understand</button></>}</div></div>}
