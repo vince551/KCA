@@ -21,3 +21,14 @@
 .public-skip-link{position:fixed;z-index:3000;top:-60px;left:16px;padding:11px 15px;background:#17385f;color:#fff;border-radius:4px;font:700 12px Arial,sans-serif;box-shadow:0 4px 18px rgba(10,25,45,.2)}
 .public-skip-link:focus{top:14px}
 .public-site :focus-visible{outline:3px solid #b58e39;outline-offset:3px}
+
+.public-safety-note{margin-top:13px;padding-top:12px;border-top:1px solid rgba(255,255,255,.12);font-size:12px!important;line-height:1.65}
+.public-privacy{padding:72px max(6vw,24px);background:#f7f9fb;color:#18385f}
+.public-privacy>.public-eyebrow{color:#9b7b36}
+.public-privacy>h2{max-width:620px;margin:10px 0 28px;font:700 clamp(26px,3vw,38px)/1.18 Georgia,serif;letter-spacing:-.6px}
+.public-privacy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.public-privacy-grid article{padding:19px;background:#fff;border:1px solid #e3eaf0;border-radius:5px}
+.public-privacy-grid h3{font:700 15px Georgia,serif;color:#254361;margin:0 0 10px}
+.public-privacy-grid p{font:12px/1.7 Arial,sans-serif;color:#718397;margin:0}
+.public-privacy-note{margin:18px 0 0;padding:14px 16px;border-left:3px solid #bd9949;background:#fff;font:11px/1.7 Arial,sans-serif;color:#6f8092}
+@media(max-width:760px){.public-privacy{padding:58px 22px}.public-privacy-grid{grid-template-columns:1fr}}
