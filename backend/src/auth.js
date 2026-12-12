@@ -476,6 +476,10 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
          LIMIT 100`,
         [filters.data.role || null, filters.data.status || null, filters.data.q]
       );
+      await pool.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'admin_account_directory_accessed','account_directory',NULL,$2::jsonb)",
+        [request.auth.user_id,JSON.stringify({role_filter:filters.data.role||null,status_filter:filters.data.status||null,returned_count:result.rows.length})]
+      );
       return response.json({ accounts: result.rows });
     } catch {
       return response.status(503).json({ error: "account_list_unavailable" });
@@ -705,6 +709,10 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
          WHERE role = 'public_child' AND status = 'active'
          ORDER BY created_at ASC
          LIMIT 100`
+      );
+      await pool.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'delegate_candidate_list_accessed','account_directory',NULL,$2::jsonb)",
+        [request.auth.user_id,JSON.stringify({returned_count:result.rows.length})]
       );
       return response.json({ candidates: result.rows });
     } catch {
