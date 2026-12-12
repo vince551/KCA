@@ -253,3 +253,34 @@ test("safeguarding officer can record an external referral without publishing th
   assert.equal(response.status,201);assert.equal((await response.json()).referral.id,referralId);assert.equal(concernPrivate,true);assert.equal(referralSaved,true);assert.equal(audited,true);
  });
 });
+
+
+test("Clerk can appoint only an active verified delegate to a committee",async()=>{
+ const committeeId="cc1e2d4c-5b6a-4789-8abc-1234567890ab",membershipId="dc1e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false,audited=false;
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("SELECT id,role,status FROM users"))return {rowCount:1,rows:[{id:userId,role:"delegate",status:"active"}]};
+  if(sql.includes("SELECT id,status FROM assembly_committees"))return {rowCount:1,rows:[{id:committeeId,status:"active"}]};
+  if(sql.includes("INSERT INTO committee_memberships")){inserted=true;assert.equal(params[1],userId);assert.equal(params[2],"member");return {rowCount:1,rows:[{id:membershipId,committee_id:committeeId,user_id:userId,membership_role:"member",status:"active"}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/committees/"+committeeId+"/members",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({userId,membershipRole:"member",appointmentReference:"COMMITTEE-APPT-2026-03"})});
+  assert.equal(response.status,201);assert.equal((await response.json()).membership.id,membershipId);assert.equal(inserted,true);assert.equal(audited,true);
+ });
+});
+
+test("committee member can submit a report only for their assigned committee",async()=>{
+ const committeeId="cc1e2d4c-5b6a-4789-8abc-1234567890ab",reportId="ec1e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false,audited=false;
+ const pool=poolFor("delegate",async(sql,params)=>{
+  if(sql.includes("SELECT id FROM committee_memberships"))return {rowCount:1,rows:[{id:"fc1e2d4c-5b6a-4789-8abc-1234567890ab"}]};
+  if(sql.includes("INSERT INTO committee_reports")){inserted=true;assert.equal(params[0],committeeId);assert.equal(params[4],userId);return {rowCount:1,rows:[{id:reportId,committee_id:committeeId,status:"submitted"}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/committees/"+committeeId+"/reports",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({title:"Education committee recommendations",summary:"The committee recommends prioritising classroom repairs and learning resources."})});
+  assert.equal(response.status,201);assert.equal((await response.json()).report.id,reportId);assert.equal(inserted,true);assert.equal(audited,true);
+ });
+});
