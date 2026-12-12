@@ -5,7 +5,7 @@ import helmet from "helmet";
 import pg from "pg";
 import { z } from "zod";
 import { createAuthRouter } from "./auth.js";
-import { configureBucketCors } from "./storage.js";
+import { configureBucketCors, presignObject } from "./storage.js";
 
 const { Pool } = pg;
 
@@ -55,6 +55,49 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
 
   app.get("/health/live", (_request, response) => {
     response.status(200).json({ status: "ok", service: "sauti-yetu-api" });
+  });
+
+
+  app.get("/public/information", async (_request,response) => {
+    if (!pool) return response.status(503).json({error:"public_information_unavailable"});
+    try {
+      const [sittings,documents]=await Promise.all([
+        pool.query(
+          `SELECT id,title,session_number,scheduled_at,venue,status
+           FROM sittings
+           WHERE status IN ('published','in_progress','concluded')
+             AND scheduled_at >= now()-interval '90 days'
+           ORDER BY scheduled_at ASC LIMIT 10`
+        ),
+        pool.query(
+          `SELECT d.id,d.title,d.document_type,d.original_filename,d.byte_size,d.published_at,
+                  s.title AS sitting_title
+           FROM official_documents d LEFT JOIN sittings s ON s.id=d.sitting_id
+           WHERE d.status='available' AND d.visibility='published'
+           ORDER BY d.published_at DESC NULLS LAST LIMIT 10`
+        )
+      ]);
+      return response.json({sittings:sittings.rows,documents:documents.rows});
+    } catch {
+      return response.status(503).json({error:"public_information_unavailable"});
+    }
+  });
+
+  app.get("/public/documents/:documentId/download", async (request,response) => {
+    const parsed=z.string().uuid().safeParse(request.params.documentId);
+    if (!parsed.success) return response.status(400).json({error:"invalid_document_id"});
+    if (!pool) return response.status(503).json({error:"public_document_unavailable"});
+    try {
+      const result=await pool.query(
+        "SELECT id,object_key,title,original_filename FROM official_documents WHERE id=$1 AND status='available' AND visibility='published'",
+        [parsed.data]
+      );
+      if (!result.rowCount) return response.status(404).json({error:"public_document_not_found"});
+      const signed=presignObject({method:"GET",objectKey:result.rows[0].object_key,expiresIn:300});
+      return response.json({download:{url:signed.url,expiresAt:signed.expiresAt},document:{id:result.rows[0].id,title:result.rows[0].title,fileName:result.rows[0].original_filename}});
+    } catch {
+      return response.status(503).json({error:"public_document_unavailable"});
+    }
   });
 
   app.get("/health/ready", async (_request, response) => {
