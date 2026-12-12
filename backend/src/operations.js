@@ -164,9 +164,10 @@ export function createOperationsRouter({ pool }) {
          FROM sittings s
          LEFT JOIN sitting_attendance sa ON sa.sitting_id=s.id
          LEFT JOIN motions m ON m.sitting_id=s.id
-         WHERE s.status <> 'draft' OR has_permission_placeholder
+         WHERE ($1::boolean OR s.status <> 'draft')
          GROUP BY s.id
-         ORDER BY s.scheduled_at DESC LIMIT 50`.replace(" OR has_permission_placeholder", ""),
+         ORDER BY s.scheduled_at DESC LIMIT 50`,
+        [hasPermission(request.auth.role, "sittings:manage")],
       );
       return response.json({ sittings: result.rows });
     } catch {
