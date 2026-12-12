@@ -893,9 +893,14 @@ export function createOperationsRouter({ pool }) {
       if (!head.ok) return response.status(409).json({error:"document_upload_not_verified"});
       const actualType=(head.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
       const actualSize=Number(head.headers.get("content-length")||0);
-      if (actualType!=="application/pdf"||!Number.isSafeInteger(actualSize)||actualSize<1||actualSize>15728640||actualSize>Number(document.byte_size)) {
+      if (actualType!=="application/pdf"||!Number.isSafeInteger(actualSize)||actualSize<1||actualSize>15728640||actualSize!==Number(document.byte_size)) {
         return response.status(400).json({error:"uploaded_document_validation_failed"});
       }
+      const probeUrl=presignObject({method:"GET",objectKey:document.object_key,expiresIn:120});
+      const probe=await fetch(probeUrl.url,{headers:{range:"bytes=0-4"}});
+      if (!probe.ok) return response.status(409).json({error:"document_content_verification_failed"});
+      const signature=String.fromCharCode(...new Uint8Array(await probe.arrayBuffer()).slice(0,5));
+      if (signature!=="%PDF-") return response.status(400).json({error:"uploaded_file_is_not_a_valid_pdf"});
       const updated=await pool.query(
         "UPDATE official_documents SET status='available',byte_size=$1,uploaded_at=now() WHERE id=$2 AND status='pending_upload' RETURNING id,status,byte_size,uploaded_at",
         [actualSize,params.data.documentId]
