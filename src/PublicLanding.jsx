@@ -17,14 +17,15 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
   const closeMenu=()=>setMenuOpen(false);
   const go=(id)=>{closeMenu();document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});};
   return <div className="public-site">
+    <a className="public-skip-link" href="#home">Skip to main content</a>
     <div className="public-topline"><span><Globe2 size={13}/> MOMBASA COUNTY · KENYA</span><span>Children’s participation. Shared responsibility.</span></div>
     <header className="public-header">
       <a className="public-brand" href="#home" onClick={closeMenu} aria-label="MCCeAS Sauti Yetu home">
         <span className="public-brand-mark"><Landmark size={25}/></span>
         <span className="public-brand-copy"><strong>MCCeAS</strong><small>SAUTI YETU</small></span>
       </a>
-      <button className="public-menu-toggle" onClick={()=>setMenuOpen(!menuOpen)} aria-label={menuOpen?'Close menu':'Open menu'}>{menuOpen?<X/>:<Menu/>}</button>
-      <nav className={menuOpen?'public-nav open':'public-nav'} aria-label="Main navigation">
+      <button className="public-menu-toggle" onClick={()=>setMenuOpen(!menuOpen)} aria-label={menuOpen?'Close menu':'Open menu'} aria-expanded={menuOpen} aria-controls="public-navigation">{menuOpen?<X/>:<Menu/>}</button>
+      <nav id="public-navigation" className={menuOpen?'public-nav open':'public-nav'} aria-label="Main navigation">
         <button onClick={()=>go('home')}>Home</button><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('updates')}>Updates</button><button onClick={()=>go('safety')}>Safety</button>
         <button className="public-nav-login" onClick={()=>{closeMenu();onEnterWorkspace();}}>Secure sign in <ArrowRight size={15}/></button>
       </nav>
