@@ -482,6 +482,53 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     }
   });
 
+
+  const officialAccountSchema = z.object({
+    fullName:z.string().trim().min(2).max(160),
+    email:z.string().trim().email().max(200),
+    role:z.enum(["clerk","coordinator","stakeholder","admin"]),
+    organisation:z.string().trim().max(200).optional().default(""),
+    reason:z.string().trim().min(10).max(500)
+  }).strict();
+
+  router.post("/admin/accounts", async (request,response) => {
+    if (!requirePermissionForRoute(request,response,"accounts:manage")) return;
+    const parsed=officialAccountSchema.safeParse(request.body);
+    if (!parsed.success) return response.status(400).json({error:"invalid_official_account"});
+    let client;
+    try {
+      const input=parsed.data;
+      const email=input.email.toLowerCase();
+      const initialPassword=randomBytes(48).toString("base64url");
+      const passwordHash=await argon2.hash(initialPassword,{type:argon2.argon2id});
+      const recoveryToken=randomBytes(32).toString("base64url");
+      const expiresAt=new Date(Date.now()+30*60*1000);
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const created=await client.query(
+        `INSERT INTO users (full_name,role,status,email_normalized,password_hash,organisation)
+         VALUES ($1,$2,'active',$3,$4,NULLIF($5,''))
+         RETURNING id,full_name,role,status,email_normalized,organisation,created_at`,
+        [input.fullName,input.role,email,passwordHash,input.organisation]
+      );
+      const account=created.rows[0];
+      await client.query(
+        "INSERT INTO credential_recovery_tokens (user_id,token_hash,issued_by,reason,expires_at) VALUES ($1,$2,$3,$4,$5)",
+        [account.id,digest(recoveryToken),request.auth.user_id,input.reason,expiresAt]
+      );
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'official_account_created','user',$2,$3::jsonb)",
+        [request.auth.user_id,account.id,JSON.stringify({role:input.role,reason:input.reason,credential_delivery:"one_time_recovery_token"})]
+      );
+      await client.query("COMMIT");
+      return response.status(201).json({account,recoveryToken,expiresAt:expiresAt.toISOString(),delivery:"out_of_band"});
+    } catch(error) {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      if (error?.code==="23505") return response.status(409).json({error:"email_already_in_use"});
+      return response.status(503).json({error:"official_account_creation_unavailable"});
+    } finally { client?.release(); }
+  });
+
   const accountIdSchema = z.object({ userId: z.string().uuid() });
 
   router.post("/admin/accounts/:userId/recovery-token", async (request,response) => {
