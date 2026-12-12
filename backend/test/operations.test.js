@@ -173,3 +173,27 @@ test("Clerk can add an agenda item to a sitting and the action is audited",async
   assert.equal(res.status,201);assert.equal((await res.json()).agendaItem.item_number,1);assert.equal(inserted,true);assert.equal(audited,true);
  });
 });
+
+
+test("public child can access published official documents but not internal documents",async()=>{
+ let visibilityFilter;
+ const pool=poolFor("public_child",async(sql,params)=>{
+  if(sql.includes("FROM official_documents d")){visibilityFilter=params[0];return {rows:[{id:"9f1e2d4c-5b6a-4789-8abc-1234567890ab",title:"Published notice",visibility:"published"}]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/documents",{headers:{cookie}});
+  assert.equal(res.status,200);assert.equal((await res.json()).documents[0].visibility,"published");assert.equal(visibilityFilter,false);
+ });
+});
+
+test("document upload intent rejects non-PDF files and files over the size limit",async()=>{
+ const pool=poolFor("clerk");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const headers={cookie,"x-csrf-token":csrf,"content-type":"application/json"};
+  const invalidType=await fetch(base+"/auth/operations/documents/upload-intent",{method:"POST",headers,body:JSON.stringify({title:"Meeting minutes",documentType:"minutes",fileName:"minutes.docx",contentType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",byteSize:1024,sittingId:"6f1e2d4c-5b6a-4789-8abc-1234567890ab"})});
+  assert.equal(invalidType.status,400);
+  const tooLarge=await fetch(base+"/auth/operations/documents/upload-intent",{method:"POST",headers,body:JSON.stringify({title:"Meeting minutes",documentType:"minutes",fileName:"minutes.pdf",contentType:"application/pdf",byteSize:15728641,sittingId:"6f1e2d4c-5b6a-4789-8abc-1234567890ab"})});
+  assert.equal(tooLarge.status,400);
+ });
+});
