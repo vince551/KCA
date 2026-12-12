@@ -18,7 +18,8 @@ export function createOperationsRouter({ pool }) {
     description: z.string().trim().min(10).max(8000),
     subCounty: z.string().trim().max(100).optional().default(""),
     ward: z.string().trim().max(100).optional().default(""),
-    sourceForum: z.string().trim().max(160).optional().default("")
+    sourceForum: z.string().trim().max(160).optional().default(""),
+    urgency: z.enum(["standard","urgent","critical"]).optional().default("standard")
   });
   const triageSchema = z.object({
     status: z.enum(["under_review", "consolidated", "escalated", "responded", "closed", "referred_to_safeguarding"]),
@@ -56,11 +57,11 @@ export function createOperationsRouter({ pool }) {
   router.get("/voices", async (request, response) => {
     try {
       const result = await pool.query(
-        `SELECT id, theme, title, county, sub_county, ward, status, created_at,
+        `SELECT id, theme, title, county, sub_county, ward, status, urgency, created_at,
                 false AS is_own
          FROM public_concern_summary
          UNION ALL
-         SELECT id, theme, title, county, sub_county, ward, status, created_at,
+         SELECT id, theme, title, county, sub_county, ward, status, urgency, created_at,
                 true AS is_own
          FROM concerns
          WHERE submitted_by = $1 AND is_public = false
@@ -82,15 +83,15 @@ export function createOperationsRouter({ pool }) {
     try {
       const created = await pool.query(
         `INSERT INTO concerns
-          (submitted_by, theme, title, description, county, sub_county, ward, status, is_public)
-         VALUES ($1,$2,$3,$4,'Mombasa',NULLIF($5,''),NULLIF($6,''),'submitted',false)
-         RETURNING id, theme, title, status, created_at`,
+          (submitted_by, theme, title, description, county, sub_county, ward, status, is_public, urgency, source_forum)
+         VALUES ($1,$2,$3,$4,'Mombasa',NULLIF($5,''),NULLIF($6,''),'submitted',false,$7,NULLIF($8,''))
+         RETURNING id, theme, title, status, urgency, created_at`,
         [request.auth.user_id, parsed.data.theme, parsed.data.title, parsed.data.description,
-          parsed.data.subCounty, parsed.data.ward]
+          parsed.data.subCounty, parsed.data.ward, parsed.data.urgency, parsed.data.sourceForum]
       );
       await pool.query(
         "INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata) VALUES ($1,'child_voice_submitted','concern',$2,$3::jsonb)",
-        [request.auth.user_id, created.rows[0].id, JSON.stringify({ theme: parsed.data.theme, source_forum: parsed.data.sourceForum || null })]
+        [request.auth.user_id, created.rows[0].id, JSON.stringify({ theme: parsed.data.theme, urgency: parsed.data.urgency, source_forum: parsed.data.sourceForum || null })]
       );
       return response.status(201).json({ voice: created.rows[0] });
     } catch {
@@ -102,8 +103,8 @@ export function createOperationsRouter({ pool }) {
     if (!allowed(request, response, "concerns:triage")) return;
     try {
       const result = await pool.query(
-        `SELECT id, theme, title, description, county, sub_county, ward, status,
-                is_public, created_at, updated_at
+        `SELECT id, theme, title, description, county, sub_county, ward, status, urgency,
+                is_public, source_forum, created_at, updated_at
          FROM concerns
          WHERE status <> 'referred_to_safeguarding'
          ORDER BY CASE status WHEN 'submitted' THEN 0 WHEN 'under_review' THEN 1 WHEN 'escalated' THEN 2 ELSE 3 END,
@@ -132,7 +133,7 @@ export function createOperationsRouter({ pool }) {
       client = await pool.connect();
       await client.query("BEGIN");
       const updated = await client.query(
-        `UPDATE concerns SET status=$1, is_public=$2,
+        `UPDATE concerns SET status=$1, is_public=$2, urgency=CASE WHEN $1='escalated' THEN 'urgent' ELSE urgency END,
            moderation_note=NULLIF($3,''), assigned_coordinator=$4, updated_at=now()
          WHERE id=$5 AND status <> 'referred_to_safeguarding'
          RETURNING id, status, is_public, updated_at`,
