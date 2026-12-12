@@ -1,47 +1,50 @@
 # MCCeAS — Mombasa County Children E-Assembly
 
-**Sauti Yetu** is a digital participation and Assembly-workspace concept for children in Mombasa County.
+**Sauti Yetu** is the digital participation and Assembly-workspace platform for MCCeAS. The first operational scope is Mombasa County, with a wider participation pathway for children’s contributions from other forums and previous engagements.
 
-## Three pillars
-1. **Official Assembly Hall** — delegate workspace, sittings, order papers, motions, debate, voting interface and records.
-2. **Open Child Participation** — public forums, community concerns, proposals and consultations. Open participation does not confer delegate status or parliamentary voting rights.
-3. **Shared Advocacy & Accountability** — a workflow for reviewing contributions, referring priorities to relevant stakeholders, and tracking responses and follow-up.
+## Platform pathways
 
-## Technology
-- React 18
-- Vite
-- Lucide React
-- Responsive CSS
+1. **Children’s participation** — children can submit concerns, ideas and recommendations through a private authenticated channel.
+2. **Review and fast-track** — authorised coordinators triage submissions, record review decisions and publish only approved de-identified summaries.
+3. **Assembly operations** — authorised clerks manage sittings, motions and recorded resolutions; verified delegates can cast ballots only when the sitting and motion are in the required state.
+4. **Stakeholder accountability** — clerks refer approved resolutions to stakeholder accounts, and assigned stakeholders submit progress updates.
+5. **Administration and oversight** — administrators manage accounts and permissions; protected audit records support accountability.
+6. **Safeguarding** — protection-related contributions are kept in a separate restricted referral queue and are excluded from routine publication.
+
+Open participation does not confer delegate status or formal Assembly voting rights. Formal powers remain permission-gated.
+
+## Technology and deployment
+
+- React 18 and Vite frontend
+- Node.js and Express API
+- PostgreSQL on Neon
+- Render API hosting
+- Vercel frontend hosting
+- Argon2id credentials, server-side sessions, HTTP-only cookies, CSRF protection and role-based authorisation
 
 ## Run locally
+
 ```bash
 npm install
 npm run dev
 ```
 
-Build for production:
+Build the frontend:
+
 ```bash
 npm run build
 ```
 
-## Important implementation status
-This repository currently contains a **frontend demonstration plus a development API foundation**, not a live Assembly service. The React sign-in and registration screens remain simulated and are not connected to the API. Sample delegates, agenda items, motions and status counts are illustrative; form submissions are held only in the current browser session. A separate development API and Neon database exist, with tested login/session endpoints and a coordinator-only legacy guardian-consent review API. The child participation registration interface creates a public-child account without a guardian-consent queue. Open participation is separate from verified delegate status and does not grant delegate, speaker or voting privileges. Legacy coordinator consent-review endpoints remain available only for any pre-existing pending records. The frontend API origin must be allowlisted in the Render CORS_ORIGINS setting before a hosted frontend can use these endpoints. There is no SMS/OTP guardian identity verification, automated consent withdrawal, verified delegate register, real attendance, binding voting, or stakeholder messaging.
+See [backend/README.md](backend/README.md) for API configuration, migrations, endpoint contracts and tests.
 
-Do not enter real children's personal information or safeguarding disclosures. The backend is development-only and is not ready for real child records. Before production use, complete frontend integration, registration and recovery, delegate verification, comprehensive resource-level authorisation, data minimisation, consent withdrawal and retention controls, moderation, safeguarding workflows, accessibility testing, and independent security/privacy review. Safeguarding disclosures must never be routed to public forums or ordinary moderation.
+## Operational readiness
 
-Formal parliamentary procedures and standing orders must be checked against the applicable approved governance documents. This independent project does not claim government endorsement, does not replace recognised county or national children's assembly structures, and cannot compel stakeholder action.
+The platform now has working account authentication, child registration, role-based administration, voice submission and review, restricted safeguarding routing, Assembly sitting and motion workflows, delegate voting controls, resolution recording and stakeholder assignment/update endpoints.
+
+A deployed feature is not, by itself, proof that the institution has adopted a procedure or that a real-world service is ready. Before onboarding real children or conducting official proceedings, MCCeAS operators must approve the applicable standing orders, safeguarding referral protocol, privacy notice, retention and deletion schedule, incident response process, accessibility requirements and stakeholder service commitments. Independent security and privacy review is required. Do not enter real children's personal information or safeguarding disclosures during development or testing.
+
+The platform does not invent quorum or majority rules, certify an Assembly appointment, provide emergency child-protection services, or compel a stakeholder response. Authorised personnel must act under the applicable governance and safeguarding procedures.
 
 ## Project identity
-MCCeAS means **Mombasa County Children E-Assembly**. “Sauti Yetu” is the platform experience name.
 
-## Child application workflow (development)
-- Public application endpoint: `POST /auth/register/child`.
-- Required fields are a display name, age, school, Mombasa County sub-county/ward, and a private passphrase. Guardian name, phone number and approval are not collected by this registration flow.
-- The API generates a child login ID, hashes the passphrase with Argon2id, and stores a hash of the login ID. The public-child account is activated for open participation immediately.
-- Public-child access does not confer delegate, speaker or parliamentary voting privileges. Delegate verification remains a separate process.
-- Frontend API setting: `VITE_API_BASE_URL=https://sauti-yetu-dev-api.onrender.com`. The frontend's deployed origin must also be added to Render's `CORS_ORIGINS` allowlist. Do not use a wildcard origin with credentialed cookies.
-- The current form records a guardian declaration but does not independently verify guardian identity by SMS/OTP. A trained coordinator must verify consent through an approved procedure before approval. Do not use real child information until the safeguarding and privacy controls have been independently reviewed.
-
-
-## Initial administrator setup
-The backend includes a one-time, server-secret-gated endpoint for provisioning the first administrator. It is not an automatic email-based role assignment. Follow the instructions in [backend/README.md](backend/README.md#one-time-initial-administrator-provisioning), use a temporary high-entropy secret stored only in the Render API environment, and remove that secret immediately after successful setup. Do not put real child data or administrator credentials in source control or chat.
+**MCCeAS** means *Mombasa County Children E-Assembly*. **Sauti Yetu** is the platform experience name. The project preserves both identities and does not claim government endorsement or replace recognised Assembly structures.
