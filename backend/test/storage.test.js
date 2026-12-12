@@ -49,6 +49,7 @@ test("private storage CORS is restricted to explicit approved origins",async()=>
  try{
   assert.equal(await configureBucketCors(["https://ncceas-naipar.vercel.app","http://localhost:5173"]),true);
   assert.equal(captured.options.method,"PUT");
+  assert.ok(captured.options.headers["content-md5"]);
   assert.match(captured.url,/mcceas-official-records\?cors=$/);
   assert.match(captured.options.headers.authorization,/Signature=[a-f0-9]{64}/);
   assert.match(captured.options.body,/https:\/\/ncceas-naipar\.vercel\.app/);
