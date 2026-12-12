@@ -41,7 +41,8 @@ export function createOperationsRouter({ pool }) {
   });
   const updateSchema = z.object({
     status: z.enum(["received", "in_progress", "done"]),
-    comment: z.string().trim().min(3).max(4000)
+    comment: z.string().trim().min(3).max(4000),
+    publicSummary: z.string().trim().min(10).max(1000).optional()
   });
   const assignmentSchema = z.object({
     stakeholderId: uuid,
@@ -657,6 +658,45 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+  router.get("/stakeholder-updates/review",async(request,response)=>{
+    if(!allowed(request,response,"stakeholder:updates:review"))return;
+    try{
+      const result=await pool.query(
+        `SELECT su.id,su.status,su.comment,su.public_summary,su.created_at,
+                sa.organisation,r.resolution_number,m.title AS motion_title,u.full_name AS stakeholder_name
+         FROM stakeholder_updates su
+         JOIN stakeholder_assignments sa ON sa.id=su.assignment_id
+         JOIN resolutions r ON r.id=sa.resolution_id
+         JOIN motions m ON m.id=r.motion_id
+         JOIN users u ON u.id=su.stakeholder_id
+         WHERE su.publication_status='pending'
+         ORDER BY su.created_at ASC LIMIT 100`
+      );
+      return response.json({updates:result.rows});
+    }catch{return response.status(503).json({error:"stakeholder_update_review_unavailable"});}
+  });
+
+  router.patch("/stakeholder-updates/:updateId/publication",async(request,response)=>{
+    if(!allowed(request,response,"stakeholder:updates:review"))return;
+    const params=z.object({updateId:uuid}).safeParse(request.params);
+    const body=z.object({decision:z.enum(["publish","reject"]),publicSummary:z.string().trim().min(10).max(1000).optional(),reason:z.string().trim().max(500).optional()}).strict().safeParse(request.body);
+    if(!params.success||!body.success||(body.data.decision==="publish"&&!body.data.publicSummary))return response.status(400).json({error:"invalid_publication_decision"});
+    try{
+      const status=body.data.decision==="publish"?"published":"rejected";
+      const result=await pool.query(
+        `UPDATE stakeholder_updates SET publication_status=$1,
+           public_summary=CASE WHEN $1='published' THEN $2 ELSE NULL END,
+           publication_reason=$3,reviewed_by=$4,reviewed_at=now()
+         WHERE id=$5 AND publication_status='pending'
+         RETURNING id,publication_status,public_summary,reviewed_at`,
+        [status,body.data.publicSummary??null,body.data.reason??null,request.auth.user_id,params.data.updateId]
+      );
+      if(!result.rowCount)return response.status(404).json({error:"pending_stakeholder_update_not_found"});
+      await audit(pool,request.auth.user_id,"stakeholder_update_publication_reviewed","stakeholder_update",params.data.updateId,{decision:body.data.decision,reason:body.data.reason??null});
+      return response.json({update:result.rows[0]});
+    }catch{return response.status(503).json({error:"stakeholder_update_publication_unavailable"});}
+  });
+
   router.get("/stakeholder/assignments", async (request, response) => {
     if (!allowed(request, response, "stakeholder:assignments:read")) return;
     try {
@@ -693,9 +733,10 @@ export function createOperationsRouter({ pool }) {
       );
       if (!assignment.rowCount) return response.status(404).json({ error: "assignment_not_found" });
       const result = await pool.query(
-        `INSERT INTO stakeholder_updates (assignment_id,stakeholder_id,status,comment)
-         VALUES ($1,$2,$3,$4) RETURNING id,status,comment,created_at`,
-        [params.data.assignmentId,request.auth.user_id,body.data.status,body.data.comment]
+        `INSERT INTO stakeholder_updates (assignment_id,stakeholder_id,status,comment,public_summary,publication_status)
+         VALUES ($1,$2,$3,$4,$5,CASE WHEN $5::text IS NULL THEN 'private' ELSE 'pending' END)
+         RETURNING id,status,comment,public_summary,publication_status,created_at`,
+        [params.data.assignmentId,request.auth.user_id,body.data.status,body.data.comment,body.data.publicSummary??null]
       );
       await pool.query(
         "INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata) VALUES ($1,'stakeholder_action_updated','stakeholder_assignment',$2,$3::jsonb)",
