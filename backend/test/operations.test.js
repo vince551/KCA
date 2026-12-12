@@ -343,3 +343,31 @@ test("public child cannot review stakeholder update publication",async()=>{
   assert.equal(response.status,403);
  });
 });
+
+
+test("Clerk can assign an approved resolution to an active stakeholder",async()=>{
+ const resolutionId="b11e2d4c-5b6a-4789-8abc-1234567890ab",stakeholderId="b21e2d4c-5b6a-4789-8abc-1234567890ab",assignmentId="b31e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false,audited=false;
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql.includes("SELECT id,role,status,organisation FROM users"))return {rowCount:1,rows:[{id:stakeholderId,role:"stakeholder",status:"active",organisation:"County Department"}]};
+  if(sql.includes("INSERT INTO stakeholder_assignments")){assert.match(sql,/r.status IN \('approved','sent'\)/);inserted=true;return {rowCount:1,rows:[{id:assignmentId,resolution_id:resolutionId,stakeholder_id:stakeholderId,organisation:"County Department"}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/resolutions/"+resolutionId+"/assignments",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({stakeholderId,organisation:"County Department"})});
+  assert.equal(response.status,201);assert.equal(inserted,true);assert.equal(audited,true);
+ });
+});
+
+test("Clerk cannot assign a draft resolution to a stakeholder",async()=>{
+ const resolutionId="b41e2d4c-5b6a-4789-8abc-1234567890ab",stakeholderId="b51e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id,role,status,organisation FROM users"))return {rowCount:1,rows:[{id:stakeholderId,role:"stakeholder",status:"active"}]};
+  if(sql.includes("INSERT INTO stakeholder_assignments"))return {rowCount:0,rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/resolutions/"+resolutionId+"/assignments",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({stakeholderId,organisation:"County Department"})});
+  assert.equal(response.status,409);assert.equal((await response.json()).error,"approved_resolution_required");
+ });
+});
