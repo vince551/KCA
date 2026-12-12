@@ -7,7 +7,7 @@
 1. **Children’s participation** — children can submit concerns, ideas and recommendations through a private authenticated channel.
 2. **Review and fast-track** — authorised coordinators triage submissions, record review decisions and publish only approved de-identified summaries.
 3. **Assembly operations** — authorised clerks manage sittings, ordered agendas, attendance registers, committees, documented committee appointments, meeting reports, motions, amendments and recorded resolutions; verified delegates can check in, request debate and cast ballots only when the sitting and motion are in the required state.
-4. **Stakeholder accountability** — clerks refer approved resolutions to stakeholder accounts, and assigned stakeholders submit progress updates.
+4. **Stakeholder accountability** — clerks refer approved resolutions to stakeholder accounts, assigned stakeholders submit progress updates, and a separate de-identified summary is published only after Clerk review.
 5. **Administration and oversight** — administrators provision official accounts, manage roles and account status, issue one-time credential recovery tokens and review protected audit records.
 6. **Official documents** — authorised clerks upload private PDF records, verify files and control publication; approved documents can be downloaded through short-lived links.
 7. **Safeguarding** — protection-related contributions are kept in a separate restricted referral queue and are excluded from routine publication.
@@ -36,7 +36,7 @@ Build the frontend:
 npm run build
 ```
 
-See [backend/README.md](backend/README.md) for API configuration, migrations, endpoint contracts and tests.
+See [backend/README.md](backend/README.md) for API configuration, migrations, endpoint contracts and tests. The one-session acceptance checklist is in [docs/END_TO_END_TEST_PLAN.md](docs/END_TO_END_TEST_PLAN.md).
 
 ## Operational readiness
 
