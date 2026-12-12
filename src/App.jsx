@@ -353,6 +353,7 @@ function AdminConsole({csrfToken,notify}) {
   const [error,setError]=useState('');
   const [roles,setRoles]=useState({});
   const [reasons,setReasons]=useState({});
+  const [officialForm,setOfficialForm]=useState({fullName:'',email:'',role:'coordinator',organisation:'',reason:''});
   const [auditQuery,setAuditQuery]=useState('');
   const [auditLimit,setAuditLimit]=useState('50');
   const apiError=async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'The request could not be completed.');return data;};
@@ -390,6 +391,14 @@ function AdminConsole({csrfToken,notify}) {
     setBusy(account.id);setError('');
     try{await apiError(await fetch(API_BASE+'/auth/admin/accounts/'+account.id+'/role',{method:'PATCH',credentials:'include',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:JSON.stringify({role:next,reason})}));await loadAccounts();notify('Role updated. The change is recorded in the audit log.');}
     catch(err){setError(err.message);}finally{setBusy('');}
+  };
+  const createOfficial=async event=>{
+    event.preventDefault();setBusy('create-official');setError('');
+    try{
+      const data=await apiError(await fetch(API_BASE+'/auth/admin/accounts',{method:'POST',credentials:'include',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:JSON.stringify(officialForm)}));
+      window.prompt("Official account created. Deliver this one-time recovery token to "+data.account.email_normalized+" through a verified separate channel. It expires at "+new Date(data.expiresAt).toLocaleString()+".",data.recoveryToken);
+      setOfficialForm({fullName:'',email:'',role:'coordinator',organisation:'',reason:''});await loadAccounts();notify("Official account created and audited.");
+    }catch(err){setError(err.message);}finally{setBusy('');}
   };
   const issueRecoveryToken=async account=>{
     const reason=window.prompt("Record why credential recovery is required for "+account.full_name+". Minimum 10 characters.");
@@ -433,6 +442,17 @@ function AdminConsole({csrfToken,notify}) {
           </div>
         </>}
       </>:tab==='accounts'?<>
+        <form className="admin-create-form" onSubmit={createOfficial}>
+          <div><h3>Create an official account</h3><p>For clerks, coordinators, stakeholders and additional administrators. Delegates and speakers must go through coordinator verification.</p></div>
+          <div className="admin-create-grid">
+            <label>Full name<input value={officialForm.fullName} onChange={e=>setOfficialForm(x=>({...x,fullName:e.target.value}))} minLength={2} maxLength={160} required/></label>
+            <label>Work email<input type="email" value={officialForm.email} onChange={e=>setOfficialForm(x=>({...x,email:e.target.value}))} maxLength={200} required/></label>
+            <label>Official role<select value={officialForm.role} onChange={e=>setOfficialForm(x=>({...x,role:e.target.value}))}><option value="coordinator">Coordinator</option><option value="clerk">Assembly clerk</option><option value="stakeholder">Stakeholder</option><option value="admin">Administrator</option></select></label>
+            <label>Organisation (optional)<input value={officialForm.organisation} onChange={e=>setOfficialForm(x=>({...x,organisation:e.target.value}))} maxLength={200}/></label>
+            <label className="admin-create-reason">Provisioning reason<input value={officialForm.reason} onChange={e=>setOfficialForm(x=>({...x,reason:e.target.value}))} minLength={10} maxLength={500} placeholder="Record the appointment or authorisation basis" required/></label>
+          </div>
+          <button className="button button-primary" type="submit" disabled={busy==='create-official'}>{busy==='create-official'?'Creating account…':'Create official account'}</button>
+        </form>
         <div className="toolbar admin-filters">
           <div className="search-box"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&loadAccounts()} placeholder="Search name or official email"/></div>
           <select value={roleFilter} onChange={e=>setRoleFilter(e.target.value)}><option value="">All roles</option>{roleOptions.map(value=><option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}</select>
