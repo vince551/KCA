@@ -18,7 +18,7 @@ Implemented capabilities:
 - Clerk-managed sittings, ordered agendas/order papers, attendance registers, motions, resolutions and stakeholder referrals.
 - Delegate self-check-in, debate requests, amendments and voting subject to role and sitting/motion state.
 - Speaker-managed debate request decisions and speaking-time allocation.
-- Stakeholder assignment-scoped progress updates.
+- Stakeholder assignment-scoped progress updates, with optional de-identified public summaries held for Clerk review before publication.
 - Private official PDF uploads, server-side object metadata/content-signature verification, short-lived signed downloads and Clerk-controlled publication.
 - Role-filtered access to published official documents.
 
@@ -34,7 +34,7 @@ This is software implementation, not institutional approval or legal certificati
 - Accessibility requirements, staff training, backup/restore procedures and independent security/privacy review.
 - Stakeholder response commitments and the authority under which referrals are made.
 
-The platform does not currently provide an emergency response service or automated safeguarding referrals to external agencies. Do not submit real children's personal information or safeguarding disclosures during development/testing. The current safeguarding queue is a restricted software workflow, not a substitute for trained personnel and an approved protocol.
+The platform does not currently provide an emergency response service or automated safeguarding referrals to external agencies. Stakeholder progress comments remain private by default; only a separate summary approved by a Clerk is included in the public accountability feed. Do not submit real children's personal information or safeguarding disclosures during development/testing. The current safeguarding queue is a restricted software workflow, not a substitute for trained personnel and an approved protocol.
 
 Child registration does not require a guardian-consent workflow as a platform-wide gatekeeper. This product decision is not a determination that consent or another legal basis is unnecessary in every context; the institution must complete its privacy and safeguarding review before real-world onboarding.
 
@@ -55,7 +55,7 @@ All authenticated routes below are mounted under `/auth`. Assembly Operations ro
 
 ### Authentication and accounts
 
-- `GET /public/information`, `GET /public/documents/:documentId/download` — anonymous read-only access to de-identified published voices, published sittings/order-paper items and approved public PDFs only. Private, draft and pending-upload documents are never returned.
+- `GET /public/information`, `GET /public/documents/:documentId/download` — anonymous read-only access to de-identified published voices, published sittings/order-paper items, Clerk-approved stakeholder summaries and approved public PDFs only. Private, draft and pending-upload documents are never returned.
 - `POST /auth/register/child` — create an open-participation child account and return its generated login ID.
 - `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` — sign-in, session restoration and secure sign-out.
 - `GET /auth/profile`, `PATCH /auth/profile` — read/update the signed-in user's permitted profile fields.
@@ -84,7 +84,8 @@ Delegate and Speaker accounts are not created through the official-account provi
 - `POST /motions/:motionId/votes` — one persisted ballot per verified delegate, only while the sitting is in progress and the motion is under debate.
 - `POST /motions/:motionId/resolution`, `GET /resolutions`, `GET /records` — Clerk-recorded outcomes and authorised access to approved Assembly records.
 - `GET /stakeholders`, `POST /resolutions/:resolutionId/assignments` — Clerk referral to an active Stakeholder account.
-- `GET /stakeholder/assignments`, `POST /stakeholder/assignments/:assignmentId/updates` — assignment-scoped Stakeholder progress reporting.
+- `GET /stakeholder/assignments`, `POST /stakeholder/assignments/:assignmentId/updates` — assignment-scoped Stakeholder progress reporting; an optional public summary is submitted as pending and is not public until approved.
+- `GET /stakeholder-updates/review`, `PATCH /stakeholder-updates/:updateId/publication` — Clerk-only review and approval/rejection of de-identified public stakeholder summaries. Internal stakeholder comments are never exposed through the public feed.
 - `GET /documents`, `POST /documents/upload-intent`, `POST /documents/:documentId/confirm`, `GET /documents/:documentId/download`, `PATCH /documents/:documentId/publish` — private PDF upload, verification, short-lived downloads and Clerk publication controls.
 - `GET/POST /committees`, `PATCH /committees/:committeeId/status`, `GET /committees/:committeeId/members`, `POST /committees/:committeeId/members`, `PATCH /committee-memberships/:membershipId/status` — committee registry and Clerk-recorded appointments of active verified delegates/Speakers.
 - `GET/POST /committees/:committeeId/meetings`, `PATCH /committee-meetings/:meetingId/status` — committee meeting scheduling, publication, proceedings and minutes summaries.
@@ -120,8 +121,9 @@ Current migrations:
 10. `0010_credential_recovery.sql` — hashed, expiring one-time recovery tokens.
 11. `0011_safeguarding_referrals.sql` — restricted referral records and a public projection that excludes protection-themed concerns.
 12. `0012_committee_workspace.sql` — committee registry, membership appointments, meetings and reports.
+13. `0013_stakeholder_update_publication.sql` — Clerk-reviewed publication status and de-identified public summaries for stakeholder updates.
 
-Migrations 0001–0012 are applied and recorded in the Neon development database migration ledger. The current Neon database and Render API are development resources, not an approved production environment.
+Migrations 0001–0013 are applied and recorded in the Neon development database migration ledger. The current Neon database and Render API are development resources, not an approved production environment.
 
 Run migrations only against a confirmed development database:
 
