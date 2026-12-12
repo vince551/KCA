@@ -19,9 +19,9 @@ CREATE TABLE committee_memberships (
   appointed_by UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','ended')),
   appointed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  ended_at TIMESTAMPTZ,
-  UNIQUE (committee_id,user_id,status)
+  ended_at TIMESTAMPTZ
 );
+CREATE UNIQUE INDEX committee_membership_active_unique_idx ON committee_memberships(committee_id,user_id) WHERE status='active';
 CREATE UNIQUE INDEX committee_one_active_chair_idx ON committee_memberships(committee_id) WHERE membership_role='chair' AND status='active';
 CREATE INDEX committee_members_user_idx ON committee_memberships(user_id,status,committee_id);
 
