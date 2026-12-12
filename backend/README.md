@@ -254,7 +254,7 @@ Delegate and Speaker accounts are not provisioned through this route; they requi
 
 Migration `0010_credential_recovery.sql` stores hashed, expiring recovery tokens. Administrators must verify the account holder through an approved offline process before issuing a token; the platform does not email or message recovery tokens.
 
-Migration `0009_official_documents.sql` stores document metadata and private object keys. Render requires `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, and `AWS_S3_BUCKET`; never commit these values. The private `mcceas-official-records` bucket accepts PDFs up to 15 MB. Uploads are verified against object metadata and a PDF file signature before becoming available.
+Migration `0009_official_documents.sql` stores document metadata and private object keys. Render requires `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_S3_BUCKET`, and `STORAGE_CORS_ORIGINS`; never commit credential values. The API configures bucket CORS for the exact approved origins at startup. The private `mcceas-official-records` bucket accepts PDFs up to 15 MB. Uploads are verified against object metadata and a PDF file signature before becoming available.
 
 Migration `0008_sitting_agenda.sql` adds ordered agenda items linked to formal sittings and optional motions.
 
