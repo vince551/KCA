@@ -14,6 +14,7 @@ test("public information endpoint exposes only published sitting and document fi
  const pool={async query(sql){
   if(sql.includes("FROM sittings"))return {rows:[{id:"11111111-1111-4111-8111-111111111111",title:"Published sitting",status:"published"}]};
   if(sql.includes("FROM agenda_items ai"))return {rows:[{id:"33333333-3333-4333-8333-333333333333",sitting_id:"11111111-1111-4111-8111-111111111111",item_number:1,title:"Opening remarks"}]};
+  if(sql.includes("FROM public_concern_summary"))return {rows:[{id:"44444444-4444-4444-8444-444444444444",theme:"education",title:"Improve school facilities",county:"Mombasa"}]};
   if(sql.includes("FROM official_documents")){assert.match(sql,/visibility='published'/);return {rows:[{id:"22222222-2222-4222-8222-222222222222",title:"Published minutes"}]};}
   throw Error("Unexpected query "+sql);
  }};
@@ -21,7 +22,7 @@ test("public information endpoint exposes only published sitting and document fi
   const response=await fetch(base+"/public/information");
   assert.equal(response.status,200);
   const data=await response.json();
-  assert.equal(data.sittings.length,1);assert.equal(data.agenda.length,1);assert.equal(data.documents.length,1);
+  assert.equal(data.sittings.length,1);assert.equal(data.agenda.length,1);assert.equal(data.voices.length,1);assert.equal(data.documents.length,1);
   assert.equal(data.documents[0].title,"Published minutes");
  });
 });
