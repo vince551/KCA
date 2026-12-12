@@ -61,7 +61,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
   app.get("/public/information", async (_request,response) => {
     if (!pool) return response.status(503).json({error:"public_information_unavailable"});
     try {
-      const [sittings,agenda,voices,documents]=await Promise.all([
+      const [sittings,agenda,voices,documents,stakeholderUpdates]=await Promise.all([
         pool.query(
           `SELECT id,title,session_number,scheduled_at,venue,status
            FROM sittings
@@ -87,9 +87,19 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
            FROM official_documents d LEFT JOIN sittings s ON s.id=d.sitting_id
            WHERE d.status='available' AND d.visibility='published'
            ORDER BY d.published_at DESC NULLS LAST LIMIT 10`
+        ),
+        pool.query(
+          `SELECT su.id,su.status,su.public_summary,su.created_at,
+                  sa.organisation,r.resolution_number,m.title AS motion_title
+           FROM stakeholder_updates su
+           JOIN stakeholder_assignments sa ON sa.id=su.assignment_id
+           JOIN resolutions r ON r.id=sa.resolution_id
+           JOIN motions m ON m.id=r.motion_id
+           WHERE su.publication_status='published'
+           ORDER BY su.reviewed_at DESC NULLS LAST,su.created_at DESC LIMIT 10`
         )
       ]);
-      return response.json({sittings:sittings.rows,agenda:agenda.rows,voices:voices.rows,documents:documents.rows});
+      return response.json({sittings:sittings.rows,agenda:agenda.rows,voices:voices.rows,documents:documents.rows,stakeholderUpdates:stakeholderUpdates.rows});
     } catch {
       return response.status(503).json({error:"public_information_unavailable"});
     }
