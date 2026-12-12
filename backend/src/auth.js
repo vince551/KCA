@@ -331,6 +331,32 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     q: z.string().trim().max(100).optional().default("")
   });
 
+  router.get("/admin/audit", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "audit:read")) return;
+    const filters = z.object({
+      q: z.string().trim().max(100).optional().default(""),
+      limit: z.coerce.number().int().min(1).max(100).optional().default(50)
+    }).safeParse(request.query);
+    if (!filters.success) return response.status(400).json({ error: "invalid_audit_filters" });
+    try {
+      const result = await pool.query(
+        `SELECT a.id, a.action, a.entity_type, a.entity_id, a.metadata, a.created_at,
+                u.full_name AS actor_name, u.email_normalized AS actor_email
+         FROM audit_logs a
+         LEFT JOIN users u ON u.id = a.actor_user_id
+         WHERE ($1 = '' OR a.action ILIKE '%' || $1 || '%'
+                OR COALESCE(u.full_name, '') ILIKE '%' || $1 || '%'
+                OR COALESCE(u.email_normalized, '') ILIKE '%' || $1 || '%')
+         ORDER BY a.created_at DESC
+         LIMIT $2`,
+        [filters.data.q, filters.data.limit]
+      );
+      return response.json({ events: result.rows });
+    } catch {
+      return response.status(503).json({ error: "audit_log_unavailable" });
+    }
+  });
+
   router.get("/admin/accounts", async (request, response) => {
     if (!requirePermissionForRoute(request, response, "accounts:manage")) return;
     const filters = accountFiltersSchema.safeParse(request.query);
