@@ -165,6 +165,7 @@ function App() {
   if (experience === 'public') return <PublicLanding onEnterWorkspace={() => { setExperience('workspace'); setShowLogin(true); }} onRegister={() => { setExperience('workspace'); setModal('register'); }} />;
 
   return <div className="app-shell">
+    <a className="skip-link" href="#main-content">Skip to main content</a>
     <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
       <div className="brand">
         <div className="brand-mark"><Landmark size={23}/></div>
@@ -181,7 +182,7 @@ function App() {
           if (!allowedItems.length) return null;
           return <div className="nav-group" key={group.label}>
             <p>{group.label}</p>
-            {allowedItems.map(([label, Icon]) => <button key={label} onClick={() => navigate(label)} className={active === label ? 'nav-link active' : 'nav-link'}><Icon size={18}/><span>{label}</span>{label === 'Open Forums' && <span className="nav-count">3</span>}</button>)}
+            {allowedItems.map(([label, Icon]) => <button key={label} onClick={() => navigate(label)} className={active === label ? 'nav-link active' : 'nav-link'} aria-current={active===label?'page':undefined}><Icon size={18}/><span>{label}</span>{label === 'Open Forums' && <span className="nav-count">3</span>}</button>)}
           </div>;
         })}
       </nav>
@@ -191,7 +192,7 @@ function App() {
       </div>
     </aside>
     {sidebarOpen && <button className="mobile-scrim" onClick={() => setSidebarOpen(false)} aria-label="Close navigation"/>}
-    <main className="main-area">
+    <main className="main-area" id="main-content">
       <header className="topbar">
         <div className="top-left"><button className="icon-btn menu-btn" onClick={() => setSidebarOpen(true)} aria-label="Open menu"><Menu size={20}/></button><div className="crumb">MCCeAS <ChevronRight size={14}/><b>{active}</b></div></div>
         <div className="top-actions"><div className="session-pill"><span/> SECURE SESSION</div><button className="icon-btn notification-btn" onClick={() => notify('There are no new notifications.')} aria-label="Notifications"><Bell size={19}/><i/></button><button className="user-chip" onClick={handleLogout} title={signedIn ? "Sign out" : "Sign in"}><span className="user-avatar">{signedIn ? name.slice(0,1).toUpperCase() : "G"}</span><span>{signedIn ? "Sign out" : "Sign in"}</span>{signedIn ? <LogOut size={14}/> : <ChevronDown size={14}/>}</button></div>
@@ -223,7 +224,7 @@ function App() {
 
     {modal && <Modal type={modal} onClose={() => { setModal(''); if (modal === 'register' && !signedIn) setExperience('public'); }} onSubmit={submitProposal} proposal={proposal} setProposal={setProposal} proposalTitle={proposalTitle} setProposalTitle={setProposalTitle} notify={notify}/>}
     {selectedMotion && <div className="modal-backdrop" onMouseDown={() => setSelectedMotion(null)}><div className="modal" onMouseDown={e => e.stopPropagation()}><button className="modal-x" onClick={() => setSelectedMotion(null)}><X size={18}/></button><div className="eyebrow">MOTION DETAILS · {selectedMotion.id}</div><h2>{selectedMotion.title}</h2><p className="muted">{selectedMotion.committee} · Submitted {selectedMotion.date}</p><div className="detail-stat"><span>Current status</span><b>{selectedMotion.status}</b></div><div className="detail-stat"><span>Recorded support</span><b>{selectedMotion.support} delegates</b></div><p className="muted small">Formal voting is available only to verified delegates through an authorised, active sitting.</p><button className="button button-primary full" onClick={() => setSelectedMotion(null)}>Close details</button></div></div>}
-    {notice && <div className="toast"><Check size={17}/>{notice}</div>}
+    {notice && <div className="toast" role="status" aria-live="polite"><Check size={17}/>{notice}</div>}
   </div>;
 }
 
