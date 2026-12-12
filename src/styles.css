@@ -594,3 +594,12 @@ input,textarea,select{accent-color:#0757ad}
 .skip-link:focus{top:14px}
 :focus-visible{outline:3px solid #bd9949!important;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){html:focus-within{scroll-behavior:auto}.app-shell *,.app-shell *::before,.app-shell *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+.admin-create-form{margin:14px 0 18px;padding:16px;background:#f8fafc;border:1px solid #e3eaf1;border-radius:6px;display:flex;flex-direction:column;gap:13px}
+.admin-create-form h3{margin:0 0 5px;font:700 14px Georgia;color:#254361}
+.admin-create-form p{margin:0;font:10px/1.5 Arial,sans-serif;color:#7e8fa1}
+.admin-create-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.admin-create-grid label{display:flex;flex-direction:column;gap:6px;font:700 10px Arial,sans-serif;color:#566b80}
+.admin-create-grid input,.admin-create-grid select{width:100%;min-width:0;border:1px solid #dfe7ee;border-radius:5px;padding:10px;background:#fff;color:#30465d;font:11px Arial,sans-serif}
+.admin-create-reason{grid-column:1/-1}
+@media(max-width:650px){.admin-create-grid{grid-template-columns:1fr}.admin-create-reason{grid-column:auto}}
