@@ -6,10 +6,10 @@
 
 1. **Children’s participation** — children can submit concerns, ideas and recommendations through a private authenticated channel.
 2. **Review and fast-track** — authorised coordinators triage submissions, record review decisions and publish only approved de-identified summaries.
-3. **Assembly operations** — authorised clerks manage sittings, motions and recorded resolutions; verified delegates can cast ballots only when the sitting and motion are in the required state.
+3. **Assembly operations** — authorised clerks manage sittings, ordered agendas, attendance registers, motions, amendments and recorded resolutions; verified delegates can check in, request debate and cast ballots only when the sitting and motion are in the required state.
 4. **Stakeholder accountability** — clerks refer approved resolutions to stakeholder accounts, and assigned stakeholders submit progress updates.
-5. **Administration and oversight** — administrators manage accounts and permissions; protected audit records support accountability.
-6. **Safeguarding** — protection-related contributions are kept in a separate restricted referral queue and are excluded from routine publication.
+5. **Administration and oversight** — administrators provision official accounts, manage roles and account status, issue one-time credential recovery tokens and review protected audit records.
+6. **Official documents** — authorised clerks upload private PDF records, verify files and control publication; approved documents can be downloaded through short-lived links.\n7. **Safeguarding** — protection-related contributions are kept in a separate restricted referral queue and are excluded from routine publication.
 
 Open participation does not confer delegate status or formal Assembly voting rights. Formal powers remain permission-gated.
 
@@ -39,7 +39,7 @@ See [backend/README.md](backend/README.md) for API configuration, migrations, en
 
 ## Operational readiness
 
-The platform now has working account authentication, child registration, role-based administration, voice submission and review, restricted safeguarding routing, Assembly sitting and motion workflows, delegate voting controls, resolution recording and stakeholder assignment/update endpoints.
+The platform now includes account authentication and recovery, child registration, self-service profiles, official account provisioning, role-based administration, voice submission and review, restricted safeguarding routing, sitting agendas and attendance, debate and amendment workflows, delegate voting controls, resolution recording, private official PDF storage and stakeholder assignment/update endpoints.
 
 A deployed feature is not, by itself, proof that the institution has adopted a procedure or that a real-world service is ready. Before onboarding real children or conducting official proceedings, MCCeAS operators must approve the applicable standing orders, safeguarding referral protocol, privacy notice, retention and deletion schedule, incident response process, accessibility requirements and stakeholder service commitments. Independent security and privacy review is required. Do not enter real children's personal information or safeguarding disclosures during development or testing.
 
