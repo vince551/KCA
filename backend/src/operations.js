@@ -706,12 +706,13 @@ export function createOperationsRouter({ pool }) {
         `SELECT sa.id AS assignment_id,sa.organisation,r.resolution_number,r.result,
           r.status AS resolution_status,m.title AS motion_title,
           latest.status AS latest_update_status,latest.comment AS latest_update_comment,
+          latest.publication_status AS latest_publication_status,latest.public_summary AS latest_public_summary,
           latest.created_at AS latest_update_at
          FROM stakeholder_assignments sa
          JOIN resolutions r ON r.id=sa.resolution_id
          JOIN motions m ON m.id=r.motion_id
          LEFT JOIN LATERAL (
-           SELECT status,comment,created_at FROM stakeholder_updates
+           SELECT status,comment,created_at,publication_status,public_summary FROM stakeholder_updates
            WHERE assignment_id=sa.id ORDER BY created_at DESC LIMIT 1
          ) latest ON true
          WHERE sa.stakeholder_id=$1 AND sa.revoked_at IS NULL
