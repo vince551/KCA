@@ -1057,6 +1057,15 @@ export function createOperationsRouter({ pool }) {
   });
 
 
+  router.get("/committee-candidates",async(request,response)=>{
+    if(!allowed(request,response,"committees:manage"))return;
+    try{
+      const result=await pool.query("SELECT id,full_name,role,school,county,sub_county,ward FROM users WHERE role IN ('delegate','speaker') AND status='active' ORDER BY full_name LIMIT 100");
+      await audit(pool,request.auth.user_id,"committee_candidate_directory_accessed","committee_candidates",null,{returned_count:result.rows.length});
+      return response.json({candidates:result.rows});
+    }catch{return response.status(503).json({error:"committee_candidates_unavailable"});}
+  });
+
   const committeeSchema=z.object({name:z.string().trim().min(3).max(160),mandate:z.string().trim().min(10).max(4000)});
   const committeeMemberSchema=z.object({userId:uuid,membershipRole:z.enum(["member","chair"]).default("member"),appointmentReference:z.string().trim().min(3).max(200)});
   const committeeMeetingSchema=z.object({title:z.string().trim().min(3).max(240),scheduledAt:z.string().datetime(),venue:z.string().trim().max(240).optional().default("")});
