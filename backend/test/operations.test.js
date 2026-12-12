@@ -84,3 +84,30 @@ test("protection-related contributions are separated from routine coordinator re
   assert.match(seen[1],/theme='protection'/);
  });
 });
+
+
+test("verified delegate can self-check-in only to an active sitting",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ let inserted=false;
+ const pool=poolFor("delegate",async(sql,params)=>{
+  if(sql.includes("SELECT id,status FROM sittings"))return {rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("INSERT INTO sitting_attendance")){inserted=true;assert.deepEqual(params,[sittingId,userId]);return {rows:[{sitting_id:sittingId,user_id:userId,joined_at:new Date(),left_at:null}]};}
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/attendance",{method:"POST",headers:{cookie,"x-csrf-token":csrf}});
+  assert.equal(res.status,201);assert.equal(inserted,true);
+ });
+});
+
+test("public child cannot request formal debate or submit an amendment",async()=>{
+ const pool=poolFor("public_child");
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const debate=await fetch(base+"/auth/operations/motions/"+motionId+"/debate-requests",{method:"POST",headers:{cookie,"x-csrf-token":csrf}});
+  assert.equal(debate.status,403);
+  const amendment=await fetch(base+"/auth/operations/motions/"+motionId+"/amendments",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({body:"Add a clear implementation timeline."})});
+  assert.equal(amendment.status,403);
+ });
+});
