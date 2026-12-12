@@ -6,7 +6,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   delegate: [
     "workspace:read", "forums:read", "proposals:read", "proposals:create",
     "profile:read_own", "assembly:read", "motions:read", "members:read",
-    "attendance:read_own", "debates:request", "motions:amend", "votes:cast", "records:read"
+    "attendance:read_own", "debates:request", "motions:amend", "votes:cast", "records:read", "documents:read"
   ],
   speaker: [
     "workspace:read", "forums:read", "proposals:read", "proposals:create",
@@ -17,7 +17,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   clerk: [
     "workspace:read", "assembly:read", "assembly:manage", "sittings:manage",
     "motions:read", "motions:manage", "members:read", "attendance:manage", "attendance:read_own",
-    "records:read", "records:manage", "resolutions:manage", "assignments:manage",
+    "records:read", "records:manage", "resolutions:manage", "assignments:manage", "documents:read", "documents:manage",
     "forums:read", "proposals:read", "profile:read_own"],
   coordinator: [
     "workspace:read", "forums:read", "proposals:read", "children:review",
