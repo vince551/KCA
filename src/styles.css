@@ -603,3 +603,10 @@ input,textarea,select{accent-color:#0757ad}
 .admin-create-grid input,.admin-create-grid select{width:100%;min-width:0;border:1px solid #dfe7ee;border-radius:5px;padding:10px;background:#fff;color:#30465d;font:11px Arial,sans-serif}
 .admin-create-reason{grid-column:1/-1}
 @media(max-width:650px){.admin-create-grid{grid-template-columns:1fr}.admin-create-reason{grid-column:auto}}
+
+.ops-safeguarding-form{display:flex;flex-direction:column;gap:10px;margin-top:14px;padding:13px;background:#fbf8f6;border:1px solid #eadfd8;border-radius:5px}
+.ops-safeguarding-form label{display:flex;flex-direction:column;gap:6px;font:700 10px Arial,sans-serif;color:#66584f}
+.ops-safeguarding-form input,.ops-safeguarding-form textarea{width:100%;min-width:0;border:1px solid #e4d9d2;border-radius:4px;padding:10px;background:#fff;color:#4c423d;font:11px Arial,sans-serif}
+.ops-safeguarding-form .ops-two{gap:10px}
+.ops-safeguarding-form .ops-actions .button{flex:1}
+@media(max-width:650px){.ops-safeguarding-form .ops-two{grid-template-columns:1fr}.ops-safeguarding-form .ops-actions{flex-direction:column}}
