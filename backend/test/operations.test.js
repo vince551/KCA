@@ -307,3 +307,39 @@ test("committee member cannot submit new reports to an inactive committee",async
   assert.equal(response.status,409);assert.equal((await response.json()).error,"active_committee_required");
  });
 });
+
+
+test("stakeholder can submit an internal update with a proposed public summary awaiting review",async()=>{
+ const assignmentId="a11e2d4c-5b6a-4789-8abc-1234567890ab",updateId="a21e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false;
+ const pool=poolFor("stakeholder",async(sql,params)=>{
+  if(sql.includes("SELECT id FROM stakeholder_assignments"))return {rowCount:1,rows:[{id:assignmentId}]};
+  if(sql.includes("INSERT INTO stakeholder_updates")){inserted=true;assert.equal(params[0],assignmentId);assert.equal(params[4],"County water assessment completed.");return {rowCount:1,rows:[{id:updateId,status:"in_progress",publication_status:"pending"}]};}
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/stakeholder/assignments/"+assignmentId+"/updates",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"in_progress",comment:"The county team completed a site assessment and shared the findings.",publicSummary:"County water assessment completed."})});
+  assert.equal(response.status,201);assert.equal((await response.json()).update.publication_status,"pending");assert.equal(inserted,true);
+ });
+});
+
+test("Clerk can approve a de-identified stakeholder summary for public release",async()=>{
+ const updateId="a31e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,audited=false;
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql.includes("UPDATE stakeholder_updates SET publication_status")){updated=true;assert.equal(params[0],"published");assert.equal(params[1],"County water assessment completed.");assert.equal(params[3],userId);assert.equal(params[4],updateId);return {rowCount:1,rows:[{id:updateId,publication_status:"published",public_summary:params[1]}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/stakeholder-updates/"+updateId+"/publication",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({decision:"publish",publicSummary:"County water assessment completed."})});
+  assert.equal(response.status,200);assert.equal((await response.json()).update.publication_status,"published");assert.equal(updated,true);assert.equal(audited,true);
+ });
+});
+
+test("public child cannot review stakeholder update publication",async()=>{
+ const pool=poolFor("public_child");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/stakeholder-updates/review",{headers:{cookie}});
+  assert.equal(response.status,403);
+ });
+});
