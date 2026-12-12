@@ -111,3 +111,29 @@ test("public child cannot request formal debate or submit an amendment",async()=
   assert.equal(amendment.status,403);
  });
 });
+
+
+test("Speaker can approve a pending debate request with an allocated speaking time",async()=>{
+ const requestId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,audited=false;
+ const pool=poolFor("speaker",async(sql,params)=>{
+  if(sql.includes("UPDATE debate_requests SET status=$1")){updated=true;assert.deepEqual(params,["approved",userId,180,requestId]);return {rowCount:1,rows:[{id:requestId,status:"approved",allocated_seconds:180,queue_position:1}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/debate-requests/"+requestId+"/decision",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({decision:"approved",allocatedSeconds:180})});
+  assert.equal(res.status,200);assert.equal((await res.json()).request.allocated_seconds,180);assert.equal(updated,true);assert.equal(audited,true);
+ });
+});
+
+test("Clerk attendance register returns the full sitting roster",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let paramsSeen;
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql.includes("FROM sitting_attendance sa")){paramsSeen=params;return {rows:[{user_id:userId,full_name:"Test delegate",role:"delegate",joined_at:new Date(),left_at:null}]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/attendance",{headers:{cookie}});
+  assert.equal(res.status,200);assert.equal((await res.json()).attendance.length,1);assert.equal(paramsSeen[1],true);
+ });
+});
