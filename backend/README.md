@@ -222,7 +222,8 @@ The endpoint does not grant admin access based on an email address, does not exp
 The authenticated API now includes these protected routes under `/auth/operations`:
 
 - `GET/POST /voices` — read de-identified public contributions and the signed-in child's own private submissions; submit a new voice.
-- `GET /review/voices`, `PATCH /review/voices/:voiceId` — coordinator triage, escalation, moderation and controlled publication. Safeguarding referrals are excluded from the ordinary queue and cannot be published.
+- `GET /review/voices`, `PATCH /review/voices/:voiceId` — coordinator triage, escalation, moderation and controlled publication. Protection-themed submissions are excluded from routine review.
+- `GET /review/safeguarding` — separate restricted protection queue for authorised safeguarding referral personnel. These submissions cannot be published.
 - `GET/POST /sittings`, `PATCH /sittings/:sittingId/status` — clerk-managed draft, published, in-progress and concluded sittings.
 - `GET /motions`, `POST /sittings/:sittingId/motions`, `PATCH /motions/:motionId/status` — formal motion workflow.
 - `POST /motions/:motionId/votes` — one persisted ballot per verified delegate per motion, only while the sitting is in progress and the motion is under debate.
