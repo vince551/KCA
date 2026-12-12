@@ -49,6 +49,10 @@ Child registration does not require a guardian-consent workflow as a platform-wi
 - Sessions: opaque random tokens; only token hashes are stored server-side. Cookies are HttpOnly and mutations require CSRF validation.
 - Official documents: private Neon Object Storage bucket; signed URLs are short-lived. The browser never receives storage credentials.
 
+## Database migrations
+
+- `0014_child_usernames.sql` adds unique, format-validated usernames. New child registrations use the chosen username; existing accounts retain their legacy credential lookup until they complete a controlled username transition.
+
 ## API route map
 
 All authenticated routes below are mounted under `/auth`. Assembly Operations routes are mounted under `/auth/operations`. The unauthenticated read-only public information endpoints are mounted directly on the API.
