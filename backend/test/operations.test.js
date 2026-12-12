@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createServer } from "node:http";
+import { createApp } from "../src/server.js";
+
+const userId="4f1e2d4c-5b6a-4789-8abc-1234567890ab";
+const token="ops-session-token", csrf="ops-csrf-token";
+const cookie=`sauti_yetu_session=${token}`;
+const csrfHash=createHash("sha256").update(csrf).digest();
+
+function poolFor(role,direct=async()=>({rows:[]})){
+ return {
+  async query(sql,params=[]){
+   if(sql.includes("FROM auth_sessions s"))return {rows:[{session_id:"s1",user_id:userId,csrf_token_hash:csrfHash,expires_at:new Date(Date.now()+60000),role,status:"active",full_name:"Test user"}]};
+   if(sql.includes("UPDATE auth_sessions SET last_seen_at"))return {rows:[]};
+   return direct(sql,params);
+  },
+  async connect(){return {query:async(sql,params=[])=>direct(sql,params),release(){}};}
+ };
+}
+async function serve(app,fn){const s=createServer(app);await new Promise(r=>s.listen(0,"127.0.0.1",r));try{await fn("http://127.0.0.1:"+s.address().port);}finally{await new Promise((r,j)=>s.close(e=>e?j(e):r()));}}
+const secret="a-test-fingerprint-secret-that-is-long-enough";
+
+test("public child can submit a private contribution and the submission is audited",async()=>{
+ let inserted=false,audited=false;
+ const pool=poolFor("public_child",async(sql,params)=>{
+  if(sql.includes("INSERT INTO concerns")){inserted=true;assert.equal(params[0],userId);assert.equal(params[1],"education");return {rows:[{id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",theme:"education",title:"Safer school crossings",status:"submitted"}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/voices",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({theme:"education",title:"Safer school crossings",description:"Children need safer crossings outside our school."})});
+  assert.equal(res.status,201);assert.equal((await res.json()).voice.status,"submitted");
+  assert.equal(inserted,true);assert.equal(audited,true);
+ });
+});
+
+test("public child cannot read the coordinator triage queue",async()=>{
+ const pool=poolFor("public_child");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/review/voices",{headers:{cookie}});
+  assert.equal(res.status,403);assert.deepEqual(await res.json(),{error:"permission_denied"});
+ });
+});
+
+test("coordinator review queue omits the submitting child's identity",async()=>{
+ let sqlSeen="";
+ const pool=poolFor("coordinator",async sql=>{sqlSeen=sql;return {rows:[{id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",title:"Safer school crossings",description:"Children need safer crossings."}]};});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/review/voices",{headers:{cookie}});
+  assert.equal(res.status,200);assert.equal((await res.json()).voices.length,1);
+  assert.match(sqlSeen,/description/);assert.doesNotMatch(sqlSeen,/submitted_by|full_name|email_normalized/);
+ });
+});
+
+test("stakeholder assignment query is scoped to the signed-in stakeholder",async()=>{
+ let paramsSeen=[];
+ const pool=poolFor("stakeholder",async(sql,params)=>{if(sql.includes("FROM stakeholder_assignments sa")){paramsSeen=params;return {rows:[]};}throw Error("Unexpected query "+sql);});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/stakeholder/assignments",{headers:{cookie}});
+  assert.equal(res.status,200);assert.deepEqual(paramsSeen,[userId]);
+ });
+});
+
+test("public child cannot create formal Assembly sittings",async()=>{
+ const pool=poolFor("public_child");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({title:"Plenary sitting",scheduledAt:"2026-12-20T09:00:00.000Z"})});
+  assert.equal(res.status,403);
+ });
+});
