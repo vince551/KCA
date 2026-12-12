@@ -5,6 +5,7 @@ import helmet from "helmet";
 import pg from "pg";
 import { z } from "zod";
 import { createAuthRouter } from "./auth.js";
+import { configureBucketCors } from "./storage.js";
 
 const { Pool } = pg;
 
@@ -101,6 +102,14 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   const config = loadConfig();
   const pool = createPool(config);
   const app = createApp({ pool, corsOrigins: config.corsOrigins, production: config.NODE_ENV === "production", fingerprintSecret: config.AUTH_FINGERPRINT_SECRET, bootstrapToken: config.ADMIN_BOOTSTRAP_TOKEN });
+  const storageOrigins=(process.env.STORAGE_CORS_ORIGINS||"").split(",").map(origin=>origin.trim()).filter(Boolean);
+  if(storageOrigins.length){
+    configureBucketCors(storageOrigins).then(()=>{
+      process.stdout.write("Private document storage CORS configured.\\n");
+    }).catch(()=>{
+      process.stderr.write("Private document storage CORS configuration failed; PDF browser uploads will remain unavailable until corrected.\\n");
+    });
+  }
   const server = app.listen(config.PORT, () => {
     process.stdout.write(`Sauti Yetu API listening on port ${config.PORT}\n`);
   });
