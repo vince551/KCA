@@ -51,10 +51,11 @@ Child registration does not require a guardian-consent workflow as a platform-wi
 
 ## API route map
 
-All authenticated routes below are mounted under `/auth`. Assembly Operations routes are mounted under `/auth/operations`.
+All authenticated routes below are mounted under `/auth`. Assembly Operations routes are mounted under `/auth/operations`. The unauthenticated read-only public information endpoints are mounted directly on the API.
 
 ### Authentication and accounts
 
+- `GET /public/information`, `GET /public/documents/:documentId/download` — anonymous read-only access to published sitting information and approved public PDFs only. Private, draft and pending-upload documents are never returned.
 - `POST /auth/register/child` — create an open-participation child account and return its generated login ID.
 - `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` — sign-in, session restoration and secure sign-out.
 - `GET /auth/profile`, `PATCH /auth/profile` — read/update the signed-in user's permitted profile fields.
