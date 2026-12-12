@@ -9,6 +9,7 @@ import {
 import { agenda, motions as initialMotions, forums as initialForums, members } from './data';
 import PublicLanding from './PublicLanding.jsx';
 import ChildRegistration from './ChildRegistration.jsx';
+import OperationsCentre from './OperationsCentre.jsx';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/, '');
 const roleLabels = { public_child: 'Child participant', delegate: 'Assembly delegate', speaker: 'Assembly speaker', clerk: 'Assembly clerk', coordinator: 'Coordinator', stakeholder: 'Stakeholder', admin: 'Administrator' };
@@ -20,6 +21,12 @@ const navGroups = [
   ]},
   { label: 'CHILDREN’S VOICES', items: [
     ['Open Forums', MessageCircle, 'forums:read'], ['Community Proposals', Flag, 'proposals:read'], ['Stakeholder Action', Handshake, 'stakeholder:assignments:read']
+  ]},
+  { label: 'ASSEMBLY OPERATIONS', items: [
+    ['Voices & Feedback', MessageCircle, 'proposals:read'],
+    ['Voice Review & Fast-Track', Flag, 'concerns:triage'],
+    ['Assembly Operations', ClipboardList, 'assembly:read'],
+    ['Stakeholder Response', Handshake, 'stakeholder:assignments:read']
   ]},
   { label: 'GOVERNANCE & OVERSIGHT', items: [
     ['Delegate Verification', UserCheck, 'delegates:verify'], ['Administration', UserCog, 'accounts:manage']
@@ -179,6 +186,7 @@ function App() {
         {active === 'Stakeholder Action' && <Stakeholder/>}
         {active === 'Delegate Verification' && <DelegateVerification csrfToken={csrfToken} notify={notify}/>}
         {active === 'Administration' && <AdminConsole csrfToken={csrfToken} notify={notify}/>}
+        {['Voices & Feedback','Voice Review & Fast-Track','Assembly Operations','Stakeholder Response'].includes(active) && <OperationsCentre section={active} role={accountRole} csrfToken={csrfToken} notify={notify}/>}
 
         <footer className="main-footer"><div><b>MCCeAS</b> · Mombasa County Children E-Assembly</div><div>Children’s participation. Shared responsibility. <span>© 2026</span></div></footer>
       </div>
