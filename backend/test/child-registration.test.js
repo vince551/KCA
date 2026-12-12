@@ -10,7 +10,7 @@ async function withServer(app, run) {
   finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 }
 
-test("child registration creates an active account with a generated login ID and no guardian data", async () => {
+test("child registration creates an active username account with no guardian data", async () => {
   const statements = [];
   const pool = {
     async query(sql) {
@@ -35,18 +35,20 @@ test("child registration creates an active account with a generated login ID and
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        childName: "Sample Child", age: 13, school: "Mombasa School",
+        childName: "Sample Child", username: "sample.child13", age: 13, school: "Mombasa School",
         subCounty: "Nyali", ward: "Frere Town", passphrase: "mango river ocean"
       })
     });
     assert.equal(response.status, 201);
     const body = await response.json();
     assert.equal(body.account.status, "active");
-    assert.match(body.loginId, /^SY-[A-F0-9]{8}$/);
+    assert.equal(body.username, "sample.child13");
     const userInsert = statements.find(({ sql }) => sql.includes("INSERT INTO users"));
     assert.ok(userInsert);
-    assert.ok(userInsert.params[6].startsWith("$argon2"));
-    assert.ok(Buffer.isBuffer(userInsert.params[7]));
+    assert.equal(userInsert.params[1], "sample.child13");
+    assert.ok(userInsert.params[7].startsWith("$argon2"));
+    assert.match(userInsert.sql, /username/);
+    assert.equal(userInsert.sql.includes("child_login_id_hash"), false);
     assert.equal(userInsert.sql.includes("guardian_phone"), false);
     assert.equal(statements.some(({ sql }) => sql.includes("INSERT INTO guardian_consents")), false);
     assert.ok(statements.some(({ sql }) => sql.includes("INSERT INTO audit_logs")));
@@ -58,7 +60,7 @@ test("registration rejects invalid child details and passphrases shorter than tw
   const pool = { async query() { throw new Error("Database should not be queried"); } };
   await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
     const base = {
-      childName: "Sample Child", age: 13, school: "Mombasa School",
+      childName: "Sample Child", username: "sample.child13", age: 13, school: "Mombasa School",
       subCounty: "Nyali", ward: "Frere Town", passphrase: "short"
     };
     const response = await fetch(`${baseUrl}/auth/register/child`, {
