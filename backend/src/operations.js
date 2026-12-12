@@ -348,6 +348,34 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+  router.get("/resolutions", async (request, response) => {
+    if (!allowed(request, response, "assignments:manage")) return;
+    try {
+      const result = await pool.query(
+        `SELECT r.id,r.resolution_number,r.result,r.status,m.title AS motion_title
+         FROM resolutions r JOIN motions m ON m.id=r.motion_id
+         ORDER BY r.created_at DESC LIMIT 100`
+      );
+      return response.json({ resolutions: result.rows });
+    } catch {
+      return response.status(503).json({ error: "resolutions_unavailable" });
+    }
+  });
+
+  router.get("/stakeholders", async (request, response) => {
+    if (!allowed(request, response, "assignments:manage")) return;
+    try {
+      const result = await pool.query(
+        `SELECT id,full_name,organisation FROM users
+         WHERE role='stakeholder' AND status='active'
+         ORDER BY full_name LIMIT 100`
+      );
+      return response.json({ stakeholders: result.rows });
+    } catch {
+      return response.status(503).json({ error: "stakeholders_unavailable" });
+    }
+  });
+
   router.post("/resolutions/:resolutionId/assignments", async (request, response) => {
     if (!allowed(request, response, "assignments:manage")) return;
     const params = z.object({ resolutionId: uuid }).safeParse(request.params);
