@@ -1056,6 +1056,232 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+
+  const committeeSchema=z.object({name:z.string().trim().min(3).max(160),mandate:z.string().trim().min(10).max(4000)});
+  const committeeMemberSchema=z.object({userId:uuid,membershipRole:z.enum(["member","chair"]).default("member"),appointmentReference:z.string().trim().min(3).max(200)});
+  const committeeMeetingSchema=z.object({title:z.string().trim().min(3).max(240),scheduledAt:z.string().datetime(),venue:z.string().trim().max(240).optional().default("")});
+  const committeeReportSchema=z.object({title:z.string().trim().min(5).max(240),summary:z.string().trim().min(10).max(8000),meetingId:uuid.optional()});
+
+  async function committeeMember(client,userId,committeeId){
+    const result=await client.query("SELECT id FROM committee_memberships WHERE user_id=$1 AND committee_id=$2 AND status='active'",[userId,committeeId]);
+    return result.rowCount>0;
+  }
+
+  router.get("/committees",async(request,response)=>{
+    const manager=hasPermission(request.auth.role,"committees:manage");
+    if(!manager&&!hasPermission(request.auth.role,"committees:read_own"))return response.status(403).json({error:"permission_denied"});
+    try{
+      const result=await pool.query(
+        `SELECT c.id,c.name,c.mandate,c.status,c.created_at,
+                count(DISTINCT cm.user_id)::int AS member_count
+         FROM assembly_committees c
+         LEFT JOIN committee_memberships cm ON cm.committee_id=c.id AND cm.status='active'
+         WHERE ($1::boolean OR EXISTS(SELECT 1 FROM committee_memberships own WHERE own.committee_id=c.id AND own.user_id=$2 AND own.status='active'))
+         GROUP BY c.id ORDER BY c.name`,
+        [manager,request.auth.user_id]
+      );
+      return response.json({committees:result.rows});
+    }catch{return response.status(503).json({error:"committees_unavailable"});}
+  });
+
+  router.post("/committees",async(request,response)=>{
+    if(!allowed(request,response,"committees:manage"))return;
+    const body=committeeSchema.safeParse(request.body);
+    if(!body.success)return response.status(400).json({error:"invalid_committee"});
+    try{
+      const result=await pool.query(
+        "INSERT INTO assembly_committees (name,mandate,created_by) VALUES ($1,$2,$3) RETURNING id,name,mandate,status,created_at",
+        [body.data.name,body.data.mandate,request.auth.user_id]
+      );
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'assembly_committee_created','assembly_committee',$2,'{}'::jsonb)",[request.auth.user_id,result.rows[0].id]);
+      return response.status(201).json({committee:result.rows[0]});
+    }catch(error){if(error?.code==="23505")return response.status(409).json({error:"committee_name_already_exists"});return response.status(503).json({error:"committee_creation_unavailable"});}
+  });
+
+  router.patch("/committees/:committeeId/status",async(request,response)=>{
+    if(!allowed(request,response,"committees:manage"))return;
+    const params=z.object({committeeId:uuid}).safeParse(request.params);
+    const body=z.object({status:z.enum(["active","inactive"])}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_committee_status"});
+    try{
+      const result=await pool.query("UPDATE assembly_committees SET status=$1,updated_at=now() WHERE id=$2 RETURNING id,status",[body.data.status,params.data.committeeId]);
+      if(!result.rowCount)return response.status(404).json({error:"committee_not_found"});
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'assembly_committee_status_updated','assembly_committee',$2,$3::jsonb)",[request.auth.user_id,params.data.committeeId,JSON.stringify({status:body.data.status})]);
+      return response.json({committee:result.rows[0]});
+    }catch{return response.status(503).json({error:"committee_status_unavailable"});}
+  });
+
+  router.get("/committees/:committeeId/members",async(request,response)=>{
+    const manager=hasPermission(request.auth.role,"committees:manage");
+    if(!manager&&!hasPermission(request.auth.role,"committees:read_own"))return response.status(403).json({error:"permission_denied"});
+    const params=z.object({committeeId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_committee_id"});
+    try{
+      if(!manager&&!(await committeeMember(pool,request.auth.user_id,params.data.committeeId)))return response.status(404).json({error:"committee_not_found"});
+      const result=await pool.query(
+        `SELECT cm.id,cm.user_id,u.full_name,u.role,cm.membership_role,cm.appointment_reference,cm.status,cm.appointed_at
+         FROM committee_memberships cm JOIN users u ON u.id=cm.user_id
+         WHERE cm.committee_id=$1 AND cm.status='active' ORDER BY cm.membership_role DESC,u.full_name`,
+        [params.data.committeeId]
+      );
+      return response.json({members:result.rows});
+    }catch{return response.status(503).json({error:"committee_members_unavailable"});}
+  });
+
+  router.post("/committees/:committeeId/members",async(request,response)=>{
+    if(!allowed(request,response,"committees:manage"))return;
+    const params=z.object({committeeId:uuid}).safeParse(request.params);
+    const body=committeeMemberSchema.safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_committee_appointment"});
+    let client;
+    try{
+      client=await pool.connect();await client.query("BEGIN");
+      const target=await client.query("SELECT id,role,status FROM users WHERE id=$1 FOR UPDATE",[body.data.userId]);
+      if(!target.rowCount||!["delegate","speaker"].includes(target.rows[0].role)||target.rows[0].status!=="active"){
+        await client.query("ROLLBACK");return response.status(409).json({error:"active_verified_delegate_required"});
+      }
+      const committee=await client.query("SELECT id,status FROM assembly_committees WHERE id=$1 FOR UPDATE",[params.data.committeeId]);
+      if(!committee.rowCount||committee.rows[0].status!=="active"){
+        await client.query("ROLLBACK");return response.status(409).json({error:"active_committee_required"});
+      }
+      const created=await client.query(
+        `INSERT INTO committee_memberships (committee_id,user_id,membership_role,appointment_reference,appointed_by)
+         VALUES ($1,$2,$3,$4,$5) RETURNING id,committee_id,user_id,membership_role,appointment_reference,status,appointed_at`,
+        [params.data.committeeId,body.data.userId,body.data.membershipRole,body.data.appointmentReference,request.auth.user_id]
+      );
+      await audit(client,request.auth.user_id,"committee_member_appointed","committee_membership",created.rows[0].id,{committee_id:params.data.committeeId,role:body.data.membershipRole,appointment_reference:body.data.appointmentReference});
+      await client.query("COMMIT");return response.status(201).json({membership:created.rows[0]});
+    }catch(error){
+      if(client){try{await client.query("ROLLBACK");}catch{}}
+      if(error?.code==="23505")return response.status(409).json({error:"active_membership_or_chair_already_exists"});
+      return response.status(503).json({error:"committee_appointment_unavailable"});
+    }finally{client?.release();}
+  });
+
+  router.patch("/committee-memberships/:membershipId/status",async(request,response)=>{
+    if(!allowed(request,response,"committees:manage"))return;
+    const params=z.object({membershipId:uuid}).safeParse(request.params);
+    const body=z.object({status:z.literal("ended")}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_membership_status"});
+    try{
+      const result=await pool.query("UPDATE committee_memberships SET status='ended',ended_at=now() WHERE id=$1 AND status='active' RETURNING id,committee_id,user_id,status,ended_at",[params.data.membershipId]);
+      if(!result.rowCount)return response.status(404).json({error:"active_committee_membership_not_found"});
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'committee_membership_ended','committee_membership',$2,'{}'::jsonb)",[request.auth.user_id,params.data.membershipId]);
+      return response.json({membership:result.rows[0]});
+    }catch{return response.status(503).json({error:"committee_membership_update_unavailable"});}
+  });
+
+  router.get("/committees/:committeeId/meetings",async(request,response)=>{
+    const manager=hasPermission(request.auth.role,"committees:manage");
+    if(!manager&&!hasPermission(request.auth.role,"committees:read_own"))return response.status(403).json({error:"permission_denied"});
+    const params=z.object({committeeId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_committee_id"});
+    try{
+      if(!manager&&!(await committeeMember(pool,request.auth.user_id,params.data.committeeId)))return response.status(404).json({error:"committee_not_found"});
+      const result=await pool.query(
+        "SELECT id,committee_id,title,scheduled_at,venue,status,minutes_summary,published_at,concluded_at FROM committee_meetings WHERE committee_id=$1 AND ($2::boolean OR status<>'draft') ORDER BY scheduled_at DESC",
+        [params.data.committeeId,manager]
+      );
+      return response.json({meetings:result.rows});
+    }catch{return response.status(503).json({error:"committee_meetings_unavailable"});}
+  });
+
+  router.post("/committees/:committeeId/meetings",async(request,response)=>{
+    if(!allowed(request,response,"committees:manage"))return;
+    const params=z.object({committeeId:uuid}).safeParse(request.params);
+    const body=committeeMeetingSchema.safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_committee_meeting"});
+    try{
+      const active=await pool.query("SELECT id FROM assembly_committees WHERE id=$1 AND status='active'",[params.data.committeeId]);
+      if(!active.rowCount)return response.status(404).json({error:"active_committee_not_found"});
+      const result=await pool.query(
+        "INSERT INTO committee_meetings (committee_id,title,scheduled_at,venue,created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id,committee_id,title,scheduled_at,venue,status",
+        [params.data.committeeId,body.data.title,body.data.scheduledAt,body.data.venue,request.auth.user_id]
+      );
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'committee_meeting_created','committee_meeting',$2,'{}'::jsonb)",[request.auth.user_id,result.rows[0].id]);
+      return response.status(201).json({meeting:result.rows[0]});
+    }catch{return response.status(503).json({error:"committee_meeting_creation_unavailable"});}
+  });
+
+  router.patch("/committee-meetings/:meetingId/status",async(request,response)=>{
+    if(!allowed(request,response,"committees:manage"))return;
+    const params=z.object({meetingId:uuid}).safeParse(request.params);
+    const body=z.object({status:z.enum(["published","in_progress","concluded","cancelled"]),minutesSummary:z.string().trim().max(8000).optional()}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_committee_meeting_status"});
+    try{
+      const current=await pool.query("SELECT id,status FROM committee_meetings WHERE id=$1",[params.data.meetingId]);
+      if(!current.rowCount)return response.status(404).json({error:"committee_meeting_not_found"});
+      const transitions={draft:["published","cancelled"],published:["in_progress","cancelled"],in_progress:["concluded"],concluded:[],cancelled:[]};
+      if(!transitions[current.rows[0].status]?.includes(body.data.status))return response.status(409).json({error:"invalid_committee_meeting_transition"});
+      const result=await pool.query(
+        `UPDATE committee_meetings SET status=$1,minutes_summary=COALESCE($2,minutes_summary),
+           published_at=CASE WHEN $1='published' THEN now() ELSE published_at END,
+           concluded_at=CASE WHEN $1='concluded' THEN now() ELSE concluded_at END,
+           updated_at=now() WHERE id=$3 RETURNING id,status,minutes_summary,published_at,concluded_at`,
+        [body.data.status,body.data.minutesSummary??null,params.data.meetingId]
+      );
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'committee_meeting_status_updated','committee_meeting',$2,$3::jsonb)",[request.auth.user_id,params.data.meetingId,JSON.stringify({status:body.data.status})]);
+      return response.json({meeting:result.rows[0]});
+    }catch{return response.status(503).json({error:"committee_meeting_update_unavailable"});}
+  });
+
+  router.get("/committees/:committeeId/reports",async(request,response)=>{
+    const manager=hasPermission(request.auth.role,"committees:manage");
+    if(!manager&&!hasPermission(request.auth.role,"committees:read_own"))return response.status(403).json({error:"permission_denied"});
+    const params=z.object({committeeId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_committee_id"});
+    try{
+      if(!manager&&!(await committeeMember(pool,request.auth.user_id,params.data.committeeId)))return response.status(404).json({error:"committee_not_found"});
+      const result=await pool.query(
+        `SELECT cr.id,cr.committee_id,cr.meeting_id,cr.title,cr.summary,cr.status,cr.created_at,cr.reviewed_at,
+                u.full_name AS author_name
+         FROM committee_reports cr JOIN users u ON u.id=cr.created_by
+         WHERE cr.committee_id=$1 AND ($2::boolean OR cr.status='published' OR cr.created_by=$3)
+         ORDER BY cr.created_at DESC LIMIT 100`,
+        [params.data.committeeId,manager,request.auth.user_id]
+      );
+      return response.json({reports:result.rows});
+    }catch{return response.status(503).json({error:"committee_reports_unavailable"});}
+  });
+
+  router.post("/committees/:committeeId/reports",async(request,response)=>{
+    if(!allowed(request,response,"committees:report"))return;
+    const params=z.object({committeeId:uuid}).safeParse(request.params);
+    const body=committeeReportSchema.safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_committee_report"});
+    try{
+      if(!(await committeeMember(pool,request.auth.user_id,params.data.committeeId)))return response.status(403).json({error:"active_committee_membership_required"});
+      if(body.data.meetingId){
+        const meeting=await pool.query("SELECT id FROM committee_meetings WHERE id=$1 AND committee_id=$2 AND status IN ('published','in_progress','concluded')",[body.data.meetingId,params.data.committeeId]);
+        if(!meeting.rowCount)return response.status(400).json({error:"meeting_not_in_committee"});
+      }
+      const result=await pool.query(
+        "INSERT INTO committee_reports (committee_id,meeting_id,title,summary,created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id,committee_id,meeting_id,title,summary,status,created_at",
+        [params.data.committeeId,body.data.meetingId??null,body.data.title,body.data.summary,request.auth.user_id]
+      );
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'committee_report_submitted','committee_report',$2,'{}'::jsonb)",[request.auth.user_id,result.rows[0].id]);
+      return response.status(201).json({report:result.rows[0]});
+    }catch{return response.status(503).json({error:"committee_report_submission_unavailable"});}
+  });
+
+  router.patch("/committee-reports/:reportId/review",async(request,response)=>{
+    if(!allowed(request,response,"committees:manage"))return;
+    const params=z.object({reportId:uuid}).safeParse(request.params);
+    const body=z.object({status:z.enum(["approved","published"])}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_committee_report_review"});
+    try{
+      const result=await pool.query(
+        `UPDATE committee_reports SET status=$1,reviewed_by=$2,reviewed_at=now(),
+           published_at=CASE WHEN $1='published' THEN now() ELSE published_at END,updated_at=now()
+         WHERE id=$3 AND status IN ('submitted','approved') RETURNING id,committee_id,status,reviewed_at,published_at`,
+        [body.data.status,request.auth.user_id,params.data.reportId]
+      );
+      if(!result.rowCount)return response.status(404).json({error:"committee_report_not_reviewable"});
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'committee_report_reviewed','committee_report',$2,$3::jsonb)",[request.auth.user_id,params.data.reportId,JSON.stringify({status:body.data.status})]);
+      return response.json({report:result.rows[0]});
+    }catch{return response.status(503).json({error:"committee_report_review_unavailable"});}
+  });
+
   router.get("/records", async (request, response) => {
     if (!allowed(request, response, "records:read")) return;
     try {
