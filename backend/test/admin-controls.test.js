@@ -132,3 +132,28 @@ test("audit filters reject invalid limits", async () => {
     assert.deepEqual(await response.json(), { error: "invalid_audit_filters" });
   });
 });
+
+
+test("administrator overview returns live aggregate account and recent audit data", async () => {
+  const pool = sessionPool("admin", undefined, async sql => {
+    if (sql.includes("count(*) FILTER")) {
+      return { rows: [{ total: 14, active: 10, suspended: 2, pending: 2 }] };
+    }
+    if (sql.includes("GROUP BY role")) {
+      return { rows: [{ role: "public_child", count: 8 }, { role: "admin", count: 1 }] };
+    }
+    if (sql.includes("FROM audit_logs a")) {
+      return { rows: [{ id: "9", action: "account_reactivated", entity_type: "user", created_at: new Date(), actor_name: "Test Administrator" }] };
+    }
+    throw new Error("Unexpected direct query: " + sql);
+  });
+  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+    const response = await fetch(`${baseUrl}/auth/admin/summary`, { headers: { cookie } });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.summary.total, 14);
+    assert.equal(body.summary.active, 10);
+    assert.equal(body.roles[0].role, "public_child");
+    assert.equal(body.recentEvents[0].action, "account_reactivated");
+  });
+});
