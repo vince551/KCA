@@ -728,6 +728,101 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     }
   });
 
+
+  router.get("/profile", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "profile:read_own")) return;
+    try {
+      const result = await pool.query(
+        `SELECT id,full_name,role,email_normalized,age,gender,school,county,sub_county,ward,organisation,created_at
+         FROM users WHERE id=$1 LIMIT 1`,
+        [request.auth.user_id]
+      );
+      if (!result.rows[0]) return response.status(404).json({ error: "profile_not_found" });
+      return response.json({ profile: result.rows[0] });
+    } catch {
+      return response.status(503).json({ error: "profile_unavailable" });
+    }
+  });
+
+  router.patch("/profile", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "profile:read_own")) return;
+    const child = ["public_child","delegate","speaker"].includes(request.auth.role);
+    const schema = z.object({
+      fullName: z.string().trim().min(2).max(160).optional(),
+      school: z.string().trim().min(2).max(200).optional(),
+      subCounty: z.string().trim().min(2).max(100).optional(),
+      ward: z.string().trim().min(2).max(100).optional(),
+      gender: z.string().trim().max(40).optional(),
+      organisation: z.string().trim().min(2).max(200).optional()
+    }).strict().refine(value => Object.keys(value).length > 0);
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) return response.status(400).json({ error: "invalid_profile_update" });
+    if (child && ("organisation" in parsed.data)) return response.status(403).json({ error: "profile_field_not_allowed" });
+    if (!child && ["school","subCounty","ward","gender"].some(key => key in parsed.data)) {
+      return response.status(403).json({ error: "profile_field_not_allowed" });
+    }
+    try {
+      const input = parsed.data;
+      const result = await pool.query(
+        `UPDATE users SET
+           full_name=COALESCE($2,full_name),
+           school=COALESCE($3,school),
+           sub_county=COALESCE($4,sub_county),
+           ward=COALESCE($5,ward),
+           gender=COALESCE($6,gender),
+           organisation=COALESCE($7,organisation),
+           updated_at=now()
+         WHERE id=$1
+         RETURNING id,full_name,role,email_normalized,age,gender,school,county,sub_county,ward,organisation,created_at`,
+        [request.auth.user_id,input.fullName??null,input.school??null,input.subCounty??null,
+         input.ward??null,input.gender??null,input.organisation??null]
+      );
+      if (!result.rows[0]) return response.status(404).json({ error: "profile_not_found" });
+      await pool.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'own_profile_updated','user',$2,$3::jsonb)",
+        [request.auth.user_id,request.auth.user_id,JSON.stringify({ fields: Object.keys(input) })]
+      );
+      return response.json({ profile: result.rows[0] });
+    } catch {
+      return response.status(503).json({ error: "profile_update_unavailable" });
+    }
+  });
+
+  router.post("/credentials/change", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "profile:read_own")) return;
+    const parsed = z.object({
+      currentCredential: z.string().min(8).max(256),
+      newCredential: z.string().min(12).max(128)
+    }).strict().safeParse(request.body);
+    if (!parsed.success) return response.status(400).json({ error: "invalid_credential_change" });
+    const child = ["public_child","delegate","speaker"].includes(request.auth.role);
+    const column = child ? "passphrase_hash" : "password_hash";
+    let client;
+    try {
+      const current = await pool.query(`SELECT ${column} AS credential_hash FROM users WHERE id=$1`,[request.auth.user_id]);
+      const stored = current.rows[0]?.credential_hash;
+      if (!stored || !(await argon2.verify(stored,parsed.data.currentCredential))) {
+        return response.status(400).json({ error: "current_credential_incorrect" });
+      }
+      const nextHash = await argon2.hash(parsed.data.newCredential,{type:argon2.argon2id});
+      client = await pool.connect();
+      await client.query("BEGIN");
+      await client.query(`UPDATE users SET ${column}=$1,updated_at=now() WHERE id=$2`,[nextHash,request.auth.user_id]);
+      await client.query("UPDATE auth_sessions SET revoked_at=now() WHERE user_id=$1 AND id<>$2 AND revoked_at IS NULL",[request.auth.user_id,request.auth.session_id]);
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'own_credential_changed','user',$2,$3::jsonb)",
+        [request.auth.user_id,request.auth.user_id,JSON.stringify({ credential_type: child ? "passphrase" : "password", other_sessions_revoked: true })]
+      );
+      await client.query("COMMIT");
+      return response.json({ status: "credential_changed", otherSessionsRevoked: true });
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "credential_change_unavailable" });
+    } finally {
+      client?.release();
+    }
+  });
+
   router.post("/logout", async (request, response) => {
     const supplied = request.get("x-csrf-token") || "";
     if (!supplied || !safeEqual(digest(supplied), request.auth.csrf_token_hash)) {
