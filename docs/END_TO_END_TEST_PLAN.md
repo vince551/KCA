@@ -21,7 +21,7 @@ Use a dedicated test email domain and clearly synthetic names. Keep the administ
 - Open the public landing page without signing in.
 - Confirm only published sittings, published agenda items, approved de-identified voices, Clerk-approved stakeholder summaries and published documents appear.
 - Confirm internal stakeholder comments, private voices, pending documents and protection-related concerns do not appear.
-- Register a synthetic child participant and confirm a generated login ID is issued.
+- Register a synthetic child participant with a chosen unique username; verify duplicate usernames are rejected and the username/passphrase sign-in succeeds.
 - Sign in, submit a voice contribution and confirm it appears only in the submitter's own list until reviewed.
 
 ## 2. Coordinator review and safeguarding
