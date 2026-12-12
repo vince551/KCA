@@ -213,7 +213,7 @@ Treat applied migration files as immutable. Make schema changes in a new, sequen
 
 ## Not yet implemented
 
-The platform currently provides child registration and login, session and CSRF controls, role-based permissions, administrator account controls, coordinator delegate verification, voice review and safeguarding separation, Assembly sittings, motions, voting, attendance, debate requests, amendments, resolutions, stakeholder referrals and response tracking. Remaining work includes account recovery when the current credential is unavailable, independent malware scanning, account recovery when the current credential is unavailable, operational audit and accessibility hardening, formal privacy/retention and safeguarding procedures, independent security review, and confirmation of institutional standing orders. The Render API and Neon database referenced in this project are development resources. Do not connect real child data or use this platform for official proceedings until operational governance, safeguarding, privacy, security and institutional approvals are in place.
+The platform currently provides child registration and login, session and CSRF controls, role-based permissions, administrator account controls, coordinator delegate verification, voice review and safeguarding separation, Assembly sittings, motions, voting, attendance, debate requests, amendments, resolutions, stakeholder referrals and response tracking. Remaining work includes independent malware scanning, account recovery when the current credential is unavailable, operational audit and accessibility hardening, formal privacy/retention and safeguarding procedures, independent security review, and confirmation of institutional standing orders. The Render API and Neon database referenced in this project are development resources. Do not connect real child data or use this platform for official proceedings until operational governance, safeguarding, privacy, security and institutional approvals are in place.
 
 
 ## One-time initial administrator provisioning
@@ -247,6 +247,9 @@ The authenticated API now includes these protected routes under `/auth/operation
 - `GET/POST /motions/:motionId/amendments`, `PATCH /amendments/:amendmentId/status` — amendment workflow.
 - `GET /records` — approved Assembly record access for authorised signed-in roles.
 - `GET /documents`, `POST /documents/upload-intent`, `POST /documents/:documentId/confirm`, `GET /documents/:documentId/download`, `PATCH /documents/:documentId/publish` — private PDF upload, server-side verification, short-lived signed downloads and Clerk publication controls.
+- `POST /admin/accounts/:userId/recovery-token`, `POST /credentials/recover` — administrator-issued, 30-minute, single-use recovery tokens delivered out-of-band; recovery revokes existing sessions and is audit-logged.
+
+Migration `0010_credential_recovery.sql` stores hashed, expiring recovery tokens. Administrators must verify the account holder through an approved offline process before issuing a token; the platform does not email or message recovery tokens.
 
 Migration `0009_official_documents.sql` stores document metadata and private object keys. Render requires `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, and `AWS_S3_BUCKET`; never commit these values. The private `mcceas-official-records` bucket accepts PDFs up to 15 MB. Uploads are verified against object metadata and a PDF file signature before becoming available.
 
