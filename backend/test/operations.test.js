@@ -90,7 +90,7 @@ test("verified delegate can self-check-in only to an active sitting",async()=>{
  const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
  let inserted=false;
  const pool=poolFor("delegate",async(sql,params)=>{
-  if(sql.includes("SELECT id,status FROM sittings"))return {rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
   if(sql.includes("INSERT INTO sitting_attendance")){inserted=true;assert.deepEqual(params,[sittingId,userId]);return {rows:[{sitting_id:sittingId,user_id:userId,joined_at:new Date(),left_at:null}]};}
   if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
   throw Error("Unexpected query "+sql);
