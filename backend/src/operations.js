@@ -1259,6 +1259,8 @@ export function createOperationsRouter({ pool }) {
     const body=committeeReportSchema.safeParse(request.body);
     if(!params.success||!body.success)return response.status(400).json({error:"invalid_committee_report"});
     try{
+      const activeCommittee=await pool.query("SELECT id FROM assembly_committees WHERE id=$1 AND status='active'",[params.data.committeeId]);
+      if(!activeCommittee.rowCount)return response.status(409).json({error:"active_committee_required"});
       if(!(await committeeMember(pool,request.auth.user_id,params.data.committeeId)))return response.status(403).json({error:"active_committee_membership_required"});
       if(body.data.meetingId){
         const meeting=await pool.query("SELECT id FROM committee_meetings WHERE id=$1 AND committee_id=$2 AND status IN ('published','in_progress','concluded')",[body.data.meetingId,params.data.committeeId]);
