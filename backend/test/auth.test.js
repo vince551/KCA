@@ -127,3 +127,59 @@ test("authentication stays unavailable until the fingerprint secret is configure
     assert.deepEqual(await response.json(), { error: "authentication_not_configured" });
   });
 });
+
+
+test("authenticated child can read and update only permitted own-profile fields",async()=>{
+ const userId="3b2a1908-7654-4321-8abc-1234567890ab",token="profile-session-token",csrf="profile-csrf-token";
+ const sessionHash=createHash("sha256").update(token).digest(),csrfHash=createHash("sha256").update(csrf).digest();
+ let updated=false,audited=false;
+ const profile={id:userId,full_name:"Test Child",role:"public_child",email_normalized:null,age:14,gender:"",school:"Old School",county:"Mombasa",sub_county:"Nyali",ward:"Kongowea",organisation:null,created_at:new Date()};
+ const pool={
+  async query(sql,params=[]){
+   if(sql.includes("FROM auth_sessions s"))return {rows:[{session_id:"session-1",user_id:userId,csrf_token_hash:csrfHash,expires_at:new Date(Date.now()+60000),role:"public_child",status:"active",full_name:"Test Child"}]};
+   if(sql.includes("UPDATE auth_sessions SET last_seen_at"))return {rows:[]};
+   if(sql.includes("FROM users WHERE id=$1 LIMIT 1"))return {rows:[profile]};
+   if(sql.includes("UPDATE users SET")&&sql.includes("RETURNING id,full_name")){updated=true;profile.full_name=params[1];profile.school=params[2];profile.sub_county=params[3];profile.ward=params[4];return {rows:[profile]};}
+   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+   throw new Error("Unexpected profile query: "+sql);
+  }
+ };
+ await withServer(createApp({pool,fingerprintSecret:"a-test-fingerprint-secret-that-is-long-enough"}),async base=>{
+  const headers={cookie:"sauti_yetu_session="+token,"content-type":"application/json","x-csrf-token":csrf};
+  const get=await fetch(base+"/auth/profile",{headers});assert.equal(get.status,200);
+  const patch=await fetch(base+"/auth/profile",{method:"PATCH",headers,body:JSON.stringify({fullName:"Updated Child",school:"New School",subCounty:"Kisauni",ward:"Mtopanga"})});
+  assert.equal(patch.status,200);assert.equal(updated,true);assert.equal(audited,true);
+  const denied=await fetch(base+"/auth/profile",{method:"PATCH",headers,body:JSON.stringify({organisation:"Not allowed"})});
+  assert.equal(denied.status,403);
+ });
+});
+
+test("child can change passphrase only after verifying the current one",async()=>{
+ const userId="3b2a1908-7654-4321-8abc-1234567890ab",token="credential-session-token",csrf="credential-csrf-token";
+ const csrfHash=createHash("sha256").update(csrf).digest();
+ const oldHash=await argon2.hash("old secure passphrase",{type:argon2.argon2id});
+ let newHash=null,otherSessionsRevoked=false,audited=false;
+ const pool={
+  async query(sql){
+   if(sql.includes("FROM auth_sessions s"))return {rows:[{session_id:"session-1",user_id:userId,csrf_token_hash:csrfHash,expires_at:new Date(Date.now()+60000),role:"public_child",status:"active",full_name:"Test Child"}]};
+   if(sql.includes("UPDATE auth_sessions SET last_seen_at"))return {rows:[]};
+   if(sql.includes("SELECT passphrase_hash AS credential_hash"))return {rows:[{credential_hash:oldHash}]};
+   throw new Error("Unexpected credential query: "+sql);
+  },
+  async connect(){return {async query(sql,params=[]){
+   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+   if(sql.includes("UPDATE users SET passphrase_hash")){newHash=params[0];return {rows:[]};}
+   if(sql.includes("UPDATE auth_sessions SET revoked_at")){otherSessionsRevoked=true;return {rows:[]};}
+   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+   throw new Error("Unexpected transaction query: "+sql);
+  },release(){}};}
+ };
+ await withServer(createApp({pool,fingerprintSecret:"a-test-fingerprint-secret-that-is-long-enough"}),async base=>{
+  const headers={cookie:"sauti_yetu_session="+token,"content-type":"application/json","x-csrf-token":csrf};
+  const wrong=await fetch(base+"/auth/credentials/change",{method:"POST",headers,body:JSON.stringify({currentCredential:"wrong current credential",newCredential:"a brand new secure passphrase"})});
+  assert.equal(wrong.status,400);assert.equal(newHash,null);
+  const changed=await fetch(base+"/auth/credentials/change",{method:"POST",headers,body:JSON.stringify({currentCredential:"old secure passphrase",newCredential:"a brand new secure passphrase"})});
+  assert.equal(changed.status,200);assert.equal(await argon2.verify(newHash,"a brand new secure passphrase"),true);
+  assert.equal(otherSessionsRevoked,true);assert.equal(audited,true);
+ });
+});
