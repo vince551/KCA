@@ -9,7 +9,8 @@
 3. **Assembly operations** — authorised clerks manage sittings, ordered agendas, attendance registers, motions, amendments and recorded resolutions; verified delegates can check in, request debate and cast ballots only when the sitting and motion are in the required state.
 4. **Stakeholder accountability** — clerks refer approved resolutions to stakeholder accounts, and assigned stakeholders submit progress updates.
 5. **Administration and oversight** — administrators provision official accounts, manage roles and account status, issue one-time credential recovery tokens and review protected audit records.
-6. **Official documents** — authorised clerks upload private PDF records, verify files and control publication; approved documents can be downloaded through short-lived links.\n7. **Safeguarding** — protection-related contributions are kept in a separate restricted referral queue and are excluded from routine publication.
+6. **Official documents** — authorised clerks upload private PDF records, verify files and control publication; approved documents can be downloaded through short-lived links.
+7. **Safeguarding** — protection-related contributions are kept in a separate restricted referral queue and are excluded from routine publication.
 
 Open participation does not confer delegate status or formal Assembly voting rights. Formal powers remain permission-gated.
 
