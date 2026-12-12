@@ -114,7 +114,8 @@ Current migrations:
 7. `0007_voice_triage_metadata.sql` — voice triage metadata and de-identified public projection.
 8. `0008_sitting_agenda.sql` — ordered sitting agenda items.
 9. `0009_official_documents.sql` — private official document metadata and object keys.
-10. `0010_credential_recovery.sql` — hashed, expiring one-time recovery tokens.\n11. `0011_safeguarding_referrals.sql` — restricted referral records and a public projection that excludes protection-themed concerns.
+10. `0010_credential_recovery.sql` — hashed, expiring one-time recovery tokens.
+11. `0011_safeguarding_referrals.sql` — restricted referral records and a public projection that excludes protection-themed concerns.
 
 Migrations 0001–0011 are applied and recorded in the Neon development database migration ledger. The current Neon database and Render API are development resources, not an approved production environment.
 
