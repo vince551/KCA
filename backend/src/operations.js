@@ -106,7 +106,7 @@ export function createOperationsRouter({ pool }) {
         `SELECT id, theme, title, description, county, sub_county, ward, status, urgency,
                 is_public, source_forum, created_at, updated_at
          FROM concerns
-         WHERE status <> 'referred_to_safeguarding'
+         WHERE status <> 'referred_to_safeguarding' AND theme <> 'protection'
          ORDER BY CASE status WHEN 'submitted' THEN 0 WHEN 'under_review' THEN 1 WHEN 'escalated' THEN 2 ELSE 3 END,
                   created_at ASC
          LIMIT 100`
@@ -114,6 +114,21 @@ export function createOperationsRouter({ pool }) {
       return response.json({ voices: result.rows });
     } catch {
       return response.status(503).json({ error: "voice_review_queue_unavailable" });
+    }
+  });
+
+  router.get("/review/safeguarding", async (request, response) => {
+    if (!allowed(request, response, "safeguarding:refer")) return;
+    try {
+      const result = await pool.query(
+        `SELECT id,title,description,county,sub_county,ward,status,created_at
+         FROM concerns
+         WHERE theme='protection' AND status <> 'referred_to_safeguarding'
+         ORDER BY created_at ASC LIMIT 100`
+      );
+      return response.json({ referrals: result.rows });
+    } catch {
+      return response.status(503).json({ error: "safeguarding_queue_unavailable" });
     }
   });
 
