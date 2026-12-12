@@ -9,6 +9,7 @@ export default function ChildRegistration({ onClose, notify }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [showPassphrase, setShowPassphrase] = useState(false);
 
   const update = event => {
     const { name, value } = event.target;
@@ -28,7 +29,7 @@ export default function ChildRegistration({ onClose, notify }) {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         const messages = {
-          invalid_registration: 'Check the details and passphrase, then try again.',
+          invalid_registration: 'Some details are missing or invalid. Check your name, username, age (5–17), school, sub-county, ward and passphrase (at least 8 characters).',
           username_unavailable: 'That username is already taken. Choose another one.',
           registration_rate_limited: 'Too many attempts. Please try again later.'
         };
@@ -75,7 +76,7 @@ export default function ChildRegistration({ onClose, notify }) {
           <div><label>Sub-county</label><input name="subCounty" value={form.subCounty} onChange={update} required /></div>
           <div><label>Ward</label><input name="ward" value={form.ward} onChange={update} required /></div>
         </div>
-        <label>Create a private passphrase (at least 12 characters)</label><input name="passphrase" type="password" autoComplete="new-password" value={form.passphrase} onChange={update} minLength="12" maxLength="128" required />
+        <label>Create a private passphrase (at least 8 characters)</label><div className="password-field"><input name="passphrase" type={showPassphrase ? "text" : "password"} autoComplete="new-password" value={form.passphrase} onChange={update} minLength="8" maxLength="128" required /><button className="register-link" type="button" onClick={() => setShowPassphrase(value => !value)} aria-pressed={showPassphrase}>{showPassphrase ? "Hide passphrase" : "Show passphrase"}</button></div>
         {error && <p role="alert" className="form-note">{error}</p>}
         <div className="form-note">Use a display name if you prefer not to share your full name. Do not enter phone numbers, home addresses or safeguarding disclosures. This development service is not approved for real child records yet.</div>
         <button className="button button-primary full" type="submit" disabled={busy}>{busy ? 'Creating account…' : 'Create participation account'} <span>→</span></button>
