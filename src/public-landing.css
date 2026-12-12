@@ -44,3 +44,5 @@
 .public-live-item small{font:10px/1.5 Arial,sans-serif;color:#8191a0}
 .public-live-item button{display:flex;align-items:center;gap:6px;flex-shrink:0;padding:7px 9px;border:1px solid #dce5ed;background:#f8fafc;color:#365b7b;border-radius:4px;font:700 9px Arial,sans-serif;cursor:pointer}
 @media(max-width:760px){.public-live-grid{grid-template-columns:1fr}.public-live-item{align-items:flex-start;flex-direction:column}.public-live-item button{width:100%;justify-content:center}}
+
+.public-live-item p{margin:3px 0 0;font:11px/1.6 Arial,sans-serif;color:#657b90}
