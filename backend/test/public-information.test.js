@@ -1,0 +1,51 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { createApp } from "../src/server.js";
+
+async function serve(app,run){
+ const server=createServer(app);
+ await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+ try{await run("http://127.0.0.1:"+server.address().port);}
+ finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));}
+}
+
+test("public information endpoint exposes only published sitting and document fields without sign-in",async()=>{
+ const pool={async query(sql){
+  if(sql.includes("FROM sittings"))return {rows:[{id:"11111111-1111-4111-8111-111111111111",title:"Published sitting",status:"published"}]};
+  if(sql.includes("FROM official_documents"))return {rows:[{id:"22222222-2222-4222-8222-222222222222",title:"Published minutes",visibility:"published"}]};
+  throw Error("Unexpected query "+sql);
+ }};
+ await serve(createApp({pool}),async base=>{
+  const response=await fetch(base+"/public/information");
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.sittings.length,1);assert.equal(data.documents.length,1);
+  assert.equal(data.documents[0].visibility,"published");
+ });
+});
+
+test("public document download refuses private or pending files",async()=>{
+ const pool={async query(sql,params){
+  assert.match(sql,/status='available' AND visibility='published'/);
+  assert.equal(params[0],"22222222-2222-4222-8222-222222222222");
+  return {rowCount:0,rows:[]};
+ }};
+ await serve(createApp({pool}),async base=>{
+  const response=await fetch(base+"/public/documents/22222222-2222-4222-8222-222222222222/download");
+  assert.equal(response.status,404);
+ });
+});
+
+test("public document download returns a short-lived signed URL only for published files",async()=>{
+ const keys=["AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","AWS_ENDPOINT_URL_S3","AWS_REGION","AWS_S3_BUCKET"];
+ const previous=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ for(const [k,v] of Object.entries({AWS_ACCESS_KEY_ID:"test-access",AWS_SECRET_ACCESS_KEY:"test-secret",AWS_ENDPOINT_URL_S3:"https://storage.example.test",AWS_REGION:"eu-central-1",AWS_S3_BUCKET:"mcceas-official-records"}))process.env[k]=v;
+ const pool={async query(){return {rowCount:1,rows:[{id:"22222222-2222-4222-8222-222222222222",object_key:"official/test/minutes.pdf",title:"Minutes",original_filename:"minutes.pdf"}]};}};
+ try{
+  await serve(createApp({pool}),async base=>{
+   const response=await fetch(base+"/public/documents/22222222-2222-4222-8222-222222222222/download");
+   assert.equal(response.status,200);const data=await response.json();assert.match(data.download.url,/X-Amz-Signature=/);assert.equal(data.document.fileName,"minutes.pdf");
+  });
+ }finally{for(const k of keys){if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];}}
+});
