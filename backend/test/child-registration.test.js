@@ -56,12 +56,12 @@ test("child registration creates an active username account with no guardian dat
   });
 });
 
-test("registration rejects invalid child details and passphrases shorter than twelve characters", async () => {
+test("registration rejects invalid child details and passphrases shorter than eight characters", async () => {
   const pool = { async query() { throw new Error("Database should not be queried"); } };
   await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
     const base = {
       childName: "Sample Child", username: "sample.child13", age: 13, school: "Mombasa School",
-      subCounty: "Nyali", ward: "Frere Town", passphrase: "short"
+      subCounty: "Nyali", ward: "Frere Town", passphrase: "1234567"
     };
     const response = await fetch(`${baseUrl}/auth/register/child`, {
       method: "POST", headers: { "content-type": "application/json" },
@@ -70,7 +70,7 @@ test("registration rejects invalid child details and passphrases shorter than tw
     assert.equal(response.status, 400);
     const missingLocation = await fetch(`${baseUrl}/auth/register/child`, {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...base, passphrase: "a sufficiently long passphrase" , ward: "" })
+      body: JSON.stringify({ ...base, passphrase: "12345678" , ward: "" })
     });
     assert.equal(missingLocation.status, 400);
   });
