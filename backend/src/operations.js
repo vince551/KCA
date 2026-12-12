@@ -1,4 +1,6 @@
 import express from "express";
+import { randomUUID } from "node:crypto";
+import { presignObject } from "./storage.js";
 import { z } from "zod";
 import { hasPermission } from "./authorization.js";
 
@@ -797,6 +799,155 @@ export function createOperationsRouter({ pool }) {
       return response.json({ amendment: result.rows[0] });
     } catch {
       return response.status(503).json({ error: "amendment_decision_unavailable" });
+    }
+  });
+
+
+  const documentIntentSchema = z.object({
+    title: z.string().trim().min(3).max(240),
+    documentType: z.enum(["agenda","minutes","resolution","official_notice","supporting_paper","other"]),
+    fileName: z.string().trim().min(1).max(240),
+    contentType: z.literal("application/pdf"),
+    byteSize: z.coerce.number().int().min(1).max(15728640),
+    sittingId: uuid.optional(),
+    resolutionId: uuid.optional()
+  }).strict().refine(value => Boolean(value.sittingId || value.resolutionId));
+
+  router.get("/documents", async (request, response) => {
+    if (!allowed(request,response,"documents:read")) return;
+    try {
+      const canManage=hasPermission(request.auth.role,"documents:manage");
+      const result=await pool.query(
+        `SELECT d.id,d.sitting_id,d.resolution_id,d.title,d.document_type,d.original_filename,
+                d.content_type,d.byte_size,d.status,d.visibility,d.created_at,d.uploaded_at,d.published_at,
+                s.title AS sitting_title,r.resolution_number
+         FROM official_documents d
+         LEFT JOIN sittings s ON s.id=d.sitting_id
+         LEFT JOIN resolutions r ON r.id=d.resolution_id
+         WHERE d.status='available' AND ($1::boolean OR d.visibility='published')
+         ORDER BY d.created_at DESC LIMIT 100`,
+        [canManage]
+      );
+      return response.json({ documents:result.rows });
+    } catch {
+      return response.status(503).json({ error:"documents_unavailable" });
+    }
+  });
+
+  router.post("/documents/upload-intent", async (request,response) => {
+    if (!allowed(request,response,"documents:manage")) return;
+    const body=documentIntentSchema.safeParse(request.body);
+    if (!body.success) return response.status(400).json({ error:"invalid_document_upload" });
+    const input=body.data;
+    let client;
+    try {
+      if (input.sittingId && input.resolutionId) {
+        const linked=await pool.query(
+          "SELECT r.id FROM resolutions r JOIN motions m ON m.id=r.motion_id WHERE r.id=$1 AND m.sitting_id=$2",
+          [input.resolutionId,input.sittingId]
+        );
+        if (!linked.rowCount) return response.status(400).json({ error:"document_resolution_sitting_mismatch" });
+      } else if (input.sittingId) {
+        const sitting=await pool.query("SELECT id FROM sittings WHERE id=$1",[input.sittingId]);
+        if (!sitting.rowCount) return response.status(404).json({ error:"sitting_not_found" });
+      } else {
+        const resolution=await pool.query("SELECT id FROM resolutions WHERE id=$1",[input.resolutionId]);
+        if (!resolution.rowCount) return response.status(404).json({ error:"resolution_not_found" });
+      }
+      const safeName=input.fileName.replace(/[\\/\\\\\\x00-\\x1f]/g,"_").slice(0,240);
+      const objectKey="official/"+request.auth.user_id+"/"+randomUUID()+".pdf";
+      const signed=presignObject({method:"PUT",objectKey,contentType:"application/pdf",expiresIn:600});
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const created=await client.query(
+        `INSERT INTO official_documents
+          (sitting_id,resolution_id,uploaded_by,title,document_type,original_filename,object_key,content_type,byte_size)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'application/pdf',$8)
+         RETURNING id,title,document_type,original_filename,byte_size,status,created_at`,
+        [input.sittingId??null,input.resolutionId??null,request.auth.user_id,input.title,input.documentType,safeName,objectKey,input.byteSize]
+      );
+      await audit(client,request.auth.user_id,"official_document_upload_started","official_document",created.rows[0].id,{document_type:input.documentType,byte_size:input.byteSize});
+      await client.query("COMMIT");
+      return response.status(201).json({document:created.rows[0],upload:{url:signed.url,method:signed.method,headers:signed.headers,expiresAt:signed.expiresAt}});
+    } catch(error) {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      if (error?.message==="storage_not_configured") return response.status(503).json({error:"document_storage_not_configured"});
+      return response.status(503).json({error:"document_upload_intent_unavailable"});
+    } finally { client?.release(); }
+  });
+
+  router.post("/documents/:documentId/confirm", async (request,response) => {
+    if (!allowed(request,response,"documents:manage")) return;
+    const params=z.object({documentId:uuid}).safeParse(request.params);
+    if (!params.success) return response.status(400).json({error:"invalid_document_id"});
+    try {
+      const found=await pool.query(
+        "SELECT id,object_key,content_type,byte_size,status FROM official_documents WHERE id=$1",
+        [params.data.documentId]
+      );
+      const document=found.rows[0];
+      if (!document) return response.status(404).json({error:"document_not_found"});
+      if (document.status!=="pending_upload") return response.status(409).json({error:"document_not_pending_upload"});
+      const signed=presignObject({method:"HEAD",objectKey:document.object_key,expiresIn:120});
+      const head=await fetch(signed.url,{method:"HEAD"});
+      if (!head.ok) return response.status(409).json({error:"document_upload_not_verified"});
+      const actualType=(head.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+      const actualSize=Number(head.headers.get("content-length")||0);
+      if (actualType!=="application/pdf"||!Number.isSafeInteger(actualSize)||actualSize<1||actualSize>15728640||actualSize>Number(document.byte_size)) {
+        return response.status(400).json({error:"uploaded_document_validation_failed"});
+      }
+      const updated=await pool.query(
+        "UPDATE official_documents SET status='available',byte_size=$1,uploaded_at=now() WHERE id=$2 AND status='pending_upload' RETURNING id,status,byte_size,uploaded_at",
+        [actualSize,params.data.documentId]
+      );
+      if (!updated.rowCount) return response.status(409).json({error:"document_already_confirmed"});
+      await pool.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'official_document_uploaded','official_document',$2,$3::jsonb)",
+        [request.auth.user_id,params.data.documentId,JSON.stringify({byte_size:actualSize})]
+      );
+      return response.json({document:updated.rows[0]});
+    } catch(error) {
+      if (error?.message==="storage_not_configured") return response.status(503).json({error:"document_storage_not_configured"});
+      return response.status(503).json({error:"document_upload_confirmation_unavailable"});
+    }
+  });
+
+  router.get("/documents/:documentId/download", async (request,response) => {
+    if (!allowed(request,response,"documents:read")) return;
+    const params=z.object({documentId:uuid}).safeParse(request.params);
+    if (!params.success) return response.status(400).json({error:"invalid_document_id"});
+    try {
+      const canManage=hasPermission(request.auth.role,"documents:manage");
+      const found=await pool.query(
+        "SELECT id,object_key,title,original_filename FROM official_documents WHERE id=$1 AND status='available' AND ($2::boolean OR visibility='published')",
+        [params.data.documentId,canManage]
+      );
+      if (!found.rowCount) return response.status(404).json({error:"document_not_found"});
+      const signed=presignObject({method:"GET",objectKey:found.rows[0].object_key,expiresIn:300});
+      return response.json({download:{url:signed.url,expiresAt:signed.expiresAt},document:{id:found.rows[0].id,title:found.rows[0].title,fileName:found.rows[0].original_filename}});
+    } catch(error) {
+      if (error?.message==="storage_not_configured") return response.status(503).json({error:"document_storage_not_configured"});
+      return response.status(503).json({error:"document_download_unavailable"});
+    }
+  });
+
+  router.patch("/documents/:documentId/publish", async (request,response) => {
+    if (!allowed(request,response,"documents:manage")) return;
+    const params=z.object({documentId:uuid}).safeParse(request.params);
+    if (!params.success) return response.status(400).json({error:"invalid_document_id"});
+    try {
+      const updated=await pool.query(
+        "UPDATE official_documents SET visibility='published',published_at=now() WHERE id=$1 AND status='available' RETURNING id,visibility,published_at",
+        [params.data.documentId]
+      );
+      if (!updated.rowCount) return response.status(404).json({error:"available_document_not_found"});
+      await pool.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'official_document_published','official_document',$2,'{}'::jsonb)",
+        [request.auth.user_id,params.data.documentId]
+      );
+      return response.json({document:updated.rows[0]});
+    } catch {
+      return response.status(503).json({error:"document_publication_unavailable"});
     }
   });
 
