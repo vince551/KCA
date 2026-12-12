@@ -26,7 +26,7 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
       <button className="public-menu-toggle" onClick={()=>setMenuOpen(!menuOpen)} aria-label={menuOpen?'Close menu':'Open menu'}>{menuOpen?<X/>:<Menu/>}</button>
       <nav className={menuOpen?'public-nav open':'public-nav'} aria-label="Main navigation">
         <button onClick={()=>go('home')}>Home</button><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('updates')}>Updates</button><button onClick={()=>go('safety')}>Safety</button>
-        <button className="public-nav-login" onClick={()=>{closeMenu();onEnterWorkspace();}}>Assembly workspace <ArrowRight size={15}/></button>
+        <button className="public-nav-login" onClick={()=>{closeMenu();onEnterWorkspace();}}>Secure sign in <ArrowRight size={15}/></button>
       </nav>
     </header>
 
@@ -69,13 +69,13 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
       </section>
 
       <section className="public-updates" id="updates">
-        <div className="public-section-heading"><div><div className="public-eyebrow">STAY INFORMED</div><h2>Assembly information & updates</h2></div><span className="public-preview-label">PLATFORM PREVIEW</span></div>
+        <div className="public-section-heading"><div><div className="public-eyebrow">STAY INFORMED</div><h2>Assembly information & updates</h2></div><span className="public-preview-label">PUBLIC INFORMATION</span></div>
         <div className="public-update-grid">
           <article className="public-update-card"><span className="public-update-icon"><CalendarDays size={20}/></span><div><small>ASSEMBLY CALENDAR</small><h3>Upcoming sittings and activities</h3><p>Access the Assembly calendar and check the status of published activities.</p></div><button onClick={onEnterWorkspace}>Open calendar <ChevronRight size={16}/></button></article>
           <article className="public-update-card"><span className="public-update-icon"><FileText size={20}/></span><div><small>PUBLIC RECORDS</small><h3>Documents and Assembly records</h3><p>Find approved public documents, reports and records when they are published.</p></div><button onClick={onEnterWorkspace}>Explore records <ChevronRight size={16}/></button></article>
           <article className="public-update-card"><span className="public-update-icon"><HeartHandshake size={20}/></span><div><small>CHILDREN’S PRIORITIES</small><h3>From participation to follow-up</h3><p>Understand how issues may be reviewed, referred and tracked for a response.</p></div><button onClick={()=>go('pillars')}>See the process <ChevronRight size={16}/></button></article>
         </div>
-        <p className="public-data-note"><span/> This is an early platform demonstration. Calendar entries, records and sample content inside the workspace are illustrative, not official live updates.</p>
+        <p className="public-data-note"><span/> Only information approved for public release is published here. Sitting dates, Assembly records and stakeholder updates appear after formal confirmation.</p>
       </section>
 
       <section className="public-safety" id="safety">
@@ -86,9 +86,9 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
     </main>
 
     <footer className="public-footer">
-      <div className="public-footer-main"><div className="public-brand footer-brand"><span className="public-brand-mark"><Landmark size={23}/></span><span className="public-brand-copy"><strong>MCCeAS</strong><small>SAUTI YETU</small></span></div><p>A digital platform for children's representation, participation and accountability.</p><div className="public-footer-links"><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('safety')}>Safety & privacy</button><button onClick={onEnterWorkspace}>Assembly workspace</button></div></div>
-      <div className="public-footer-bottom"><span>© {new Date().getFullYear()} MCCeAS · Sauti Yetu</span><span>Independent digital platform concept · Mombasa County, Kenya</span></div>
-      <div className="public-disclaimer"><Accessibility size={14}/> This platform is a demonstration and does not claim government endorsement or replace recognised Assembly structures.</div>
+      <div className="public-footer-main"><div className="public-brand footer-brand"><span className="public-brand-mark"><Landmark size={23}/></span><span className="public-brand-copy"><strong>MCCeAS</strong><small>SAUTI YETU</small></span></div><p>A digital platform for children's representation, participation and accountability.</p><div className="public-footer-links"><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('safety')}>Safety & privacy</button><button onClick={onEnterWorkspace}>Secure sign in</button></div></div>
+      <div className="public-footer-bottom"><span>© {new Date().getFullYear()} MCCeAS · Sauti Yetu</span><span>Mombasa County, Kenya</span></div>
+      <div className="public-disclaimer"><Accessibility size={14}/> MCCeAS supports digital participation and Assembly workflows. It does not replace recognised Assembly structures or confer public authority on unverified accounts.</div>
     </footer>
   </div>;
 }
