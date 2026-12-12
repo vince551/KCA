@@ -749,11 +749,11 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     const child = ["public_child","delegate","speaker"].includes(request.auth.role);
     const schema = z.object({
       fullName: z.string().trim().min(2).max(160).optional(),
-      school: z.string().trim().min(2).max(200).optional(),
-      subCounty: z.string().trim().min(2).max(100).optional(),
-      ward: z.string().trim().min(2).max(100).optional(),
+      school: z.string().trim().max(200).refine(value => value === "" || value.length >= 2).optional(),
+      subCounty: z.string().trim().max(100).refine(value => value === "" || value.length >= 2).optional(),
+      ward: z.string().trim().max(100).refine(value => value === "" || value.length >= 2).optional(),
       gender: z.string().trim().max(40).optional(),
-      organisation: z.string().trim().min(2).max(200).optional()
+      organisation: z.string().trim().max(200).refine(value => value === "" || value.length >= 2).optional()
     }).strict().refine(value => Object.keys(value).length > 0);
     const parsed = schema.safeParse(request.body);
     if (!parsed.success) return response.status(400).json({ error: "invalid_profile_update" });
