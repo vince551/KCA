@@ -169,9 +169,9 @@ The registry is the policy source for new API modules. Each protected route must
 - Run the migration runner against the Neon development database using its private `DATABASE_URL`; verify migration 0005 is applied and checksums match.
 - Configure `VITE_API_BASE_URL` in the frontend deployment, and set `CORS_ORIGINS` on Render to the exact frontend origin(s). Keep `AUTH_FINGERPRINT_SECRET` private and at least 32 characters.
 - Unit-test role and resource-level access for every endpoint, including negative tests.
-- Test guardian consent pending/approved/rejected transitions, coordinator-only access, and delegate upgrade (the withdrawal and delegate-upgrade workflows remain outstanding).
+- Test child registration, account recovery, delegate verification and role transitions with synthetic accounts only.
 - Test account enumeration resistance, rate limits, session rotation, CSRF and revocation.
-- Test concurrent duplicate votes and voting-window boundaries.
+- Test concurrent duplicate votes, attendance check-ins, debate queue ordering and voting-window boundaries.
 - Verify public/stakeholder SQL projections cannot expose child identities or restricted narratives.
 - Run dependency, secret, static-analysis and vulnerability scans.
 - Complete privacy impact assessment, safeguarding review, accessibility testing, backup/restore test and incident-response plan.
@@ -213,7 +213,7 @@ Treat applied migration files as immutable. Make schema changes in a new, sequen
 
 ## Not yet implemented
 
-Four SQL migrations have been applied to the separate Neon development database and verified in its migration ledger. The repository's Node.js migration runner has passed CI tests, but has not yet been executed by its own process against that database. The Render API is development-only; no production database or production deployment is configured. Login/session endpoints and a coordinator-only guardian-consent review/activation API are implemented, but registration, consent capture/withdrawal, delegate verification, password recovery, comprehensive role/resource middleware, Jitsi integration and the PDF pipeline remain future work. Do not connect real child data until these controls have been implemented and independently reviewed.
+The platform currently provides child registration and login, session and CSRF controls, role-based permissions, administrator account controls, coordinator delegate verification, voice review and safeguarding separation, Assembly sittings, motions, voting, attendance, debate requests, amendments, resolutions, stakeholder referrals and response tracking. Remaining work includes self-service profile/password recovery, full document and agenda management, operational audit and accessibility hardening, formal privacy/retention and safeguarding procedures, independent security review, and confirmation of institutional standing orders. The Render API and Neon database referenced in this project are development resources. Do not connect real child data or use this platform for official proceedings until operational governance, safeguarding, privacy, security and institutional approvals are in place.
 
 
 ## One-time initial administrator provisioning
