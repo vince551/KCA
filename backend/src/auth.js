@@ -81,7 +81,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       const account = await pool.query(
         `SELECT id, full_name, role, status, email_normalized, password_hash, passphrase_hash
          FROM users
-         WHERE email_normalized = $1 OR child_login_id_hash = $2
+         WHERE email_normalized = $1 OR username = $1 OR child_login_id_hash = $2
          LIMIT 1`,
         [identifier, childHash]
       );
@@ -130,6 +130,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
 
   const registrationSchema = z.object({
     childName: z.string().trim().min(2).max(160),
+    username: z.string().trim().toLowerCase().min(3).max(24).regex(/^[a-z][a-z0-9_.]*$/),
     age: z.coerce.number().int().min(5).max(17),
     school: z.string().trim().min(2).max(200),
     subCounty: z.string().trim().min(2).max(100),
@@ -161,27 +162,22 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       }
 
       const duplicate = await pool.query(
-        `SELECT 1 FROM users
-         WHERE lower(full_name) = lower($1) AND lower(school) = lower($2)
-           AND role = 'public_child'
-         LIMIT 1`,
-        [input.childName, input.school]
+        "SELECT 1 FROM users WHERE username = $1 LIMIT 1",
+        [input.username]
       );
-      if (duplicate.rowCount) return response.status(409).json({ error: "application_already_exists" });
+      if (duplicate.rowCount) return response.status(409).json({ error: "username_unavailable" });
 
       const passphraseHash = await argon2.hash(input.passphrase, { type: argon2.argon2id });
-      const loginId = `SY-${randomBytes(4).toString("hex").toUpperCase()}`;
-      const loginIdHash = digest(loginId.toLowerCase());
       client = await pool.connect();
       await client.query("BEGIN");
       const created = await client.query(
         `INSERT INTO users
-          (full_name, role, status, age, gender, school, county, sub_county, ward,
-           passphrase_hash, child_login_id_hash)
-         VALUES ($1, 'public_child', 'active', $2, NULLIF($3, ''), $4, 'Mombasa', $5, $6, $7, $8)
+          (full_name, username, role, status, age, gender, school, county, sub_county, ward,
+           passphrase_hash)
+         VALUES ($1, $2, 'public_child', 'active', $3, NULLIF($4, ''), $5, 'Mombasa', $6, $7, $8)
          RETURNING id`,
-        [input.childName, input.age, input.gender, input.school, input.subCounty, input.ward,
-         passphraseHash, loginIdHash]
+        [input.childName, input.username, input.age, input.gender, input.school, input.subCounty, input.ward,
+         passphraseHash]
       );
       const userId = created.rows[0].id;
       await client.query(
@@ -196,8 +192,8 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       await client.query("COMMIT");
       return response.status(201).json({
         account: { id: userId, status: "active" },
-        loginId,
-        message: "Your participation account is ready. Keep your login ID and passphrase private."
+        username: input.username,
+        message: "Your participation account is ready. Sign in with your chosen username and private passphrase."
       });
     } catch {
       if (client) { try { await client.query("ROLLBACK"); } catch {} }
@@ -305,7 +301,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       const matched=await client.query(
         `SELECT u.id,u.role,u.status,t.id AS recovery_id
          FROM users u JOIN credential_recovery_tokens t ON t.user_id=u.id
-         WHERE (u.email_normalized=$1 OR u.child_login_id_hash=$2)
+         WHERE (u.email_normalized=$1 OR u.username=$1 OR u.child_login_id_hash=$2)
            AND t.token_hash=$3 AND t.used_at IS NULL AND t.expires_at>now()
            AND u.status='active'
          FOR UPDATE OF u,t`,
