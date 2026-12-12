@@ -284,3 +284,12 @@ test("committee member can submit a report only for their assigned committee",as
   assert.equal(response.status,201);assert.equal((await response.json()).report.id,reportId);assert.equal(inserted,true);assert.equal(audited,true);
  });
 });
+
+
+test("committee meeting cannot be concluded without a minutes summary",async()=>{
+ const meetingId="fc1e2d4c-5b6a-4789-8abc-1234567890ab",pool=poolFor("clerk");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/committee-meetings/"+meetingId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"concluded"})});
+  assert.equal(response.status,400);
+ });
+});
