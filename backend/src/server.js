@@ -61,13 +61,21 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
   app.get("/public/information", async (_request,response) => {
     if (!pool) return response.status(503).json({error:"public_information_unavailable"});
     try {
-      const [sittings,documents]=await Promise.all([
+      const [sittings,agenda,documents]=await Promise.all([
         pool.query(
           `SELECT id,title,session_number,scheduled_at,venue,status
            FROM sittings
            WHERE status IN ('published','in_progress','concluded')
              AND scheduled_at >= now()-interval '90 days'
            ORDER BY scheduled_at ASC LIMIT 10`
+        ),
+        pool.query(
+          `SELECT ai.id,ai.sitting_id,ai.item_number,ai.title,ai.estimated_minutes,
+                  s.title AS sitting_title,s.scheduled_at
+           FROM agenda_items ai JOIN sittings s ON s.id=ai.sitting_id
+           WHERE ai.status='published' AND s.status IN ('published','in_progress','concluded')
+             AND s.scheduled_at >= now()-interval '90 days'
+           ORDER BY s.scheduled_at ASC,ai.item_number ASC LIMIT 100`
         ),
         pool.query(
           `SELECT d.id,d.title,d.document_type,d.original_filename,d.byte_size,d.published_at,
@@ -77,7 +85,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
            ORDER BY d.published_at DESC NULLS LAST LIMIT 10`
         )
       ]);
-      return response.json({sittings:sittings.rows,documents:documents.rows});
+      return response.json({sittings:sittings.rows,agenda:agenda.rows,documents:documents.rows});
     } catch {
       return response.status(503).json({error:"public_information_unavailable"});
     }
