@@ -77,9 +77,10 @@ export async function configureBucketCors(origins = []) {
   const date=amzDate.slice(0,8);
   const scope=date+"/"+region+"/s3/aws4_request";
   const payloadHash=sha256(xml);
+  const contentMd5=createHash("md5").update(xml).digest("base64");
   const canonicalQuery="cors=";
-  const signedHeaders="host;x-amz-content-sha256;x-amz-date";
-  const canonicalHeaders="host:"+host+"\n"+"x-amz-content-sha256:"+payloadHash+"\n"+"x-amz-date:"+amzDate+"\n";
+  const signedHeaders="content-md5;host;x-amz-content-sha256;x-amz-date";
+  const canonicalHeaders="content-md5:"+contentMd5+"\n"+"host:"+host+"\n"+"x-amz-content-sha256:"+payloadHash+"\n"+"x-amz-date:"+amzDate+"\n";
   const canonicalRequest=["PUT",canonicalUri,canonicalQuery,canonicalHeaders,signedHeaders,payloadHash].join("\n");
   const stringToSign=["AWS4-HMAC-SHA256",amzDate,scope,sha256(canonicalRequest)].join("\n");
   const signature=hmac(signingKey(secretKey,date,region),stringToSign,"hex");
