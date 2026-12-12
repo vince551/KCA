@@ -11,6 +11,7 @@ import PublicLanding from './PublicLanding.jsx';
 import ChildRegistration from './ChildRegistration.jsx';
 import OperationsCentre from './OperationsCentre.jsx';
 import ProfileCentre from './ProfileCentre.jsx';
+import CommitteeWorkspace from './CommitteeWorkspace.jsx';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/, '');
 const roleLabels = { public_child: 'Child participant', delegate: 'Assembly delegate', speaker: 'Assembly speaker', clerk: 'Assembly clerk', coordinator: 'Coordinator', stakeholder: 'Stakeholder', admin: 'Administrator' };
@@ -22,6 +23,7 @@ const navGroups = [
     ['Voice Review & Fast-Track', Flag, 'concerns:triage'],
     ['Safeguarding Referrals', ShieldCheck, 'safeguarding:refer'],
     ['Assembly Operations', ClipboardList, 'assembly:read'],
+    ['Committee Workspace', Users, 'committees:read_own'],
     ['Stakeholder Response', Handshake, 'stakeholder:assignments:read'],
     ['Official Documents', FileText, 'documents:read']
   ]},
@@ -212,7 +214,8 @@ function App() {
         {active === 'Delegate Verification' && <DelegateVerification csrfToken={csrfToken} notify={notify}/>}
         {active === 'Administration' && <AdminConsole csrfToken={csrfToken} notify={notify}/>}
         {active === 'My Profile' && <ProfileCentre role={accountRole} csrfToken={csrfToken} notify={notify} onProfileUpdate={setName}/>}
-        {['Voices & Feedback','Voice Review & Fast-Track','Safeguarding Referrals','Assembly Operations','Stakeholder Response','Official Documents'].includes(active) && <OperationsCentre section={active} role={accountRole} csrfToken={csrfToken} notify={notify}/>}
+        {active === 'Committee Workspace' && <CommitteeWorkspace role={accountRole} csrfToken={csrfToken} notify={notify}/>}
+        {['Voices & Feedback','Voice Review & Fast-Track','Safeguarding Referrals','Assembly Operations','Committee Workspace','Stakeholder Response','Official Documents'].includes(active) && <OperationsCentre section={active} role={accountRole} csrfToken={csrfToken} notify={notify}/>}
 
         <footer className="main-footer"><div><b>MCCeAS</b> · Mombasa County Children E-Assembly</div><div>Children’s participation. Shared responsibility. <span>© 2026</span></div></footer>
       </div>
