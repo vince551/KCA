@@ -20,7 +20,7 @@ test("Assembly and operational roles receive only their assigned capabilities", 
   assert.equal(hasPermission("coordinator", "children:review"), true);
   assert.equal(hasPermission("coordinator", "votes:cast"), false);
   assert.equal(hasPermission("stakeholder", "stakeholder:updates:create"), true);
-  assert.equal(hasPermission("stakeholder", "profile:read_own"), false);
+  assert.equal(hasPermission("stakeholder", "profile:read_own"), true);
   assert.equal(hasPermission("admin", "roles:manage"), true);
   assert.equal(hasPermission("admin", "children:review"), false);
 });
