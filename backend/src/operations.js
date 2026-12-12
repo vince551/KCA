@@ -470,5 +470,216 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+
+  // Delegate attendance is self-service and is only available during an active sitting.
+  router.get("/sittings/:sittingId/attendance", async (request, response) => {
+    if (!allowed(request, response, "attendance:read_own")) return;
+    const params = z.object({ sittingId: uuid }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_sitting_id" });
+    try {
+      const manager = hasPermission(request.auth.role, "attendance:manage");
+      const result = await pool.query(
+        `SELECT sa.user_id, u.full_name, u.role, sa.joined_at, sa.left_at
+         FROM sitting_attendance sa JOIN users u ON u.id=sa.user_id
+         WHERE sa.sitting_id=$1 AND ($2::boolean OR sa.user_id=$3)
+         ORDER BY sa.joined_at ASC`,
+        [params.data.sittingId, manager, request.auth.user_id]
+      );
+      return response.json({ attendance: result.rows });
+    } catch {
+      return response.status(503).json({ error: "attendance_unavailable" });
+    }
+  });
+
+  router.post("/sittings/:sittingId/attendance", async (request, response) => {
+    if (!allowed(request, response, "attendance:read_own")) return;
+    if (!["delegate", "speaker"].includes(request.auth.role)) return response.status(403).json({ error: "verified_delegate_required" });
+    const params = z.object({ sittingId: uuid }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_sitting_id" });
+    try {
+      const sitting = await pool.query("SELECT id,status FROM sittings WHERE id=$1", [params.data.sittingId]);
+      if (!sitting.rowCount || sitting.rows[0].status !== "in_progress") return response.status(409).json({ error: "sitting_not_open_for_attendance" });
+      const result = await pool.query(
+        `INSERT INTO sitting_attendance (sitting_id,user_id,attendance_source)
+         VALUES ($1,$2,'self_check_in')
+         ON CONFLICT (sitting_id,user_id) DO NOTHING
+         RETURNING sitting_id,user_id,joined_at,left_at`,
+        [params.data.sittingId, request.auth.user_id]
+      );
+      if (!result.rowCount) return response.status(409).json({ error: "attendance_already_recorded" });
+      await pool.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'assembly_attendance_recorded','sitting',$2,'{}'::jsonb)",
+        [request.auth.user_id, params.data.sittingId]
+      );
+      return response.status(201).json({ attendance: result.rows[0] });
+    } catch {
+      return response.status(503).json({ error: "attendance_recording_unavailable" });
+    }
+  });
+
+  router.get("/motions/:motionId/debate-requests", async (request, response) => {
+    if (!allowed(request, response, "debates:request")) return;
+    const params = z.object({ motionId: uuid }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_motion_id" });
+    try {
+      const manager = hasPermission(request.auth.role, "debates:manage");
+      const result = await pool.query(
+        `SELECT dr.id,dr.motion_id,dr.status,dr.requested_at,dr.allocated_seconds,dr.queue_position,
+                CASE WHEN $2::boolean THEN u.full_name ELSE NULL END AS speaker_name,
+                CASE WHEN $2::boolean THEN dr.speaker_id ELSE NULL END AS speaker_id
+         FROM debate_requests dr JOIN users u ON u.id=dr.speaker_id
+         WHERE dr.motion_id=$1 AND ($2::boolean OR dr.speaker_id=$3)
+         ORDER BY dr.queue_position NULLS LAST,dr.requested_at`,
+        [params.data.motionId, manager, request.auth.user_id]
+      );
+      return response.json({ requests: result.rows });
+    } catch {
+      return response.status(503).json({ error: "debate_requests_unavailable" });
+    }
+  });
+
+  router.post("/motions/:motionId/debate-requests", async (request, response) => {
+    if (!allowed(request, response, "debates:request")) return;
+    const params = z.object({ motionId: uuid }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_motion_id" });
+    try {
+      const motion = await pool.query(
+        `SELECT m.id,m.status,s.status AS sitting_status FROM motions m
+         JOIN sittings s ON s.id=m.sitting_id WHERE m.id=$1`,
+        [params.data.motionId]
+      );
+      if (!motion.rowCount || motion.rows[0].status !== "under_debate" || motion.rows[0].sitting_status !== "in_progress") {
+        return response.status(409).json({ error: "motion_not_open_for_debate" });
+      }
+      const existing = await pool.query(
+        "SELECT id FROM debate_requests WHERE motion_id=$1 AND speaker_id=$2 AND status IN ('pending','approved')",
+        [params.data.motionId, request.auth.user_id]
+      );
+      if (existing.rowCount) return response.status(409).json({ error: "debate_request_already_active" });
+      const result = await pool.query(
+        "INSERT INTO debate_requests (motion_id,speaker_id) VALUES ($1,$2) RETURNING id,motion_id,status,requested_at",
+        [params.data.motionId, request.auth.user_id]
+      );
+      await pool.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'assembly_debate_requested','motion',$2,'{}'::jsonb)",
+        [request.auth.user_id, params.data.motionId]
+      );
+      return response.status(201).json({ request: result.rows[0] });
+    } catch {
+      return response.status(503).json({ error: "debate_request_creation_unavailable" });
+    }
+  });
+
+  router.patch("/debate-requests/:requestId/decision", async (request, response) => {
+    if (!allowed(request, response, "debates:manage")) return;
+    const params = z.object({ requestId: uuid }).safeParse(request.params);
+    const body = z.object({
+      decision: z.enum(["approved","rejected"]),
+      allocatedSeconds: z.coerce.number().int().min(30).max(600).optional().default(120)
+    }).safeParse(request.body);
+    if (!params.success || !body.success) return response.status(400).json({ error: "invalid_debate_decision" });
+    try {
+      const result = await pool.query(
+        `UPDATE debate_requests SET status=$1,reviewed_by=$2,reviewed_at=now(),
+           allocated_seconds=$3,
+           queue_position=CASE WHEN $1='approved' THEN
+             (SELECT COALESCE(MAX(queue_position),0)+1 FROM debate_requests WHERE motion_id=debate_requests.motion_id AND status='approved')
+             ELSE NULL END
+         WHERE id=$4 AND status='pending'
+         RETURNING id,motion_id,status,allocated_seconds,queue_position`,
+        [body.data.decision, request.auth.user_id, body.data.allocatedSeconds, params.data.requestId]
+      );
+      if (!result.rowCount) return response.status(404).json({ error: "pending_debate_request_not_found" });
+      await pool.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'assembly_debate_request_decided','debate_request',$2,$3::jsonb)",
+        [request.auth.user_id, params.data.requestId, JSON.stringify({ decision: body.data.decision, allocated_seconds: body.data.allocatedSeconds })]
+      );
+      return response.json({ request: result.rows[0] });
+    } catch {
+      return response.status(503).json({ error: "debate_decision_unavailable" });
+    }
+  });
+
+  router.get("/motions/:motionId/amendments", async (request, response) => {
+    if (!allowed(request, response, "motions:read")) return;
+    const params = z.object({ motionId: uuid }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_motion_id" });
+    try {
+      const result = await pool.query(
+        `SELECT ma.id,ma.motion_id,ma.body,ma.status,ma.created_at,
+                CASE WHEN $2::boolean THEN u.full_name ELSE NULL END AS proposer_name
+         FROM motion_amendments ma JOIN users u ON u.id=ma.proposed_by
+         WHERE ma.motion_id=$1 ORDER BY ma.created_at`,
+        [params.data.motionId, hasPermission(request.auth.role, "motions:manage")]
+      );
+      return response.json({ amendments: result.rows });
+    } catch {
+      return response.status(503).json({ error: "amendments_unavailable" });
+    }
+  });
+
+  router.post("/motions/:motionId/amendments", async (request, response) => {
+    if (!allowed(request, response, "motions:amend")) return;
+    const params = z.object({ motionId: uuid }).safeParse(request.params);
+    const body = z.object({ body: z.string().trim().min(5).max(6000) }).safeParse(request.body);
+    if (!params.success || !body.success) return response.status(400).json({ error: "invalid_amendment" });
+    try {
+      const motion = await pool.query("SELECT id,status FROM motions WHERE id=$1", [params.data.motionId]);
+      if (!motion.rowCount || !["submitted","under_debate","committee_review"].includes(motion.rows[0].status)) {
+        return response.status(409).json({ error: "motion_not_open_for_amendments" });
+      }
+      const result = await pool.query(
+        "INSERT INTO motion_amendments (motion_id,proposed_by,body) VALUES ($1,$2,$3) RETURNING id,motion_id,body,status,created_at",
+        [params.data.motionId, request.auth.user_id, body.data.body]
+      );
+      await pool.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'assembly_amendment_proposed','motion',$2,'{}'::jsonb)",
+        [request.auth.user_id, params.data.motionId]
+      );
+      return response.status(201).json({ amendment: result.rows[0] });
+    } catch {
+      return response.status(503).json({ error: "amendment_submission_unavailable" });
+    }
+  });
+
+  router.patch("/amendments/:amendmentId/status", async (request, response) => {
+    if (!allowed(request, response, "motions:manage")) return;
+    const params = z.object({ amendmentId: uuid }).safeParse(request.params);
+    const body = z.object({ status: z.enum(["accepted","rejected","withdrawn"]) }).safeParse(request.body);
+    if (!params.success || !body.success) return response.status(400).json({ error: "invalid_amendment_status" });
+    try {
+      const result = await pool.query(
+        "UPDATE motion_amendments SET status=$1,reviewed_by=$2 WHERE id=$3 AND status='proposed' RETURNING id,motion_id,status",
+        [body.data.status, request.auth.user_id, params.data.amendmentId]
+      );
+      if (!result.rowCount) return response.status(404).json({ error: "proposed_amendment_not_found" });
+      await pool.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'assembly_amendment_decided','motion',$2,$3::jsonb)",
+        [request.auth.user_id, result.rows[0].motion_id, JSON.stringify({ amendment_id: params.data.amendmentId, status: body.data.status })]
+      );
+      return response.json({ amendment: result.rows[0] });
+    } catch {
+      return response.status(503).json({ error: "amendment_decision_unavailable" });
+    }
+  });
+
+  router.get("/records", async (request, response) => {
+    if (!allowed(request, response, "records:read")) return;
+    try {
+      const result = await pool.query(
+        `SELECT r.id,r.resolution_number,r.result,r.status,r.minutes_summary,r.approved_at,
+                m.title AS motion_title,s.title AS sitting_title
+         FROM resolutions r JOIN motions m ON m.id=r.motion_id
+         JOIN sittings s ON s.id=m.sitting_id
+         WHERE r.status IN ('approved','sent','acknowledged','action_in_progress','completed','closed')
+           AND s.status <> 'draft'
+         ORDER BY r.approved_at DESC NULLS LAST LIMIT 100`
+      );
+      return response.json({ records: result.rows });
+    } catch {
+      return response.status(503).json({ error: "records_unavailable" });
+    }
+  });
+
   return router;
 }
