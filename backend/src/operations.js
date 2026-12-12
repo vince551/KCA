@@ -1170,12 +1170,12 @@ export function createOperationsRouter({ pool }) {
   router.patch("/committee-memberships/:membershipId/status",async(request,response)=>{
     if(!allowed(request,response,"committees:manage"))return;
     const params=z.object({membershipId:uuid}).safeParse(request.params);
-    const body=z.object({status:z.literal("ended")}).strict().safeParse(request.body);
+    const body=z.object({status:z.literal("ended"),reason:z.string().trim().min(10).max(500)}).strict().safeParse(request.body);
     if(!params.success||!body.success)return response.status(400).json({error:"invalid_membership_status"});
     try{
       const result=await pool.query("UPDATE committee_memberships SET status='ended',ended_at=now() WHERE id=$1 AND status='active' RETURNING id,committee_id,user_id,status,ended_at",[params.data.membershipId]);
       if(!result.rowCount)return response.status(404).json({error:"active_committee_membership_not_found"});
-      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'committee_membership_ended','committee_membership',$2,'{}'::jsonb)",[request.auth.user_id,params.data.membershipId]);
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'committee_membership_ended','committee_membership',$2,$3::jsonb)",[request.auth.user_id,params.data.membershipId,JSON.stringify({reason:body.data.reason})]);
       return response.json({membership:result.rows[0]});
     }catch{return response.status(503).json({error:"committee_membership_update_unavailable"});}
   });
