@@ -115,6 +115,7 @@ Current coordinator/admin routes:
 - `GET /auth/admin/accounts` — filtered account listing for authorised administrators.
 - `PATCH /auth/admin/accounts/:userId/status` — suspend/reactivate an account with an audit record; the final active administrator cannot be suspended.
 - `PATCH /auth/admin/accounts/:userId/role` — change an eligible account role with a reason and audit record. It rejects cross-family credential changes and blocks direct public-child-to-delegate/speaker promotion; delegate verification uses the coordinator route.
+- `GET /auth/admin/summary` — return aggregate account totals, role counts and the eight newest audit events for the administrator overview. It does not expose child profile details.
 - `GET /auth/admin/audit?q=&limit=` — read the newest audit events, optionally filtered by action or actor name/email. The limit is restricted to 1–100 events and access requires `audit:read`.
 
 The registry is the policy source for new API modules. Each protected route must apply the relevant server middleware and enforce record-level ownership or assignment scope in its database query. Hiding a menu item is only a usability measure, never the security boundary. Operational endpoints for votes, sittings, stakeholder updates, delegate verification and admin management are not yet implemented; permissions listed for those future modules do not mean those workflows are live.
