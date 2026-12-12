@@ -294,3 +294,16 @@ test("committee meeting cannot be concluded without a minutes summary",async()=>
   assert.equal(response.status,400);
  });
 });
+
+
+test("committee member cannot submit new reports to an inactive committee",async()=>{
+ const committeeId="cc1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("delegate",async(sql)=>{
+  if(sql.includes("SELECT id FROM assembly_committees WHERE id=$1 AND status='active'"))return {rowCount:0,rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/committees/"+committeeId+"/reports",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({title:"Committee recommendations",summary:"Recommendations recorded for this committee."})});
+  assert.equal(response.status,409);assert.equal((await response.json()).error,"active_committee_required");
+ });
+});
