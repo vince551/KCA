@@ -498,3 +498,21 @@ input,textarea,select{accent-color:#0757ad}
  .admin-filters .search-box{width:100%;flex-basis:100%}
  .admin-filters select{flex:1}
 }
+
+
+/* Administrator Control Centre */
+.admin-tabs{display:flex;gap:8px;border-bottom:1px solid var(--border,#e5e7eb);margin:18px 0;padding-bottom:10px}
+.admin-tabs button{border:1px solid transparent;border-radius:10px;padding:10px 16px;background:transparent;color:inherit;font:inherit;font-weight:650;cursor:pointer}
+.admin-tabs button.selected{background:rgba(22,64,112,.09);border-color:rgba(22,64,112,.2);color:var(--navy,#173b68)}
+.admin-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.admin-metrics>div{display:flex;flex-direction:column;gap:6px;padding:14px 16px;border:1px solid var(--border,#e5e7eb);border-radius:13px;background:rgba(255,255,255,.55)}
+.admin-metrics span{font-size:12px;color:var(--muted,#667085)}
+.admin-metrics b{font-size:24px;color:var(--navy,#173b68)}
+.audit-list{display:grid;gap:10px;margin-top:14px}
+.audit-event{padding:15px;border:1px solid var(--border,#e5e7eb);border-radius:13px;background:rgba(255,255,255,.55);min-width:0}
+.audit-event-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.audit-event-top b{text-transform:capitalize;color:var(--navy,#173b68)}
+.audit-event time,.audit-event small{font-size:11px;color:var(--muted,#667085)}
+.audit-event p{margin:7px 0 3px;font-size:13px}
+.audit-event pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;padding:10px;border-radius:8px;background:rgba(15,35,60,.05);max-height:180px;overflow:auto}
+@media(max-width:640px){.admin-metrics{grid-template-columns:1fr}.audit-event-top{flex-direction:column;gap:4px}.admin-tabs button{flex:1}}
