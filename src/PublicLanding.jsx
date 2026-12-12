@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowRight, Menu, X, Landmark, ShieldCheck, Users, MessageCircle,
   Handshake, CalendarDays, FileText, HeartHandshake, ChevronRight,
   Globe2, BookOpen, Megaphone, Accessibility, LockKeyhole
 } from 'lucide-react';
 import './public-landing.css';
+
+const API_BASE=(import.meta.env.VITE_API_BASE_URL||'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/,'');
 
 const pillars = [
   { number:'01', icon:Landmark, title:'Official Assembly Hall', text:'A structured space for verified delegates to prepare for sittings, follow Assembly business and access approved records.', link:'Explore the Assembly' },
@@ -14,6 +16,11 @@ const pillars = [
 
 export default function PublicLanding({ onEnterWorkspace, onRegister }) {
   const [menuOpen,setMenuOpen]=useState(false);
+  const [publicInfo,setPublicInfo]=useState({sittings:[],documents:[]});
+  const [infoLoading,setInfoLoading]=useState(true);
+  const [infoError,setInfoError]=useState('');
+  useEffect(()=>{let active=true;fetch(API_BASE+'/public/information').then(async response=>{if(!response.ok)throw new Error('Public information is temporarily unavailable.');return response.json();}).then(data=>{if(active)setPublicInfo({sittings:data.sittings||[],documents:data.documents||[]});}).catch(error=>{if(active)setInfoError(error.message);}).finally(()=>{if(active)setInfoLoading(false);});return()=>{active=false;};},[]);
+  const downloadPublicDocument=async document=>{try{const response=await fetch(API_BASE+'/public/documents/'+document.id+'/download');const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Download is unavailable.');window.location.assign(data.download.url);}catch(error){setInfoError(error.message);}};
   const closeMenu=()=>setMenuOpen(false);
   const go=(id)=>{closeMenu();document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});};
   return <div className="public-site">
@@ -75,6 +82,10 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
           <article className="public-update-card"><span className="public-update-icon"><CalendarDays size={20}/></span><div><small>ASSEMBLY CALENDAR</small><h3>Upcoming sittings and activities</h3><p>Access the Assembly calendar and check the status of published activities.</p></div><button onClick={onEnterWorkspace}>Open calendar <ChevronRight size={16}/></button></article>
           <article className="public-update-card"><span className="public-update-icon"><FileText size={20}/></span><div><small>PUBLIC RECORDS</small><h3>Documents and Assembly records</h3><p>Find approved public documents, reports and records when they are published.</p></div><button onClick={onEnterWorkspace}>Explore records <ChevronRight size={16}/></button></article>
           <article className="public-update-card"><span className="public-update-icon"><HeartHandshake size={20}/></span><div><small>CHILDREN’S PRIORITIES</small><h3>From participation to follow-up</h3><p>Understand how issues may be reviewed, referred and tracked for a response.</p></div><button onClick={()=>go('pillars')}>See the process <ChevronRight size={16}/></button></article>
+        </div>
+        <div className="public-live-grid">
+          <section className="public-live-panel"><div className="public-live-heading"><CalendarDays size={17}/><h3>Published sitting calendar</h3></div>{infoLoading?<p>Loading approved information…</p>:publicInfo.sittings.length?publicInfo.sittings.map(s=><article className="public-live-item" key={s.id}><b>{s.title}</b><small>{new Date(s.scheduled_at).toLocaleString()} · {s.venue||'Venue to be confirmed'} · {s.status.replaceAll('_',' ')}</small></article>):<p>{infoError||'No sitting information has been formally published yet.'}</p>}</section>
+          <section className="public-live-panel"><div className="public-live-heading"><FileText size={17}/><h3>Published official documents</h3></div>{infoLoading?<p>Loading approved documents…</p>:publicInfo.documents.length?publicInfo.documents.map(d=><article className="public-live-item" key={d.id}><div><b>{d.title}</b><small>{d.sitting_title||'MCCeAS'} · {d.document_type.replaceAll('_',' ')} · {(Number(d.byte_size)/1024/1024).toFixed(2)} MB</small></div><button onClick={()=>downloadPublicDocument(d)}>Download PDF <ArrowRight size={14}/></button></article>):<p>{infoError||'No official documents have been approved for public release yet.'}</p>}</section>
         </div>
         <p className="public-data-note"><span/> Only information approved for public release is published here. Sitting dates, Assembly records and stakeholder updates appear after formal confirmation.</p>
       </section>
