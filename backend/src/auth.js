@@ -271,6 +271,71 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     }
   });
 
+
+  const credentialRecoverySchema = z.object({
+    identifier: z.string().trim().min(3).max(200),
+    token: z.string().min(32).max(128),
+    newCredential: z.string().min(12).max(128)
+  }).strict();
+
+  // Recovery tokens are issued by an administrator and delivered out-of-band.
+  // This endpoint deliberately returns one generic failure for unknown accounts
+  // and invalid, expired, or already-used tokens.
+  router.post("/credentials/recover", async (request,response) => {
+    if (!configured) return response.status(503).json({error:"recovery_not_configured"});
+    const parsed=credentialRecoverySchema.safeParse(request.body);
+    if (!parsed.success) return response.status(400).json({error:"invalid_recovery_request"});
+    const identifier=parsed.data.identifier.toLowerCase();
+    const accountLookup=fingerprint(fingerprintSecret,identifier);
+    const network=request.ip||request.socket.remoteAddress||"unknown";
+    const networkFingerprint=fingerprint(fingerprintSecret,network);
+    let client;
+    try {
+      const limits=await pool.query(
+        `SELECT
+          (SELECT count(*)::int FROM auth_attempts WHERE account_lookup_hash=$1 AND attempted_at>now()-interval '15 minutes') AS account_attempts,
+          (SELECT count(*)::int FROM auth_attempts WHERE network_fingerprint=$2 AND attempted_at>now()-interval '15 minutes') AS network_attempts`,
+        [accountLookup,networkFingerprint]
+      );
+      if (limits.rows[0].account_attempts>=8||limits.rows[0].network_attempts>=30) {
+        return response.status(429).json({error:"too_many_recovery_attempts"});
+      }
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const matched=await client.query(
+        `SELECT u.id,u.role,u.status,t.id AS recovery_id
+         FROM users u JOIN credential_recovery_tokens t ON t.user_id=u.id
+         WHERE (u.email_normalized=$1 OR u.child_login_id_hash=$2)
+           AND t.token_hash=$3 AND t.used_at IS NULL AND t.expires_at>now()
+           AND u.status='active'
+         FOR UPDATE OF u,t`,
+        [identifier,digest(identifier),digest(parsed.data.token)]
+      );
+      if (!matched.rowCount) {
+        await client.query("ROLLBACK");
+        await pool.query("INSERT INTO auth_attempts (account_lookup_hash,network_fingerprint,succeeded) VALUES ($1,$2,false)",[accountLookup,networkFingerprint]);
+        return response.status(400).json({error:"recovery_token_invalid"});
+      }
+      const target=matched.rows[0];
+      const column=["public_child","delegate","speaker"].includes(target.role)?"passphrase_hash":"password_hash";
+      const nextHash=await argon2.hash(parsed.data.newCredential,{type:argon2.argon2id});
+      await client.query(`UPDATE users SET ${column}=$1,updated_at=now() WHERE id=$2`,[nextHash,target.id]);
+      await client.query("UPDATE credential_recovery_tokens SET used_at=now() WHERE id=$1",[target.recovery_id]);
+      await client.query("UPDATE credential_recovery_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL",[target.id]);
+      await client.query("UPDATE auth_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL",[target.id]);
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES (NULL,'account_credential_recovered','user',$1,$2::jsonb)",
+        [target.id,JSON.stringify({method:"administrator_issued_one_time_token",credential_type:column==="passphrase_hash"?"passphrase":"password"})]
+      );
+      await client.query("INSERT INTO auth_attempts (account_lookup_hash,network_fingerprint,succeeded) VALUES ($1,$2,true)",[accountLookup,networkFingerprint]);
+      await client.query("COMMIT");
+      return response.json({status:"credential_recovered",message:"Your credential has been reset. Sign in with your new credential."});
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({error:"credential_recovery_unavailable"});
+    } finally { client?.release(); }
+  });
+
   router.use(async (request, response, next) => {
     const token = readCookie(request, SESSION_COOKIE);
     if (!token || !pool) return response.status(401).json({ error: "authentication_required" });
@@ -418,6 +483,40 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
   });
 
   const accountIdSchema = z.object({ userId: z.string().uuid() });
+
+  router.post("/admin/accounts/:userId/recovery-token", async (request,response) => {
+    if (!requirePermissionForRoute(request,response,"accounts:manage")) return;
+    const params=accountIdSchema.safeParse(request.params);
+    const body=z.object({reason:z.string().trim().min(10).max(500)}).strict().safeParse(request.body);
+    if (!params.success||!body.success) return response.status(400).json({error:"invalid_recovery_issue_request"});
+    if (params.data.userId===request.auth.user_id) return response.status(409).json({error:"cannot_issue_recovery_token_for_own_account"});
+    let client;
+    try {
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const selected=await client.query("SELECT id,role,status FROM users WHERE id=$1 FOR UPDATE",[params.data.userId]);
+      const target=selected.rows[0];
+      if (!target) {await client.query("ROLLBACK");return response.status(404).json({error:"account_not_found"});}
+      if (target.status!=="active") {await client.query("ROLLBACK");return response.status(409).json({error:"account_must_be_active_for_recovery"});}
+      const token=randomBytes(32).toString("base64url");
+      const expiresAt=new Date(Date.now()+30*60*1000);
+      await client.query("UPDATE credential_recovery_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL",[target.id]);
+      await client.query(
+        "INSERT INTO credential_recovery_tokens (user_id,token_hash,issued_by,reason,expires_at) VALUES ($1,$2,$3,$4,$5)",
+        [target.id,digest(token),request.auth.user_id,body.data.reason,expiresAt]
+      );
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'account_recovery_token_issued','user',$2,$3::jsonb)",
+        [request.auth.user_id,target.id,JSON.stringify({reason:body.data.reason,expires_in_minutes:30,target_role:target.role})]
+      );
+      await client.query("COMMIT");
+      return response.status(201).json({recoveryToken:token,expiresAt:expiresAt.toISOString(),delivery:"out_of_band"});
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({error:"recovery_token_issue_unavailable"});
+    } finally { client?.release(); }
+  });
+
   const accountStatusSchema = z.object({ status: z.enum(["active", "suspended"]) });
   const accountRoleSchema = z.object({
     role: z.enum(["public_child", "delegate", "speaker", "clerk", "coordinator", "stakeholder", "admin"]),
