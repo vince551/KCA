@@ -1,0 +1,120 @@
+# MCCeAS / Sauti Yetu — Full-System Test Plan
+
+This plan is for one coordinated end-to-end test after the current main branch has been deployed to the agreed development services. Run with synthetic accounts and synthetic records only. Never use real children's personal information or safeguarding disclosures.
+
+## Test environment and accounts
+
+Create or confirm one synthetic account for each role:
+
+- Public child participant
+- Verified Assembly delegate
+- Verified Speaker
+- Assembly Clerk
+- Coordinator
+- Stakeholder
+- Administrator
+
+Use a dedicated test email domain and clearly synthetic names. Keep the administrator account separate from the other role tests. Confirm the API health and database readiness endpoints before starting.
+
+## 1. Public information and participation
+
+- Open the public landing page without signing in.
+- Confirm only published sittings, published agenda items, approved de-identified voices, Clerk-approved stakeholder summaries and published documents appear.
+- Confirm internal stakeholder comments, private voices, pending documents and protection-related concerns do not appear.
+- Register a synthetic child participant and confirm a generated login ID is issued.
+- Sign in, submit a voice contribution and confirm it appears only in the submitter's own list until reviewed.
+
+## 2. Coordinator review and safeguarding
+
+- Confirm the Coordinator can see the routine voice queue but not the restricted safeguarding queue contents mixed into routine triage.
+- Review a synthetic routine contribution, record a triage note and publish only an appropriately de-identified summary.
+- Confirm the public feed shows only the approved public projection.
+- Submit a synthetic protection-themed concern and confirm it is absent from routine review and public information.
+- Record a restricted review action and a simulated external referral using a clearly fictional organisation/reference.
+- Confirm the referral appears only in the restricted follow-up history and cannot be published or viewed by Stakeholders or Administrators.
+
+## 3. Delegate verification and account controls
+
+- Verify a synthetic child account as a delegate using a test election/appointment reference.
+- Confirm the role change is audited and the account gains formal Assembly permissions.
+- Confirm a public child cannot self-assign delegate or Speaker status.
+- Confirm an Administrator can provision official accounts and issue a one-time recovery token.
+- Verify profile edits, current-credential-verified password/passphrase changes, recovery-token expiry/single use and session revocation after recovery.
+- Confirm suspension, reactivation and role changes require authorised permissions and are audited.
+- Confirm the last active Administrator cannot be suspended or demoted.
+
+## 4. Assembly sitting, attendance and motions
+
+- Clerk creates a sitting and draft agenda/order paper.
+- Clerk publishes the sitting and agenda items.
+- Delegate and Speaker can view published Assembly information and check in only while the sitting is in progress.
+- Clerk opens the attendance register and sees the full roster; ordinary delegates see only their own attendance.
+- Clerk creates a motion and advances it through the configured workflow.
+- Delegate submits a debate request; Speaker approves/rejects requests and allocates speaking time within the allowed range.
+- Delegate/Speaker submits an amendment; authorised officials record an amendment decision.
+- Verified delegate casts one ballot while the sitting and motion are in the required state; duplicate voting is rejected.
+- Clerk records the outcome/resolution and minutes summary.
+- Confirm authorised users can access approved Assembly records and public users see only records explicitly published for public release.
+
+## 5. Committee workspace
+
+- Clerk creates a committee with an approved test mandate.
+- Clerk appoints only an active verified delegate or Speaker, with a test appointment reference.
+- Confirm one active chair per committee and no duplicate active membership.
+- Committee member can view their committee and submit a report/recommendation only for that committee.
+- Clerk schedules a meeting, publishes it, opens it, records a minutes summary and concludes it.
+- Clerk reviews and publishes a report.
+- Close the committee and confirm new appointments, meetings and reports are blocked; historical records remain readable to authorised members.
+- Reactivate the committee and confirm permitted workflows resume.
+
+## 6. Stakeholder response and public accountability
+
+- Clerk assigns an approved/sent resolution to an active Stakeholder account.
+- Confirm a draft resolution cannot be assigned.
+- Stakeholder sees only their own active assignments and submits an internal progress comment.
+- Stakeholder optionally submits a separate de-identified public summary.
+- Confirm the proposed summary is pending and is not public.
+- Clerk reviews the pending item, edits the public summary if needed and approves or rejects it.
+- Confirm only an approved summary appears on the public landing page; the internal comment remains restricted.
+- Confirm Stakeholder cannot read another organisation's assignments or updates.
+
+## 7. Official documents
+
+- Clerk creates a private upload intent and uploads a synthetic PDF.
+- Confirm file size/type/signature checks and server-side confirmation.
+- Confirm pending/private files are unavailable to public users and other unauthorised roles.
+- Clerk publishes an approved document.
+- Confirm authorised and public download flows issue short-lived signed URLs only for published documents.
+- Confirm an expired/invalid or unpublished document cannot be downloaded.
+
+## 8. Administrator Control Centre
+
+- Confirm overview totals and role counts are returned from live database aggregates.
+- Search/filter accounts and inspect account status/role.
+- Suspend/reactivate a synthetic account and perform a reasoned role change.
+- Confirm the Administrator can inspect audit events and search by action/entity.
+- Confirm Administrator access does not expose private child narratives or safeguarding disclosures.
+- Confirm a non-Administrator cannot access account administration or audit endpoints.
+
+## 9. Cross-cutting security, usability and recovery
+
+- Verify server-side role permissions; hiding a menu item alone is not accepted as access control.
+- Verify CSRF protection on every mutating authenticated request.
+- Verify session expiry, logout and session invalidation.
+- Verify validation errors, empty states, loading states and retry/refresh behavior.
+- Test mobile layouts at narrow phone widths and desktop layouts.
+- Test keyboard navigation, visible focus, labels, form errors and skip-to-content behavior.
+- Confirm all significant administrative and Assembly actions create audit records.
+- Confirm public pages and APIs do not expose private comments, account credentials, contact details or safeguarding content.
+
+## Exit criteria
+
+The coordinated test is complete only when:
+
+1. Every section above has a recorded pass/fail result.
+2. All critical and high-severity defects are fixed and retested.
+3. Database migrations are in sync with the repository.
+4. Render API and Vercel frontend are deployed from the same approved main revision.
+5. The institution has separately approved its standing orders, safeguarding protocol, privacy/retention notice, referral directory and operational responsibilities before real child onboarding or formal proceedings.
+
+Passing software tests does not itself confer institutional approval or legal certification.
