@@ -81,6 +81,7 @@ test("administrator account listing returns account-management fields only", asy
     if (sql.includes("FROM users") && sql.includes("ORDER BY created_at DESC")) {
       return { rows: [{ id: userId, full_name: "Test User", role: "coordinator", status: "active" }] };
     }
+    if (sql.includes("INSERT INTO audit_logs")) return { rows: [] };
     throw new Error("Unexpected direct query: " + sql);
   });
   await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
@@ -212,4 +213,18 @@ test("administrator cannot bypass formal delegate verification by changing a pub
     assert.equal(response.status, 409);
     assert.deepEqual(await response.json(), { error: "use_authorised_assembly_verification" });
   });
+});
+
+
+test("coordinator access to delegate-verification candidates is audit-logged",async()=>{
+ const pool=sessionPool("coordinator",undefined,async sql=>{
+  if(sql.includes("FROM users")&&sql.includes("role = 'public_child'"))return {rows:[{id:userId,full_name:"Test Child",age:14,school:"Test School",county:"Mombasa",sub_county:"Nyali",ward:"Kongowea"}]};
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  throw new Error("Unexpected direct query: "+sql);
+ });
+ await withServer(createApp({pool,fingerprintSecret:"a-test-fingerprint-secret-that-is-long-enough"}),async baseUrl=>{
+  const response=await fetch(baseUrl+"/auth/coordinator/delegates/candidates",{headers:{cookie}});
+  assert.equal(response.status,200);assert.equal((await response.json()).candidates.length,1);
+  assert.ok(pool.statements.length===0);
+ });
 });
