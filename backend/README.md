@@ -55,7 +55,7 @@ All authenticated routes below are mounted under `/auth`. Assembly Operations ro
 
 ### Authentication and accounts
 
-- `GET /public/information`, `GET /public/documents/:documentId/download` — anonymous read-only access to published sittings, published order-paper items and approved public PDFs only. Private, draft and pending-upload documents are never returned.
+- `GET /public/information`, `GET /public/documents/:documentId/download` — anonymous read-only access to de-identified published voices, published sittings/order-paper items and approved public PDFs only. Private, draft and pending-upload documents are never returned.
 - `POST /auth/register/child` — create an open-participation child account and return its generated login ID.
 - `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` — sign-in, session restoration and secure sign-out.
 - `GET /auth/profile`, `PATCH /auth/profile` — read/update the signed-in user's permitted profile fields.
