@@ -8,7 +8,7 @@ The `main` branch contains the current development implementation. The latest ac
 
 Implemented capabilities:
 
-- Child registration for open participation, official sign-in, secure sessions, CSRF protection and role-based access.
+- Child-chosen usernames and private passphrases for open participation, official email sign-in, secure sessions, CSRF protection and role-based access.
 - Self-service profiles and current-credential-verified password/passphrase changes.
 - Administrator provisioning of Clerk, Coordinator, Stakeholder and additional Administrator accounts.
 - Single-use, 30-minute credential recovery tokens issued by administrators and delivered out-of-band.
@@ -56,8 +56,8 @@ All authenticated routes below are mounted under `/auth`. Assembly Operations ro
 ### Authentication and accounts
 
 - `GET /public/information`, `GET /public/documents/:documentId/download` — anonymous read-only access to de-identified published voices, published sittings/order-paper items, Clerk-approved stakeholder summaries and approved public PDFs only. Private, draft and pending-upload documents are never returned.
-- `POST /auth/register/child` — create an open-participation child account and return its generated login ID.
-- `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` — sign-in, session restoration and secure sign-out.
+- `POST /auth/register/child` — create an open-participation child account and return the child-selected username.
+- `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` — child username/passphrase or official email/password sign-in, session restoration and secure sign-out.
 - `GET /auth/profile`, `PATCH /auth/profile` — read/update the signed-in user's permitted profile fields.
 - `POST /auth/credentials/change` — change the current password/passphrase after verifying the existing credential.
 - `POST /auth/credentials/recover` — redeem an administrator-issued, single-use recovery token. Successful recovery revokes all existing sessions.
