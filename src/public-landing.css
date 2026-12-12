@@ -33,7 +33,7 @@
 .public-privacy-note{margin:18px 0 0;padding:14px 16px;border-left:3px solid #bd9949;background:#fff;font:11px/1.7 Arial,sans-serif;color:#6f8092}
 @media(max-width:760px){.public-privacy{padding:58px 22px}.public-privacy-grid{grid-template-columns:1fr}}
 
-.public-live-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:20px}
+.public-live-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:20px}
 .public-live-panel{padding:19px;background:#fff;border:1px solid #e3eaf0;border-radius:5px;min-width:0}
 .public-live-heading{display:flex;align-items:center;gap:9px;color:#b58e39;margin-bottom:12px}
 .public-live-heading h3{margin:0;font:700 15px Georgia,serif;color:#254361}
