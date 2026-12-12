@@ -643,10 +643,12 @@ export function createOperationsRouter({ pool }) {
       }
       const result = await pool.query(
         `INSERT INTO stakeholder_assignments (resolution_id,stakeholder_id,organisation,granted_by)
-         VALUES ($1,$2,$3,$4)
+         SELECT r.id,$2,$3,$4 FROM resolutions r
+         WHERE r.id=$1 AND r.status IN ('approved','sent')
          RETURNING id,resolution_id,stakeholder_id,organisation,granted_at`,
         [params.data.resolutionId,body.data.stakeholderId,body.data.organisation,request.auth.user_id]
       );
+      if(!result.rowCount)return response.status(409).json({error:"approved_resolution_required"});
       await pool.query(
         "INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata) VALUES ($1,'stakeholder_assignment_created','stakeholder_assignment',$2,$3::jsonb)",
         [request.auth.user_id,result.rows[0].id,JSON.stringify({ organisation:body.data.organisation })]
