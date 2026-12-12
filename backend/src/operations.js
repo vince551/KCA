@@ -264,8 +264,8 @@ export function createOperationsRouter({ pool }) {
          FROM agenda_items ai
          JOIN sittings s ON s.id=ai.sitting_id
          LEFT JOIN motions m ON m.id=ai.linked_motion_id
-         WHERE ai.sitting_id=$1 AND s.status<>'draft'
-           AND ($2::boolean OR ai.status='published')
+         WHERE ai.sitting_id=$1
+           AND ($2::boolean OR (s.status<>'draft' AND ai.status='published'))
          ORDER BY ai.item_number`,
         [params.data.sittingId,canManage]
       );
