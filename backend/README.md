@@ -5,7 +5,7 @@
 The API is deployed on Render and uses PostgreSQL on Neon. The React client is connected to the authentication and Assembly Operations APIs. The platform identity is MCCeAS — Mombasa County Children E-Assembly — with Sauti Yetu as its digital experience.
 
 Implemented API capabilities include:
-- Child and authorised-official sign-in, session restoration, secure logout and CSRF protection.
+- Child and authorised-official sign-in, session restoration, secure logout, CSRF protection, self-service profile updates and current-credential-verified password/passphrase changes.
 - Child self-registration for open participation; this does not grant delegate or voting privileges.
 - Role-based access control, administrator account management, audit trail and first-administrator provisioning.
 - Private voice submissions, coordinator triage, escalation and de-identified publication.
@@ -213,7 +213,7 @@ Treat applied migration files as immutable. Make schema changes in a new, sequen
 
 ## Not yet implemented
 
-The platform currently provides child registration and login, session and CSRF controls, role-based permissions, administrator account controls, coordinator delegate verification, voice review and safeguarding separation, Assembly sittings, motions, voting, attendance, debate requests, amendments, resolutions, stakeholder referrals and response tracking. Remaining work includes self-service profile/password recovery, full document and agenda management, operational audit and accessibility hardening, formal privacy/retention and safeguarding procedures, independent security review, and confirmation of institutional standing orders. The Render API and Neon database referenced in this project are development resources. Do not connect real child data or use this platform for official proceedings until operational governance, safeguarding, privacy, security and institutional approvals are in place.
+The platform currently provides child registration and login, session and CSRF controls, role-based permissions, administrator account controls, coordinator delegate verification, voice review and safeguarding separation, Assembly sittings, motions, voting, attendance, debate requests, amendments, resolutions, stakeholder referrals and response tracking. Remaining work includes account recovery when the current credential is unavailable, full document and agenda management, operational audit and accessibility hardening, formal privacy/retention and safeguarding procedures, independent security review, and confirmation of institutional standing orders. The Render API and Neon database referenced in this project are development resources. Do not connect real child data or use this platform for official proceedings until operational governance, safeguarding, privacy, security and institutional approvals are in place.
 
 
 ## One-time initial administrator provisioning
