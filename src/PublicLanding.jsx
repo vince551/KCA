@@ -69,7 +69,7 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
       </section>
 
       <section className="public-updates" id="updates">
-        <div className="public-section-heading"><div><div className="public-eyebrow">STAY INFORMED</div><h2>Assembly information & updates</h2></div><span className="public-preview-label">PUBLIC INFORMATION</span></div>
+        <div className="public-section-heading"><div><div className="public-eyebrow">STAY INFORMED</div><h2>Assembly information & updates</h2></div><span className="public-info-label">PUBLIC INFORMATION</span></div>
         <div className="public-update-grid">
           <article className="public-update-card"><span className="public-update-icon"><CalendarDays size={20}/></span><div><small>ASSEMBLY CALENDAR</small><h3>Upcoming sittings and activities</h3><p>Access the Assembly calendar and check the status of published activities.</p></div><button onClick={onEnterWorkspace}>Open calendar <ChevronRight size={16}/></button></article>
           <article className="public-update-card"><span className="public-update-icon"><FileText size={20}/></span><div><small>PUBLIC RECORDS</small><h3>Documents and Assembly records</h3><p>Find approved public documents, reports and records when they are published.</p></div><button onClick={onEnterWorkspace}>Explore records <ChevronRight size={16}/></button></article>
