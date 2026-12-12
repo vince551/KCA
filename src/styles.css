@@ -580,3 +580,10 @@ input,textarea,select{accent-color:#0757ad}
 .ops-agenda-form input{min-width:0;width:100%;border:1px solid #dfe7ee;border-radius:4px;padding:9px;background:#fff;color:#30465d;font:10px Arial,sans-serif}
 .ops-agenda-form .button{font-size:9px;padding:8px}
 @media(max-width:650px){.ops-agenda-form{grid-template-columns:1fr 80px}.ops-agenda-form .button{grid-column:1/-1}.ops-agenda-item{align-items:flex-start;flex-direction:column}}
+
+.ops-document{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-top:1px solid #e9eef3}
+.ops-document>div{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ops-document b{font-size:11px;color:#35516e;overflow-wrap:anywhere}
+.ops-document small{font-size:9px;color:#8091a1}
+.ops-document .button{flex-shrink:0;font-size:9px;padding:7px 10px}
+@media(max-width:650px){.ops-document{align-items:flex-start;flex-direction:column}.ops-document .button{width:100%}}
