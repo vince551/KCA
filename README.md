@@ -40,11 +40,11 @@ See [backend/README.md](backend/README.md) for API configuration, migrations, en
 
 ## Operational readiness
 
-The platform now includes account authentication and recovery, child registration, self-service profiles, official account provisioning, role-based administration, voice submission and review, restricted safeguarding routing, sitting agendas and attendance, debate and amendment workflows, delegate voting controls, resolution recording, private official PDF storage and stakeholder assignment/update endpoints.
+The platform now includes account authentication and recovery, child registration, self-service profiles, official account provisioning, role-based administration, voice submission and de-identified public information, restricted safeguarding review and referral tracking, sitting agendas and attendance, committee appointments/meetings/reports, debate and amendment workflows, delegate voting controls, resolution recording, private official PDF storage and stakeholder assignment/update endpoints.
 
 A deployed feature is not, by itself, proof that the institution has adopted a procedure or that a real-world service is ready. Before onboarding real children or conducting official proceedings, MCCeAS operators must approve the applicable standing orders, safeguarding referral protocol, privacy notice, retention and deletion schedule, incident response process, accessibility requirements and stakeholder service commitments. Independent security and privacy review is required. Do not enter real children's personal information or safeguarding disclosures during development or testing.
 
-The platform does not invent quorum or majority rules, certify an Assembly appointment, provide emergency child-protection services, or compel a stakeholder response. Authorised personnel must act under the applicable governance and safeguarding procedures.
+The platform does not invent quorum or majority rules, certify an Assembly appointment, provide emergency child-protection services, automatically transmit safeguarding referrals to external agencies, or compel stakeholder responses. It records referral details only after an authorised person has made the external referral under the approved local protocol. Authorised personnel must act under the applicable governance and safeguarding procedures.
 
 ## Project identity
 
