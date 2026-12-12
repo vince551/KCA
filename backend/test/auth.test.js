@@ -237,3 +237,27 @@ test("administrator can issue a short-lived one-time recovery token for another 
   assert.equal(response.status,201);const data=await response.json();assert.ok(data.recoveryToken);assert.ok(data.expiresAt);assert.equal(Buffer.from(tokenHash).toString("hex"),createHash("sha256").update(data.recoveryToken).digest("hex"));assert.equal(audited,true);
  });
 });
+
+
+test("administrator can provision an official account with an out-of-band first-login token",async()=>{
+ const adminId="6d2a1908-7654-4321-8abc-1234567890ab",targetId="7d2a1908-7654-4321-8abc-1234567890ab",sessionToken="official-create-session",csrf="official-create-csrf";
+ const csrfHash=createHash("sha256").update(csrf).digest();let created=false,recoveryStored=false,audited=false;
+ const pool={
+  async query(sql){
+   if(sql.includes("FROM auth_sessions s"))return {rows:[{session_id:"admin-session",user_id:adminId,csrf_token_hash:csrfHash,expires_at:new Date(Date.now()+60000),role:"admin",status:"active",full_name:"Admin"}]};
+   if(sql.includes("UPDATE auth_sessions SET last_seen_at"))return {rows:[]};
+   throw new Error("Unexpected account provisioning query: "+sql);
+  },
+  async connect(){return {async query(sql,params=[]){
+   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+   if(sql.includes("INSERT INTO users (full_name,role,status,email_normalized,password_hash,organisation)")){created=true;assert.equal(params[1],"coordinator");assert.equal(params[2],"coord@example.org");return {rowCount:1,rows:[{id:targetId,full_name:params[0],role:"coordinator",status:"active",email_normalized:params[2],organisation:params[4]}]};}
+   if(sql.includes("INSERT INTO credential_recovery_tokens")){recoveryStored=true;assert.equal(params[0],targetId);return {rows:[]};}
+   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+   throw new Error("Unexpected transaction query: "+sql);
+  },release(){}};}
+ };
+ await withServer(createApp({pool,fingerprintSecret:"a-test-fingerprint-secret-that-is-long-enough"}),async base=>{
+  const response=await fetch(base+"/auth/admin/accounts",{method:"POST",headers:{cookie:"sauti_yetu_session="+sessionToken,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({fullName:"Assembly Coordinator",email:"Coord@Example.org",role:"coordinator",organisation:"Mombasa County",reason:"Appointment confirmed by the Assembly Secretariat"})});
+  assert.equal(response.status,201);const data=await response.json();assert.equal(data.account.id,targetId);assert.ok(data.recoveryToken);assert.equal(created,true);assert.equal(recoveryStored,true);assert.equal(audited,true);
+ });
+});
