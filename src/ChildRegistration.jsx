@@ -4,7 +4,7 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-a
 
 export default function ChildRegistration({ onClose, notify }) {
   const [form, setForm] = useState({
-    childName: '', age: '', school: '', subCounty: '', ward: '', gender: '', passphrase: ''
+    childName: '', username: '', age: '', school: '', subCounty: '', ward: '', gender: '', passphrase: ''
   });
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
@@ -29,7 +29,7 @@ export default function ChildRegistration({ onClose, notify }) {
       if (!response.ok) {
         const messages = {
           invalid_registration: 'Check the details and passphrase, then try again.',
-          application_already_exists: 'An account with these details already exists. Try signing in.',
+          username_unavailable: 'That username is already taken. Choose another one.',
           registration_rate_limited: 'Too many attempts. Please try again later.'
         };
         throw new Error(messages[data.error] || 'Account registration is unavailable. Please try again later.');
@@ -49,7 +49,7 @@ export default function ChildRegistration({ onClose, notify }) {
       <div className="eyebrow">ACCOUNT CREATED</div>
       <h2>Your Sauti Yetu account is ready.</h2>
       <p className="muted">You can now sign in and take part in open child participation. This account does not make you an elected or verified Assembly delegate.</p>
-      <div className="form-note"><b>Your child login ID</b><br/><strong>{result.loginId}</strong><br/>Save this ID privately. You will need it with your passphrase to sign in.</div>
+      <div className="form-note"><b>Your username</b><br/><strong>{result.username}</strong><br/>Use this username and your private passphrase whenever you sign in.</div>
       <p className="footnote">Do not share your passphrase or post personal information in public forums.</p>
       <button className="button button-primary full" onClick={() => { notify('Your participation account has been created.'); onClose(); }}>Close</button>
     </div>
@@ -65,6 +65,7 @@ export default function ChildRegistration({ onClose, notify }) {
       <form onSubmit={submit}>
         <label>Your name or chosen display name</label>
         <input name="childName" value={form.childName} onChange={update} minLength="2" maxLength="160" required />
+        <label>Choose a username</label><input name="username" value={form.username} onChange={update} minLength="3" maxLength="24" pattern="[a-zA-Z][a-zA-Z0-9_.]*" autoComplete="username" required/><p className="footnote">3–24 characters. Start with a letter; use letters, numbers, dots or underscores.</p>
         <div className="register-grid">
           <div><label>Age</label><input name="age" type="number" min="5" max="17" value={form.age} onChange={update} required /></div>
           <div><label>Gender (optional)</label><select name="gender" value={form.gender} onChange={update}><option value="">Prefer not to say</option><option>Female</option><option>Male</option><option>Other</option></select></div>
