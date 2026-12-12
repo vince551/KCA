@@ -331,6 +331,42 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     q: z.string().trim().max(100).optional().default("")
   });
 
+  router.get("/admin/summary", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "accounts:manage")) return;
+    try {
+      const [totals, roleCounts, recent] = await Promise.all([
+        pool.query(
+          `SELECT count(*)::int AS total,
+                  count(*) FILTER (WHERE status = 'active')::int AS active,
+                  count(*) FILTER (WHERE status = 'suspended')::int AS suspended,
+                  count(*) FILTER (WHERE status = 'pending')::int AS pending
+           FROM users`
+        ),
+        pool.query(
+          `SELECT role, count(*)::int AS count
+           FROM users
+           GROUP BY role
+           ORDER BY role`
+        ),
+        pool.query(
+          `SELECT a.id, a.action, a.entity_type, a.created_at,
+                  u.full_name AS actor_name
+           FROM audit_logs a
+           LEFT JOIN users u ON u.id = a.actor_user_id
+           ORDER BY a.created_at DESC
+           LIMIT 8`
+        )
+      ]);
+      return response.json({
+        summary: totals.rows[0],
+        roles: roleCounts.rows,
+        recentEvents: recent.rows
+      });
+    } catch {
+      return response.status(503).json({ error: "admin_summary_unavailable" });
+    }
+  });
+
   router.get("/admin/audit", async (request, response) => {
     if (!requirePermissionForRoute(request, response, "audit:read")) return;
     const filters = z.object({
