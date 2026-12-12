@@ -84,7 +84,7 @@ export async function configureBucketCors(origins = []) {
   const stringToSign=["AWS4-HMAC-SHA256",amzDate,scope,sha256(canonicalRequest)].join("\n");
   const signature=hmac(signingKey(secretKey,date,region),stringToSign,"hex");
   const authorization="AWS4-HMAC-SHA256 Credential="+accessKey+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+signature;
-  const response=await fetch(base.origin+canonicalUri+"?cors=",{method:"PUT",headers:{"content-type":"application/xml","x-amz-date":amzDate,"x-amz-content-sha256":payloadHash,authorization},body:xml});
+  const response=await fetch(base.origin+canonicalUri+"?cors=",{method:"PUT",headers:{"content-type":"application/xml","content-md5":contentMd5,"x-amz-date":amzDate,"x-amz-content-sha256":payloadHash,authorization},body:xml});
   if (!response.ok) throw new Error("storage_cors_configuration_failed");
   return true;
 }
