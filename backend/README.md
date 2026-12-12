@@ -74,7 +74,7 @@ Delegate and Speaker accounts are not created through the official-account provi
 
 - `GET/POST /voices` — read the de-identified published voice feed/own submissions and submit a private contribution.
 - `GET /review/voices`, `PATCH /review/voices/:voiceId` — coordinator review, triage, escalation and controlled publication.
-- `GET /review/safeguarding` — separate restricted protection-related review queue; these submissions cannot be published.
+- `GET /review/safeguarding`, `PATCH /review/safeguarding/:voiceId`, `GET /review/safeguarding/history`, `PATCH /safeguarding-referrals/:referralId/status` — restricted safeguarding review, recording of external referral details and follow-up tracking. These routes do not transmit referrals to external agencies; approved local procedures and trained personnel remain essential.
 - `GET/POST /sittings`, `PATCH /sittings/:sittingId/status` — Clerk sitting management.
 - `GET/POST /sittings/:sittingId/agenda`, `PATCH /agenda/:itemId` — ordered agenda items, private drafts and controlled publication.
 - `GET/POST /sittings/:sittingId/attendance` — delegate/Speaker self-check-in and authorised Clerk attendance register.
@@ -114,9 +114,9 @@ Current migrations:
 7. `0007_voice_triage_metadata.sql` — voice triage metadata and de-identified public projection.
 8. `0008_sitting_agenda.sql` — ordered sitting agenda items.
 9. `0009_official_documents.sql` — private official document metadata and object keys.
-10. `0010_credential_recovery.sql` — hashed, expiring one-time recovery tokens.
+10. `0010_credential_recovery.sql` — hashed, expiring one-time recovery tokens.\n11. `0011_safeguarding_referrals.sql` — restricted referral records and a public projection that excludes protection-themed concerns.
 
-Migrations 0001–0010 are applied and recorded in the Neon development database migration ledger. The current Neon database and Render API are development resources, not an approved production environment.
+Migrations 0001–0011 are applied and recorded in the Neon development database migration ledger. The current Neon database and Render API are development resources, not an approved production environment.
 
 Run migrations only against a confirmed development database:
 
