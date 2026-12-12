@@ -128,6 +128,7 @@ export function createOperationsRouter({ pool }) {
          WHERE theme='protection' AND status <> 'referred_to_safeguarding'
          ORDER BY created_at ASC LIMIT 100`
       );
+      await audit(pool,request.auth.user_id,"safeguarding_queue_accessed","safeguarding_queue",null,{returned_count:result.rows.length});
       return response.json({ referrals: result.rows });
     } catch {
       return response.status(503).json({ error: "safeguarding_queue_unavailable" });
@@ -624,6 +625,7 @@ export function createOperationsRouter({ pool }) {
          ORDER BY sa.joined_at ASC`,
         [params.data.sittingId, manager, request.auth.user_id]
       );
+      if(manager) await audit(pool,request.auth.user_id,"assembly_attendance_register_accessed","sitting",params.data.sittingId,{returned_count:result.rows.length});
       return response.json({ attendance: result.rows });
     } catch {
       return response.status(503).json({ error: "attendance_unavailable" });
@@ -929,6 +931,7 @@ export function createOperationsRouter({ pool }) {
       );
       if (!found.rowCount) return response.status(404).json({error:"document_not_found"});
       const signed=presignObject({method:"GET",objectKey:found.rows[0].object_key,expiresIn:300});
+      await audit(pool,request.auth.user_id,"official_document_download_link_issued","official_document",found.rows[0].id,{});
       return response.json({download:{url:signed.url,expiresAt:signed.expiresAt},document:{id:found.rows[0].id,title:found.rows[0].title,fileName:found.rows[0].original_filename}});
     } catch(error) {
       if (error?.message==="storage_not_configured") return response.status(503).json({error:"document_storage_not_configured"});
