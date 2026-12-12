@@ -570,3 +570,13 @@ input,textarea,select{accent-color:#0757ad}
 .profile-security-note{grid-column:1/-1;display:flex;align-items:flex-start;gap:8px;font:10px/1.6 Arial,sans-serif;color:#7d8e9e;margin:0}
 .profile-security-note svg{flex-shrink:0;color:#bd9949}
 @media(max-width:760px){.profile-centre{grid-template-columns:1fr}.profile-panel{padding:16px}.profile-grid{grid-template-columns:1fr 1fr}}
+
+.ops-agenda{margin-top:12px;padding:12px;background:#fbfcfe;border:1px solid #e4ebf2;border-radius:5px;display:flex;flex-direction:column;gap:9px}
+.ops-agenda>strong{font-size:10px;color:#35516e}
+.ops-agenda-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid #e9eef3;font-size:10px;color:#62778c}
+.ops-agenda-item b{color:#bd9949}
+.ops-agenda-item .button{padding:6px 9px;font-size:9px;flex-shrink:0}
+.ops-agenda-form{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:7px;padding-top:8px;border-top:1px solid #e9eef3}
+.ops-agenda-form input{min-width:0;width:100%;border:1px solid #dfe7ee;border-radius:4px;padding:9px;background:#fff;color:#30465d;font:10px Arial,sans-serif}
+.ops-agenda-form .button{font-size:9px;padding:8px}
+@media(max-width:650px){.ops-agenda-form{grid-template-columns:1fr 80px}.ops-agenda-form .button{grid-column:1/-1}.ops-agenda-item{align-items:flex-start;flex-direction:column}}
