@@ -215,7 +215,7 @@ function App() {
         {active === 'Administration' && <AdminConsole csrfToken={csrfToken} notify={notify}/>}
         {active === 'My Profile' && <ProfileCentre role={accountRole} csrfToken={csrfToken} notify={notify} onProfileUpdate={setName}/>}
         {active === 'Committee Workspace' && <CommitteeWorkspace role={accountRole} csrfToken={csrfToken} notify={notify}/>}
-        {['Voices & Feedback','Voice Review & Fast-Track','Safeguarding Referrals','Assembly Operations','Committee Workspace','Stakeholder Response','Official Documents'].includes(active) && <OperationsCentre section={active} role={accountRole} csrfToken={csrfToken} notify={notify}/>}
+        {['Voices & Feedback','Voice Review & Fast-Track','Safeguarding Referrals','Assembly Operations','Stakeholder Response','Official Documents'].includes(active) && <OperationsCentre section={active} role={accountRole} csrfToken={csrfToken} notify={notify}/>}
 
         <footer className="main-footer"><div><b>MCCeAS</b> · Mombasa County Children E-Assembly</div><div>Children’s participation. Shared responsibility. <span>© 2026</span></div></footer>
       </div>
