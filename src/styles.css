@@ -587,3 +587,10 @@ input,textarea,select{accent-color:#0757ad}
 .ops-document small{font-size:9px;color:#8091a1}
 .ops-document .button{flex-shrink:0;font-size:9px;padding:7px 10px}
 @media(max-width:650px){.ops-document{align-items:flex-start;flex-direction:column}.ops-document .button{width:100%}}
+
+
+/* Keyboard and reduced-motion accessibility */
+.skip-link{position:fixed;z-index:3000;top:-60px;left:16px;padding:11px 15px;background:#18385f;color:#fff;border-radius:4px;font:700 12px Arial,sans-serif;box-shadow:0 4px 18px rgba(10,25,45,.2)}
+.skip-link:focus{top:14px}
+:focus-visible{outline:3px solid #bd9949!important;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){html:focus-within{scroll-behavior:auto}.app-shell *,.app-shell *::before,.app-shell *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
