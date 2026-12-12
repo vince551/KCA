@@ -3,6 +3,7 @@ import argon2 from "argon2";
 import express from "express";
 import { z } from "zod";
 import { getPermissions, hasPermission } from "./authorization.js";
+import { createOperationsRouter } from "./operations.js";
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(3).max(200),
@@ -740,6 +741,8 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       return response.status(503).json({ error: "authentication_unavailable" });
     }
   });
+
+  router.use("/operations", createOperationsRouter({ pool }));
 
   return router;
 }
