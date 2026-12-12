@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { presignObject } from "../src/storage.js";
+import { presignObject, configureBucketCors } from "../src/storage.js";
 
 test("private object storage presigns bounded PUT and GET requests",()=>{
  const previous={...process.env};
@@ -35,6 +35,27 @@ test("private object storage refuses to sign without configured credentials",()=
   for(const key of keys)delete process.env[key];
   assert.throws(()=>presignObject({objectKey:"official/test.pdf"}),/storage_not_configured/);
  } finally {
+  for(const key of keys){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}
+ }
+});
+
+
+test("private storage CORS is restricted to explicit approved origins",async()=>{
+ const keys=["AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","AWS_ENDPOINT_URL_S3","AWS_REGION","AWS_S3_BUCKET"];
+ const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
+ const oldFetch=global.fetch;let captured=null;
+ for(const [key,value] of Object.entries({AWS_ACCESS_KEY_ID:"test-access",AWS_SECRET_ACCESS_KEY:"test-secret",AWS_ENDPOINT_URL_S3:"https://storage.example.test",AWS_REGION:"eu-central-1",AWS_S3_BUCKET:"mcceas-official-records"}))process.env[key]=value;
+ global.fetch=async(url,options)=>{captured={url:String(url),options};return {ok:true};};
+ try{
+  assert.equal(await configureBucketCors(["https://ncceas-naipar.vercel.app","http://localhost:5173"]),true);
+  assert.equal(captured.options.method,"PUT");
+  assert.match(captured.url,/mcceas-official-records\?cors=$/);
+  assert.match(captured.options.headers.authorization,/Signature=[a-f0-9]{64}/);
+  assert.match(captured.options.body,/https:\/\/ncceas-naipar\.vercel\.app/);
+  assert.match(captured.options.body,/http:\/\/localhost:5173/);
+  assert.doesNotMatch(captured.options.body,/<AllowedOrigin>\*<\/AllowedOrigin>/);
+ }finally{
+  global.fetch=oldFetch;
   for(const key of keys){if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];}
  }
 });
