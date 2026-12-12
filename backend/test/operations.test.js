@@ -79,9 +79,10 @@ test("protection-related contributions are separated from routine coordinator re
   assert.equal(normal.status,200);
   const restricted=await fetch(base+"/auth/operations/review/safeguarding",{headers:{cookie}});
   assert.equal(restricted.status,200);
-  assert.equal(seen.length,2);
+  assert.equal(seen.length,3);
   assert.match(seen[0],/theme <> 'protection'/);
   assert.match(seen[1],/theme='protection'/);
+  assert.match(seen[2],/INSERT INTO audit_logs/);
  });
 });
 
@@ -130,6 +131,7 @@ test("Clerk attendance register returns the full sitting roster",async()=>{
  const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let paramsSeen;
  const pool=poolFor("clerk",async(sql,params)=>{
   if(sql.includes("FROM sitting_attendance sa")){paramsSeen=params;return {rows:[{user_id:userId,full_name:"Test delegate",role:"delegate",joined_at:new Date(),left_at:null}]};}
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
