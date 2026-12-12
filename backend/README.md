@@ -4,7 +4,7 @@
 
 The repository began as a React 18 + Vite frontend demonstration. The workspace sign-in is now connected to the API: child/delegate accounts use their generated Sauti Yetu login ID and passphrase, while authorised adult roles use work email and password. Session restoration, CSRF-token rotation and logout are wired to the API. Child self-registration creates an active public-participation account; this does not grant delegate or voting privileges. Assembly operations, live attendance, binding voting, public proposal persistence and stakeholder messaging remain prototype-only.
 
-The repository includes an Express API with liveness/readiness endpoints, PostgreSQL pool support, environment validation, security headers, CORS allowlisting, Argon2id authentication and automated tests. Five SQL migrations are now checked in; migration 0005 removes the obsolete requirement for a guardian-phone lookup hash on child accounts. The Neon development database and Render development API must be brought up to migration 0005 before child registration can succeed. This remains a development foundation, not a production-ready child-services platform.
+The repository includes an Express API with liveness/readiness endpoints, PostgreSQL pool support, environment validation, security headers, CORS allowlisting, Argon2id authentication and automated tests. Six SQL migrations are checked in; migration 0005 removes the obsolete requirement for a guardian-phone lookup hash on child accounts and migration 0006 aligns speaker accounts with child credential handling. The Neon development database and Render development API must be brought up to migration 0005 before child registration can succeed. This remains a development foundation, not a production-ready child-services platform.
 
 ## Architecture decision
 
@@ -50,7 +50,7 @@ Use UUIDs for externally exposed record identifiers. Foreign keys use restrictiv
 - Sessions have an eight-hour absolute lifetime and a 30-minute idle timeout. Login attempts are counted by keyed account/network fingerprints; configure `AUTH_FINGERPRINT_SECRET` to a random secret of at least 32 characters in the API environment.
 - Login failures use a generic response. Pending, suspended, and archived accounts cannot sign in.
 
-This is an authentication and limited account-lifecycle foundation, not a complete production system. Password recovery, delegate promotion, adult email verification, general admin account management and the wider Assembly API remain outstanding. Frontend login does not make the sample motions, votes, forums or records live. Do not enter real child records until the database migration, deployment configuration, privacy notice, safeguarding controls and operational procedures have been independently reviewed.
+This is an authentication and limited account-lifecycle foundation, not a complete production system. Password recovery, adult email verification and the wider Assembly API remain outstanding. Administrator account listing, status management, role management and audit-trail reading are implemented as development capabilities and still require full operational and security testing. Frontend login does not make the sample motions, votes, forums or records live. Do not enter real child records until the database migration, deployment configuration, privacy notice, safeguarding controls and operational procedures have been independently reviewed.
 
 ### Child and delegate accounts
 
@@ -114,7 +114,8 @@ Current coordinator/admin routes:
 - `POST /auth/coordinator/delegates/:userId/verify` — promote an active public-child account to delegate with an election/appointment reference and audit record.
 - `GET /auth/admin/accounts` — filtered account listing for authorised administrators.
 - `PATCH /auth/admin/accounts/:userId/status` — suspend/reactivate an account with an audit record; the final active administrator cannot be suspended.
-- `PATCH /auth/admin/accounts/:userId/role` — change an official account role with a reason and audit record. It rejects cross-family credential changes and blocks direct public-child-to-delegate/speaker promotion; delegate verification uses the coordinator route.
+- `PATCH /auth/admin/accounts/:userId/role` — change an eligible account role with a reason and audit record. It rejects cross-family credential changes and blocks direct public-child-to-delegate/speaker promotion; delegate verification uses the coordinator route.
+- `GET /auth/admin/audit?q=&limit=` — read the newest audit events, optionally filtered by action or actor name/email. The limit is restricted to 1–100 events and access requires `audit:read`.
 
 The registry is the policy source for new API modules. Each protected route must apply the relevant server middleware and enforce record-level ownership or assignment scope in its database query. Hiding a menu item is only a usability measure, never the security boundary. Operational endpoints for votes, sittings, stakeholder updates, delegate verification and admin management are not yet implemented; permissions listed for those future modules do not mean those workflows are live.
 
