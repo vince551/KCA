@@ -102,7 +102,7 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
         <h2>What information does the platform use?</h2>
         <div className="public-privacy-grid">
           <article><h3>Participation accounts</h3><p>Account name or display name, age, school and county location details are used to support participation. Gender is optional. Child login credentials are stored as secure hashes, not readable passwords.</p></article>
-          <article><h3>Voices and follow-up</h3><p>Contributions, review decisions, referrals and stakeholder responses are used to track issues and institutional follow-up. Public summaries are de-identified; safeguarding disclosures are excluded from publication.</p></article>
+          <article><h3>Voices and follow-up</h3><p>Contributions, review decisions, referrals and stakeholder responses are used to track issues and institutional follow-up. Stakeholder comments remain restricted; only a separate de-identified summary approved by a Clerk is published. Safeguarding disclosures are never published.</p></article>
           <article><h3>Formal Assembly records</h3><p>Verified delegate attendance, motions, voting records, resolutions and approved documents are restricted to the roles authorised to access them. Official actions are recorded in an audit trail.</p></article>
         </div>
         <p className="public-privacy-note">A formal privacy notice, retention periods, access and correction process, complaint route and responsible data-protection contacts must be approved by the institution before real children’s information is collected. This information page is not a substitute for that approved policy.</p>
