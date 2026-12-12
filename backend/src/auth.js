@@ -136,7 +136,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     subCounty: z.string().trim().min(2).max(100),
     ward: z.string().trim().min(2).max(100),
     gender: z.string().trim().max(40).optional().default(""),
-    passphrase: z.string().min(12).max(128)
+    passphrase: z.string().min(8).max(128)
   });
 
   router.post("/register/child", async (request, response) => {
