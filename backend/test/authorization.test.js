@@ -5,7 +5,7 @@ import { getPermissions, hasPermission, requirePermission } from "../src/authori
 test("public child access is limited to public participation capabilities", () => {
   assert.deepEqual(getPermissions("public_child"), [
     "workspace:read", "forums:read", "proposals:read", "proposals:create",
-    "profile:read_own"
+    "profile:read_own", "documents:read"
   ]);
   assert.equal(hasPermission("public_child", "votes:cast"), false);
   assert.equal(hasPermission("public_child", "assembly:read"), false);
@@ -21,6 +21,7 @@ test("Assembly and operational roles receive only their assigned capabilities", 
   assert.equal(hasPermission("coordinator", "votes:cast"), false);
   assert.equal(hasPermission("stakeholder", "stakeholder:updates:create"), true);
   assert.equal(hasPermission("stakeholder", "profile:read_own"), true);
+  assert.equal(hasPermission("stakeholder", "documents:read"), true);
   assert.equal(hasPermission("admin", "roles:manage"), true);
   assert.equal(hasPermission("admin", "children:review"), false);
 });
