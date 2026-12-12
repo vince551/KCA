@@ -18,7 +18,7 @@ export default function ProfileCentre({role,csrfToken,notify}){
  const update=(key,value)=>setProfile(p=>({...p,[key]:value}));
  const save=async e=>{e.preventDefault();setSaving(true);setError("");try{
   const fields=child?["fullName","school","subCounty","ward","gender"]:["fullName","organisation"];
-  const body=Object.fromEntries(fields.filter(k=>profile[k]!==null&&profile[k]!==undefined).map(k=>[k,profile[k]]));
+  const body=child?{fullName:profile.full_name,school:profile.school,subCounty:profile.sub_county,ward:profile.ward,gender:profile.gender}:{fullName:profile.full_name,organisation:profile.organisation};
   const data=await call("/profile",{method:"PATCH",body:JSON.stringify(body)});setProfile(data.profile);notify("Your profile has been updated.");
  }catch(e){setError(e.message);}finally{setSaving(false);}};
  const changeCredential=async e=>{e.preventDefault();setError("");
@@ -35,7 +35,7 @@ export default function ProfileCentre({role,csrfToken,notify}){
   <section className="profile-panel">
    <div className="profile-panel-heading"><UserRound size={19}/><div><h2>Account information</h2><p>Review and update the information associated with your account.</p></div></div>
    <form className="profile-form" onSubmit={save}>
-    <label>Full name<input value={profile.full_name||""} onChange={e=>update("full_name",e.target.value)} onBlur={e=>update("fullName",e.target.value)} required minLength={2} maxLength={160}/></label>
+    <label>Full name<input value={profile.full_name||""} onChange={e=>update("full_name",e.target.value)} required minLength={2} maxLength={160}/></label>
     {child?<><label>School<input value={profile.school||""} onChange={e=>update("school",e.target.value)} maxLength={200}/></label><div className="profile-grid"><label>Sub-county<input value={profile.sub_county||""} onChange={e=>update("sub_county",e.target.value)} /></label><label>Ward<input value={profile.ward||""} onChange={e=>update("ward",e.target.value)}/></label></div><label>Gender (optional)<input value={profile.gender||""} onChange={e=>update("gender",e.target.value)} maxLength={40}/></label></>:<label>Organisation<input value={profile.organisation||""} onChange={e=>update("organisation",e.target.value)} maxLength={200}/></label>}
     <div className="profile-readonly"><span>Account role</span><b>{(profile.role||"").replaceAll("_"," ")}</b>{profile.email_normalized&&<><span>Sign-in email</span><b>{profile.email_normalized}</b></>}<span>Account created</span><b>{new Date(profile.created_at).toLocaleDateString()}</b></div>
     {error&&<p className="profile-error" role="alert">{error}</p>}
