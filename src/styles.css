@@ -630,3 +630,7 @@ input,textarea,select{accent-color:#0757ad}
 .committee-report .ops-actions{margin-top:5px}
 .committee-workspace .panel>h3{display:flex;align-items:center;gap:8px}
 @media(max-width:760px){.committee-grid{grid-template-columns:1fr}.committee-intro{padding:14px}}
+
+.ops-record>label{display:flex;flex-direction:column;gap:6px;margin:9px 0;font:700 10px Arial,sans-serif;color:#65788b}
+.ops-record>label input,.ops-record>label textarea{width:100%;min-width:0;padding:10px;border:1px solid #dfe7ee;border-radius:4px;background:#fff;color:#344b63;font:11px/1.5 Arial,sans-serif}
+.ops-record>label textarea{resize:vertical}
