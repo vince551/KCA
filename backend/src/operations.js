@@ -1215,7 +1215,7 @@ export function createOperationsRouter({ pool }) {
   router.patch("/committee-meetings/:meetingId/status",async(request,response)=>{
     if(!allowed(request,response,"committees:manage"))return;
     const params=z.object({meetingId:uuid}).safeParse(request.params);
-    const body=z.object({status:z.enum(["published","in_progress","concluded","cancelled"]),minutesSummary:z.string().trim().max(8000).optional()}).strict().safeParse(request.body);
+    const body=z.object({status:z.enum(["published","in_progress","concluded","cancelled"]),minutesSummary:z.string().trim().min(10).max(8000).optional()}).strict().refine(value=>value.status!=="concluded"||Boolean(value.minutesSummary)).safeParse(request.body);
     if(!params.success||!body.success)return response.status(400).json({error:"invalid_committee_meeting_status"});
     try{
       const current=await pool.query("SELECT id,status FROM committee_meetings WHERE id=$1",[params.data.meetingId]);
