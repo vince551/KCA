@@ -82,7 +82,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
            FROM public_concern_summary ORDER BY created_at DESC LIMIT 10`
         ),
         pool.query(
-          `SELECT d.id,d.title,d.document_type,d.original_filename,d.byte_size,d.published_at,
+          `SELECT d.id,d.title,d.document_type,d.byte_size,d.published_at,
                   s.title AS sitting_title
            FROM official_documents d LEFT JOIN sittings s ON s.id=d.sitting_id
            WHERE d.status='available' AND d.visibility='published'
@@ -106,7 +106,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
       );
       if (!result.rowCount) return response.status(404).json({error:"public_document_not_found"});
       const signed=presignObject({method:"GET",objectKey:result.rows[0].object_key,expiresIn:300});
-      return response.json({download:{url:signed.url,expiresAt:signed.expiresAt},document:{id:result.rows[0].id,title:result.rows[0].title,fileName:result.rows[0].original_filename}});
+      return response.json({download:{url:signed.url,expiresAt:signed.expiresAt},document:{id:result.rows[0].id,title:result.rows[0].title,fileName:result.rows[0].title+".pdf"}});
     } catch {
       return response.status(503).json({error:"public_document_unavailable"});
     }
