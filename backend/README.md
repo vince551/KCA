@@ -1,10 +1,21 @@
-# Sauti Yetu backend foundation
+# Sauti Yetu API
 
 ## Current implementation status
 
-The repository began as a React 18 + Vite frontend demonstration. The workspace sign-in is now connected to the API: child/delegate accounts use their generated Sauti Yetu login ID and passphrase, while authorised adult roles use work email and password. Session restoration, CSRF-token rotation and logout are wired to the API. Child self-registration creates an active public-participation account; this does not grant delegate or voting privileges. Assembly operations, live attendance, binding voting, public proposal persistence and stakeholder messaging remain prototype-only.
+The API is deployed on Render and uses PostgreSQL on Neon. The React client is connected to the authentication and Assembly Operations APIs. The platform identity is MCCeAS — Mombasa County Children E-Assembly — with Sauti Yetu as its digital experience.
 
-The repository includes an Express API with liveness/readiness endpoints, PostgreSQL pool support, environment validation, security headers, CORS allowlisting, Argon2id authentication and automated tests. Six SQL migrations are checked in; migration 0005 removes the obsolete requirement for a guardian-phone lookup hash on child accounts and migration 0006 aligns speaker accounts with child credential handling. The Neon development database and Render development API must be brought up to migration 0005 before child registration can succeed. This remains a development foundation, not a production-ready child-services platform.
+Implemented API capabilities include:
+- Child and authorised-official sign-in, session restoration, secure logout and CSRF protection.
+- Child self-registration for open participation; this does not grant delegate or voting privileges.
+- Role-based access control, administrator account management, audit trail and first-administrator provisioning.
+- Private voice submissions, coordinator triage, escalation and de-identified publication.
+- A separate restricted safeguarding referral queue for protection-related contributions.
+- Clerk-managed sittings and motions, verified-delegate ballots, resolution recording and stakeholder assignments.
+- Stakeholder progress updates scoped to each assigned resolution.
+
+The frontend now routes authenticated users to the operational workspace appropriate to their account role. Public pages expose the platform identity and approved-information pathway; private operations require sign-in.
+
+This is an operational software implementation, not a declaration that the Assembly has adopted a particular standing order or safeguarding protocol. Before real child onboarding or official proceedings, complete the institution’s privacy and retention policies, approved safeguarding referral arrangements, incident response, accessibility review, independent security/privacy review and operational training. Do not use real children's personal information or safeguarding disclosures in development/testing. See the root README for platform scope and operating boundaries.
 
 ## Architecture decision
 
