@@ -215,3 +215,19 @@ The API supports a one-time bootstrap endpoint at `POST /auth/bootstrap/first-ad
 4. Immediately remove `ADMIN_BOOTSTRAP_TOKEN` from Render and redeploy/restart the API. The endpoint also refuses to create another initial administrator once one exists.
 
 The endpoint does not grant admin access based on an email address, does not expose the bootstrap secret in frontend code, and does not accept a phone number as an authentication credential. Do not send the bootstrap token or password in chat, source control, query strings, or logs. The administrator should sign in through the official-account login using the verified email and password. This provisioning path is for the first administrator only; subsequent staff accounts must be created through an authenticated, audited administrator workflow.
+
+
+## Assembly Operations Centre (development)
+
+The authenticated API now includes these protected routes under `/auth/operations`:
+
+- `GET/POST /voices` — read de-identified public contributions and the signed-in child's own private submissions; submit a new voice.
+- `GET /review/voices`, `PATCH /review/voices/:voiceId` — coordinator triage, escalation, moderation and controlled publication. Safeguarding referrals are excluded from the ordinary queue and cannot be published.
+- `GET/POST /sittings`, `PATCH /sittings/:sittingId/status` — clerk-managed draft, published, in-progress and concluded sittings.
+- `GET /motions`, `POST /sittings/:sittingId/motions`, `PATCH /motions/:motionId/status` — formal motion workflow.
+- `POST /motions/:motionId/votes` — one persisted ballot per verified delegate per motion, only while the sitting is in progress and the motion is under debate.
+- `POST /motions/:motionId/resolution`, `GET /resolutions` — clerk-recorded authorised resolution outcomes and minutes summaries.
+- `GET /stakeholders`, `POST /resolutions/:resolutionId/assignments` — clerk referral to an active stakeholder account.
+- `GET /stakeholder/assignments`, `POST /stakeholder/assignments/:assignmentId/updates` — assignment-scoped stakeholder progress reporting.
+
+Migration `0007_voice_triage_metadata.sql` adds urgency, source-forum and referral-due metadata to concerns. Run the numbered migration runner against the configured Neon development database before deploying the new API runtime. No sample child records are seeded. The Assembly interface does not invent quorum or majority rules; clerks record outcomes only after the applicable standing orders and authorised proceedings have been followed.
