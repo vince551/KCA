@@ -1094,10 +1094,26 @@ export function createOperationsRouter({ pool }) {
     try {
       const manager = hasPermission(request.auth.role, "attendance:manage");
       const result = await pool.query(
-        `SELECT sa.user_id, u.full_name, u.role, sa.joined_at, sa.left_at
-         FROM sitting_attendance sa JOIN users u ON u.id=sa.user_id
-         WHERE sa.sitting_id=$1 AND ($2::boolean OR sa.user_id=$3)
-         ORDER BY sa.joined_at ASC`,
+        `SELECT
+           CASE WHEN $2::boolean THEN sa.user_id ELSE NULL END AS user_id,
+           CASE WHEN $2::boolean THEN u.full_name ELSE NULL END AS full_name,
+           CASE WHEN $2::boolean THEN u.role ELSE NULL END AS role,
+           sa.joined_at,sa.left_at,
+           row_number() OVER (ORDER BY sa.joined_at,sa.user_id)::int AS seat_number,
+           (active.id IS NOT NULL) AS is_speaking,
+           CASE WHEN active.id IS NOT NULL THEN GREATEST(0,CEIL(active.allocated_seconds-EXTRACT(EPOCH FROM (now()-active.speaking_started_at))))::int ELSE NULL END AS seconds_remaining
+         FROM sitting_attendance sa
+         JOIN users u ON u.id=sa.user_id
+         LEFT JOIN LATERAL (
+           SELECT dr.id,dr.allocated_seconds,dr.speaking_started_at
+           FROM debate_requests dr
+           JOIN motions m ON m.id=dr.motion_id
+           WHERE m.sitting_id=sa.sitting_id AND dr.speaker_id=sa.user_id
+             AND dr.speaking_started_at IS NOT NULL AND dr.speaking_ended_at IS NULL
+           ORDER BY dr.speaking_started_at DESC LIMIT 1
+         ) active ON true
+         WHERE sa.sitting_id=$1
+         ORDER BY sa.joined_at ASC,sa.user_id ASC`,
         [params.data.sittingId, manager, request.auth.user_id]
       );
       if(manager) await audit(pool,request.auth.user_id,"assembly_attendance_register_accessed","sitting",params.data.sittingId,{returned_count:result.rows.length});
