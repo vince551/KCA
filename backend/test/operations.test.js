@@ -791,7 +791,7 @@ test("delegate can raise a point of order only during active debate and after ch
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
  let inserted=false;
  const pool=poolFor("delegate",async(sql,params)=>{
-  if(sql.includes("SELECT m.id,m.sitting_id,m.status,s.status AS sitting_status"))return {rows:[{id:motionId,sitting_id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("SELECT m.id,m.sitting_id,m.status,s.status AS sitting_status"))return {rowCount:1,rows:[{id:motionId,sitting_id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"under_debate",sitting_status:"in_progress"}]};
   if(sql.includes("FROM sitting_attendance"))return {rowCount:1,rows:[{present:1}]};
   if(sql.includes("INSERT INTO assembly_proceedings")&&sql.includes("point_of_order")){inserted=true;return {rows:[{id:"8f1e2d4c-5b6a-4789-8abc-1234567890ab",entry_type:"point_of_order",status:"pending"}]};}
   if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
