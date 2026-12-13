@@ -569,3 +569,85 @@ test("sitting cannot open until at least one agenda item is published",async()=>
   assert.equal(updated,false);
  });
 });
+
+
+test("motion cannot enter debate until its sitting is in progress",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let rolledBack=false,updated=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"submitted",sitting_status:"published"}]};
+  if(sql.includes("UPDATE motions SET status")){updated=true;return {rowCount:1,rows:[{id:motionId,status:"under_debate"}]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"under_debate"})});
+  assert.equal(res.status,409);assert.equal((await res.json()).error,"invalid_motion_transition");
+  assert.equal(rolledBack,true);assert.equal(updated,false);
+ });
+});
+
+test("motion can close debate only from under debate during an active sitting",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,audited=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("UPDATE motions SET status")){updated=true;return {rowCount:1,rows:[{id:motionId,status:"committee_review"}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"committee_review"})});
+  assert.equal(res.status,200);assert.equal((await res.json()).motion.status,"committee_review");
+  assert.equal(updated,true);assert.equal(audited,true);
+ });
+});
+
+test("resolution cannot be recorded before the motion reaches committee review",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let tallyRead=false,inserted=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM votes WHERE motion_id")){tallyRead=true;return {rows:[{votes_cast:3,yes_count:2,no_count:1,abstain_count:0}]};}
+  if(sql.includes("INSERT INTO resolutions")){inserted=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/resolution",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({resolutionNumber:"RES-2026-001",result:"passed"})});
+  assert.equal(res.status,409);assert.equal((await res.json()).error,"motion_not_ready_for_resolution");
+  assert.equal(tallyRead,false);assert.equal(inserted,false);
+ });
+});
+
+test("resolution outcome must match the recorded vote majority",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false,rolledBack=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"committee_review",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM votes WHERE motion_id"))return {rows:[{votes_cast:5,yes_count:2,no_count:3,abstain_count:0}]};
+  if(sql.includes("INSERT INTO resolutions")){inserted=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/resolution",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({resolutionNumber:"RES-2026-002",result:"passed"})});
+  assert.equal(res.status,409);assert.equal((await res.json()).error,"resolution_result_must_match_vote_tally");
+  assert.equal(rolledBack,true);assert.equal(inserted,false);
+ });
+});
+
+test("resolution requires at least one recorded vote",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"committee_review",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM votes WHERE motion_id"))return {rows:[{votes_cast:0,yes_count:0,no_count:0,abstain_count:0}]};
+  if(sql.includes("INSERT INTO resolutions")){inserted=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/resolution",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({resolutionNumber:"RES-2026-003",result:"not_passed"})});
+  assert.equal(res.status,409);assert.equal((await res.json()).error,"recorded_vote_required");
+  assert.equal(inserted,false);
+ });
+});
