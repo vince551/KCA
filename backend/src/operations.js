@@ -98,6 +98,20 @@ export function createOperationsRouter({ pool }) {
     try { await pool.query("INSERT INTO user_notifications (user_id,category,title,message,href) SELECT id,$1,$2,$3,$4 FROM users WHERE role=ANY($5::text[]) AND status=$6 AND ($7::uuid IS NULL OR id<>$7)", [category,title,message,href,roles,"active",excludeUserId]); } catch {}
   }
 
+  async function expireOverdueSpeakingTurns(db, sittingId) {
+    const expired = await db.query(
+      "UPDATE debate_requests dr SET speaking_ended_at = dr.speaking_started_at + (dr.allocated_seconds * interval '1 second') FROM motions m WHERE dr.motion_id=m.id AND m.sitting_id=$1 AND dr.speaking_started_at IS NOT NULL AND dr.speaking_ended_at IS NULL AND now() >= dr.speaking_started_at + (dr.allocated_seconds * interval '1 second') RETURNING dr.id,dr.motion_id,dr.speaker_id,dr.allocated_seconds",
+      [sittingId]
+    );
+    for (const turn of expired.rows) {
+      await db.query(
+        "INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ($1,$2,$3,'debate_turn_ended',$4,'recorded')",
+        [sittingId,turn.motion_id,turn.speaker_id,"Speaking time expired automatically after "+turn.allocated_seconds+" seconds."]
+      );
+    }
+    return expired.rowCount || 0;
+  }
+
   router.get("/voices", async (request, response) => {
     try {
       const result = await pool.query(
@@ -1092,6 +1106,7 @@ export function createOperationsRouter({ pool }) {
     const params = z.object({ sittingId: uuid }).safeParse(request.params);
     if (!params.success) return response.status(400).json({ error: "invalid_sitting_id" });
     try {
+      await expireOverdueSpeakingTurns(pool, params.data.sittingId);
       const manager = hasPermission(request.auth.role, "attendance:manage") || request.auth.role === "speaker";
       const result = await pool.query(
         `SELECT
@@ -1172,6 +1187,8 @@ export function createOperationsRouter({ pool }) {
     const params = z.object({ motionId: uuid }).safeParse(request.params);
     if (!params.success) return response.status(400).json({ error: "invalid_motion_id" });
     try {
+      const sitting = await pool.query("SELECT sitting_id FROM motions WHERE id=$1", [params.data.motionId]);
+      if (sitting.rowCount) await expireOverdueSpeakingTurns(pool, sitting.rows[0].sitting_id);
       const manager = hasPermission(request.auth.role, "debates:manage");
       const result = await pool.query(
         `SELECT dr.id,dr.motion_id,dr.status,dr.requested_at,dr.allocated_seconds,dr.queue_position,dr.speaking_started_at,dr.speaking_ended_at,
@@ -1421,6 +1438,7 @@ export function createOperationsRouter({ pool }) {
       client=await pool.connect();await client.query("BEGIN");
       const turn=await client.query("SELECT dr.id,dr.motion_id,dr.status,dr.speaking_started_at,dr.speaking_ended_at,m.sitting_id,s.status AS sitting_status,u.full_name FROM debate_requests dr JOIN motions m ON m.id=dr.motion_id JOIN sittings s ON s.id=m.sitting_id JOIN users u ON u.id=dr.speaker_id WHERE dr.id=$1 FOR UPDATE OF dr,m,s",[params.data.requestId]);
       if(!turn.rowCount||turn.rows[0].status!=="approved"||turn.rows[0].speaking_started_at||turn.rows[0].speaking_ended_at||turn.rows[0].sitting_status!=="in_progress"){await client.query("ROLLBACK");return response.status(409).json({error:"debate_turn_not_ready"});}
+      await expireOverdueSpeakingTurns(client, turn.rows[0].sitting_id);
       const active=await client.query("SELECT 1 FROM debate_requests active_request JOIN motions active_motion ON active_motion.id=active_request.motion_id WHERE active_motion.sitting_id=$1 AND active_request.speaking_started_at IS NOT NULL AND active_request.speaking_ended_at IS NULL",[turn.rows[0].sitting_id]);
       if(active.rowCount){await client.query("ROLLBACK");return response.status(409).json({error:"another_member_is_speaking"});}
       const updated=await client.query("UPDATE debate_requests SET speaking_started_at=now() WHERE id=$1 RETURNING id,speaking_started_at,speaking_ended_at,allocated_seconds,queue_position",[params.data.requestId]);
