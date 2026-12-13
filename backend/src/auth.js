@@ -69,7 +69,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     if (!parsed.success) return response.status(400).json({ error: "invalid_guest_contribution" });
     const network = request.ip || request.socket.remoteAddress || "unknown";
     const networkFingerprint = fingerprint(fingerprintSecret, network);
-    const accountLookup = fingerprint(fingerprintSecret, \`guest-voice|\${network}\`);
+    const accountLookup = fingerprint(fingerprintSecret, "guest-voice|" + network);
     let client;
     try {
       client = await pool.connect();
