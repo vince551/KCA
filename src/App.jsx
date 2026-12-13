@@ -355,6 +355,78 @@ function DelegateVerification({csrfToken,notify}) {
   </section>;
 }
 
+const AUDIT_DESCRIPTIONS = {
+  guest_voice_submitted:"A child submitted a contribution.",
+  child_voice_submitted:"A child submitted a contribution.",
+  child_voice_triaged:"A contribution was reviewed by an authorised officer.",
+  safeguarding_queue_accessed:"An authorised officer viewed safeguarding referrals.",
+  safeguarding_concern_kept_under_review:"A safeguarding concern was kept under review.",
+  safeguarding_external_referral_recorded:"A safeguarding referral was formally recorded.",
+  safeguarding_referral_history_accessed:"An authorised officer viewed safeguarding referral history.",
+  safeguarding_referral_follow_up_updated:"A safeguarding follow-up record was updated.",
+  assembly_sitting_created:"A new Assembly sitting was created.",
+  assembly_sitting_status_changed:"The status of an Assembly sitting was updated.",
+  assembly_agenda_item_created:"An agenda item was added to a sitting.",
+  assembly_agenda_item_updated:"An agenda item was updated.",
+  assembly_motion_submitted:"A formal motion was submitted.",
+  public_voice_linked_to_motion:"A published children’s contribution was linked to a motion.",
+  assembly_motion_status_changed:"The status of a motion was updated.",
+  assembly_motion_division_opened:"The Speaker opened voting on a motion.",
+  assembly_motion_division_closed:"The Speaker closed voting and recorded the result.",
+  assembly_vote_cast:"A delegate cast a vote.",
+  assembly_resolution_approved:"An Assembly resolution was recorded.",
+  stakeholder_assignment_created:"An implementation action was assigned to a stakeholder.",
+  stakeholder_update_publication_reviewed:"A stakeholder progress report was reviewed for publication.",
+  stakeholder_action_updated:"A stakeholder submitted an implementation progress update.",
+  assembly_attendance_register_accessed:"The Assembly attendance register was viewed.",
+  assembly_attendance_recorded:"A delegate checked in for an Assembly sitting.",
+  assembly_debate_requested:"A delegate requested permission to speak.",
+  assembly_debate_request_decided:"The Speaker made a decision on a speaking request.",
+  assembly_amendment_proposed:"An amendment to a motion was proposed.",
+  assembly_amendment_admissibility_ruled:"The Speaker ruled on an amendment.",
+  assembly_amendment_vote_opened:"Voting was opened on an amendment.",
+  assembly_amendment_vote_closed:"Voting on an amendment was closed.",
+  assembly_amendment_vote_cast:"A delegate voted on an amendment.",
+  assembly_point_of_order_raised:"A point of order was raised.",
+  assembly_speaker_ruling_recorded:"The Speaker’s ruling was entered in the official record.",
+  official_document_upload_started:"An official document upload was initiated.",
+  official_document_uploaded:"An official document was uploaded.",
+  official_document_download_link_issued:"An authorised document download was requested.",
+  official_document_published:"An official Assembly document was published.",
+  committee_candidate_directory_accessed:"The committee candidate directory was viewed.",
+  assembly_committee_created:"An Assembly committee was created.",
+  assembly_committee_status_updated:"The status of an Assembly committee was updated.",
+  committee_member_appointed:"A member was appointed to an Assembly committee.",
+  committee_membership_ended:"A committee membership ended.",
+  committee_meeting_created:"A committee meeting was scheduled.",
+  committee_meeting_status_updated:"The status of a committee meeting was updated.",
+  committee_report_submitted:"A committee submitted a report.",
+  committee_report_reviewed:"A committee report was reviewed.",
+  admin_account_directory_accessed:"The official account directory was viewed.",
+  official_account_created:"A new official account was created.",
+  account_recovery_token_issued:"An account recovery request was issued.",
+  account_role_changed:"An account’s official role was changed.",
+  delegate_candidate_list_accessed:"The delegate verification list was viewed.",
+  delegate_verified:"A delegate was verified.",
+  own_profile_updated:"A user updated their profile.",
+  own_credential_changed:"A user changed their sign-in credentials.",
+  account_credential_recovered:"A user recovered their sign-in credentials.",
+  guardian_paper_consent_verified:"A guardian’s written consent was verified.",
+  initial_admin_provisioned:"The initial administrator account was established."
+};
+const auditDescription = event => AUDIT_DESCRIPTIONS[event.action] || "An authorised platform activity was recorded.";
+const auditEntityLabel = type => ({
+  concern:"Children’s contribution", sitting:"Assembly sitting", motion:"Assembly motion",
+  resolution:"Assembly resolution", stakeholder_assignment:"Stakeholder action",
+  stakeholder_update:"Stakeholder progress report", user:"User account",
+  account:"User account", account_directory:"Official account directory",
+  assembly_committee:"Assembly committee", committee_meeting:"Committee meeting",
+  committee_report:"Committee report", document:"Official document",
+  attendance:"Assembly attendance", debate_request:"Speaking request",
+  amendment:"Motion amendment", point_of_order:"Point of order",
+  safeguarding_referral:"Safeguarding referral"
+}[type] || "Assembly activity");
+ 
 function AdminConsole({csrfToken,notify}) {
   const [tab,setTab]=useState('overview');
   const [summary,setSummary]=useState(null);
@@ -451,7 +523,7 @@ function AdminConsole({csrfToken,notify}) {
               {summary.roles?.length===0&&<p className="muted small">No accounts have been created yet.</p>}
             </section>
             <section className="admin-overview-panel"><h3>Recent administrative activity</h3>
-              {(summary.recentEvents||[]).length===0?<p className="muted small">No audit events recorded yet.</p>:<div className="audit-list compact-audit">{summary.recentEvents.map(event=><article className="audit-event" key={event.id}><div className="audit-event-top"><b>{event.action.replaceAll('_',' ')}</b><time>{new Date(event.created_at).toLocaleString()}</time></div><p>{event.actor_name||'System'}</p><small>{event.entity_type}</small></article>)}</div>}
+              {(summary.recentEvents||[]).length===0?<p className="muted small">No audit events recorded yet.</p>:<div className="audit-list compact-audit">{summary.recentEvents.map(event=><article className="audit-event" key={event.id}><div className="audit-event-top"><b>{auditDescription(event)}</b><time>{new Date(event.created_at).toLocaleString()}</time></div><p>{event.actor_name||'System'}</p><small>{auditEntityLabel(event.entity_type)}</small></article>)}</div>}
               <button className="button button-light" onClick={()=>setTab('audit')}>Open full audit trail</button>
             </section>
           </div>
@@ -484,9 +556,9 @@ function AdminConsole({csrfToken,notify}) {
             <button className="button button-light" disabled={busy===account.id||account.status!=="active"} onClick={()=>issueRecoveryToken(account)}>Issue recovery token</button>
           </article>)}</div>}
       </>:<>
-        <div className="toolbar admin-filters"><div className="search-box"><Search size={17}/><input value={auditQuery} onChange={e=>setAuditQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&loadAudit()} placeholder="Search action or administrator"/></div><select value={auditLimit} onChange={e=>setAuditLimit(e.target.value)}><option value="25">Latest 25</option><option value="50">Latest 50</option><option value="100">Latest 100</option></select><button className="button button-light" onClick={loadAudit}>Search</button></div>
+        <div className="toolbar admin-filters"><div className="search-box"><Search size={17}/><input value={auditQuery} onChange={e=>setAuditQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&loadAudit()} placeholder="Search activity or administrator"/></div><select value={auditLimit} onChange={e=>setAuditLimit(e.target.value)}><option value="25">Latest 25</option><option value="50">Latest 50</option><option value="100">Latest 100</option></select><button className="button button-light" onClick={loadAudit}>Search</button></div>
         {loading?<p className="muted">Loading audit events…</p>:events.length===0?<p className="muted">No audit events match this search.</p>:
-          <div className="audit-list">{events.map(event=><article className="audit-event" key={event.id}><div className="audit-event-top"><b>{event.action.replaceAll('_',' ')}</b><time>{new Date(event.created_at).toLocaleString()}</time></div><p>{event.actor_name||'System'}{event.actor_email?' · '+event.actor_email:''}</p><small>{event.entity_type} · {event.entity_id||'—'}</small>{event.metadata&&Object.keys(event.metadata).length>0&&<pre>{JSON.stringify(event.metadata,null,2)}</pre>}</article>)}</div>}
+          <div className="audit-list">{events.map(event=><article className="audit-event" key={event.id}><div className="audit-event-top"><b>{event.action.replaceAll('_',' ')}</b><time>{new Date(event.created_at).toLocaleString()}</time></div><p>{event.actor_name||'System'}{event.actor_email?' · '+event.actor_email:''}</p><small>{auditEntityLabel(event.entity_type)}</small></article>)}</div>}
       </>}
     </section>
   </div>;
