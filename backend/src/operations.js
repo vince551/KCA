@@ -462,7 +462,7 @@ export function createOperationsRouter({ pool }) {
               )) AS unresolved_motions,
              (SELECT count(*)::int FROM debate_requests dr
               JOIN motions m ON m.id=dr.motion_id
-              WHERE m.sitting_id=$1 AND dr.status IN ('pending','approved')) AS active_speaker_requests,
+              WHERE m.sitting_id=$1 AND (dr.status='pending' OR (dr.status='approved' AND dr.speaking_ended_at IS NULL))) AS active_speaker_requests,
              (SELECT count(*)::int FROM official_documents
               WHERE sitting_id=$1 AND document_type='minutes' AND status='available') AS verified_minutes,
              (SELECT count(*)::int FROM sitting_attendance WHERE sitting_id=$1) AS attendance_count,
@@ -491,6 +491,10 @@ export function createOperationsRouter({ pool }) {
           updated_at=now()
          WHERE id=$2 RETURNING id,status`,
         [to, params.data.sittingId]
+      );
+      await client.query(
+        "INSERT INTO assembly_proceedings (sitting_id,actor_user_id,entry_type,content,status) VALUES ($1,$2,'sitting_status',$3,'recorded')",
+        [params.data.sittingId,request.auth.user_id,"The sitting status changed from "+from.replaceAll("_"," ")+" to "+to.replaceAll("_"," ")+ "."]
       );
       await audit(client,request.auth.user_id,"assembly_sitting_status_changed","sitting",params.data.sittingId,{
         from_status:from,to_status:to,
@@ -786,6 +790,18 @@ export function createOperationsRouter({ pool }) {
         "UPDATE motions SET status=$1,closed_at=CASE WHEN $1='withdrawn' THEN now() ELSE closed_at END,updated_at=now() WHERE id=$2 RETURNING id,status",
         [to, params.data.motionId]
       );
+      await client.query(
+        "INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ((SELECT sitting_id FROM motions WHERE id=$1),$1,$2,'motion_status',$3,'recorded')",
+        [params.data.motionId,request.auth.user_id,"Motion status changed from "+from.replaceAll("_"," ")+" to "+to.replaceAll("_"," ")+ "."]
+      );
+      if(to==="committee_review"){
+        const tally=await client.query("SELECT count(*) FILTER (WHERE choice='yes')::int AS yes_count,count(*) FILTER (WHERE choice='no')::int AS no_count,count(*) FILTER (WHERE choice='abstain')::int AS abstain_count FROM votes WHERE motion_id=$1",[params.data.motionId]);
+        const t=tally.rows[0]||{yes_count:0,no_count:0,abstain_count:0};
+        await client.query(
+          "INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ((SELECT sitting_id FROM motions WHERE id=$1),$1,$2,'vote_result',$3,'recorded')",
+          [params.data.motionId,request.auth.user_id,"Division result: "+t.yes_count+" in favour, "+t.no_count+" against, "+t.abstain_count+" abstentions."]
+        );
+      }
       await audit(client,request.auth.user_id,"assembly_motion_status_changed","motion",params.data.motionId,{from_status:from,to_status:to,sitting_status:sittingStatus});
       await client.query("COMMIT");
       return response.json({ motion: result.rows[0] });
@@ -1112,7 +1128,7 @@ export function createOperationsRouter({ pool }) {
     try {
       const manager = hasPermission(request.auth.role, "debates:manage");
       const result = await pool.query(
-        `SELECT dr.id,dr.motion_id,dr.status,dr.requested_at,dr.allocated_seconds,dr.queue_position,
+        `SELECT dr.id,dr.motion_id,dr.status,dr.requested_at,dr.allocated_seconds,dr.queue_position,dr.speaking_started_at,dr.speaking_ended_at,
                 CASE WHEN $2::boolean THEN u.full_name ELSE NULL END AS speaker_name,
                 CASE WHEN $2::boolean THEN dr.speaker_id ELSE NULL END AS speaker_id
          FROM debate_requests dr JOIN users u ON u.id=dr.speaker_id
@@ -1198,7 +1214,7 @@ export function createOperationsRouter({ pool }) {
                 CASE WHEN $2::boolean THEN u.full_name ELSE NULL END AS proposer_name
          FROM motion_amendments ma JOIN users u ON u.id=ma.proposed_by
          WHERE ma.motion_id=$1 ORDER BY ma.created_at`,
-        [params.data.motionId, hasPermission(request.auth.role, "motions:manage")]
+        [params.data.motionId, hasPermission(request.auth.role, "motions:manage") || hasPermission(request.auth.role, "motions:preside")]
       );
       return response.json({ amendments: result.rows });
     } catch {
