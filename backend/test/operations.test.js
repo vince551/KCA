@@ -225,6 +225,46 @@ test("Clerk can create a private PDF upload intent with a short-lived signed URL
 });
 
 
+test("coordinator cannot publish a voice without a de-identified public summary",async()=>{
+ const voiceId="ac1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("coordinator");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/review/voices/"+voiceId,{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"responded",publish:true,note:"Reviewed for publication."})});
+  assert.equal(response.status,400);
+  assert.equal((await response.json()).error,"invalid_voice_triage");
+ });
+});
+
+test("coordinator publication stores only the approved summary in the public projection",async()=>{
+ const voiceId="ad1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const summary="Children identified safer crossings as a priority.";
+ let updated=false,audited=false;
+ const pool=poolFor("coordinator",async(sql,params)=>{
+  if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("UPDATE concerns SET status=$1")){
+   updated=true;
+   assert.match(sql,/public_summary=CASE WHEN \$2 THEN \$6 ELSE NULL END/);
+   assert.equal(params[5],summary);
+   return {rowCount:1,rows:[{id:voiceId,status:"responded",is_public:true,public_summary:summary}]};
+  }
+  if(sql.includes("INSERT INTO audit_logs")){
+   audited=true;const metadata=JSON.parse(params[4]);
+   assert.equal(metadata.published,true);
+   assert.equal(metadata.public_summary_length,summary.length);
+   assert.equal("public_summary" in metadata,false);
+   return {rows:[]};
+  }
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/review/voices/"+voiceId,{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"responded",publish:true,publicSummary:summary,note:"Reviewed for publication."})});
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.voice.public_summary,summary);
+  assert.equal(updated,true);assert.equal(audited,true);
+ });
+});
+
 test("routine voice triage cannot publish or alter a protection concern",async()=>{
  const voiceId="ac1e2d4c-5b6a-4789-8abc-1234567890ab";
  const pool=poolFor("coordinator",async(sql)=>{

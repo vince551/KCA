@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -70,6 +70,16 @@ test("discovers migrations in numeric order and ignores unrelated files", async 
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("curated public voice migration preserves the public API projection and excludes private narratives", async () => {
+  const migration = await readFile(new URL("../database/migrations/0013_curated_public_voice_summaries.sql", import.meta.url), "utf8");
+  assert.match(migration, /public_summary AS title/);
+  assert.match(migration, /county, sub_county, ward, status, urgency, created_at/);
+  assert.match(migration, /public_summary IS NOT NULL/);
+  assert.match(migration, /status <> 'referred_to_safeguarding'/);
+  assert.match(migration, /theme <> 'protection'/);
+  assert.doesNotMatch(migration, /SELECT[^;]*(description|submitted_by|moderation_note)/is);
 });
 
 test("applies each migration once and records it", async () => {

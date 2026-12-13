@@ -26,7 +26,10 @@ export function createOperationsRouter({ pool }) {
   const triageSchema = z.object({
     status: z.enum(["under_review", "consolidated", "escalated", "responded", "closed", "referred_to_safeguarding"]),
     publish: z.boolean().optional().default(false),
-    note: z.string().trim().max(500).optional().default("")
+    note: z.string().trim().max(500).optional().default(""),
+    publicSummary: z.string().trim().min(10).max(600).optional()
+  }).refine(value => !value.publish || Boolean(value.publicSummary), {
+    message: "public_summary_required_when_publishing"
   });
   const sittingSchema = z.object({
     title: z.string().trim().min(3).max(240),
@@ -250,18 +253,19 @@ export function createOperationsRouter({ pool }) {
       await client.query("BEGIN");
       const updated = await client.query(
         `UPDATE concerns SET status=$1, is_public=$2, urgency=CASE WHEN $1='escalated' THEN 'urgent' ELSE urgency END,
+           public_summary=CASE WHEN $2 THEN $6 ELSE NULL END,
            moderation_note=NULLIF($3,''), assigned_coordinator=$4, updated_at=now()
          WHERE id=$5 AND status <> 'referred_to_safeguarding' AND theme <> 'protection'
-         RETURNING id, status, is_public, updated_at`,
+         RETURNING id, status, is_public, public_summary, updated_at`,
         [body.data.status, body.data.publish && body.data.status !== "referred_to_safeguarding",
-          body.data.note, request.auth.user_id, params.data.voiceId]
+          body.data.note, request.auth.user_id, params.data.voiceId, body.data.publicSummary || null]
       );
       if (!updated.rowCount) {
         await client.query("ROLLBACK");
         return response.status(404).json({ error: "voice_not_found_or_restricted" });
       }
       await audit(client, request.auth.user_id, "child_voice_triaged", "concern", params.data.voiceId,
-        { status: body.data.status, published: updated.rows[0].is_public, note: body.data.note || null });
+        { status: body.data.status, published: updated.rows[0].is_public, public_summary_length: body.data.publicSummary?.length || 0, note: body.data.note || null });
       await client.query("COMMIT");
       return response.json({ voice: updated.rows[0] });
     } catch {
