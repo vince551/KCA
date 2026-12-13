@@ -1568,19 +1568,34 @@ export function createOperationsRouter({ pool }) {
     if (!allowed(request,response,"documents:manage")) return;
     const params=z.object({documentId:uuid}).safeParse(request.params);
     if (!params.success) return response.status(400).json({error:"invalid_document_id"});
+    let client;
     try {
-      const updated=await pool.query(
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const locked=await client.query(
+        "SELECT id,status,visibility FROM official_documents WHERE id=$1 FOR UPDATE",
+        [params.data.documentId]
+      );
+      if (!locked.rowCount || locked.rows[0].status!=="available") {
+        await client.query("ROLLBACK");
+        return response.status(404).json({error:"available_document_not_found"});
+      }
+      const updated=await client.query(
         "UPDATE official_documents SET visibility='published',published_at=now() WHERE id=$1 AND status='available' RETURNING id,visibility,published_at",
         [params.data.documentId]
       );
-      if (!updated.rowCount) return response.status(404).json({error:"available_document_not_found"});
-      await pool.query(
-        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'official_document_published','official_document',$2,'{}'::jsonb)",
-        [request.auth.user_id,params.data.documentId]
-      );
+      if (!updated.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(404).json({error:"available_document_not_found"});
+      }
+      await audit(client,request.auth.user_id,"official_document_published","official_document",params.data.documentId,{});
+      await client.query("COMMIT");
       return response.json({document:updated.rows[0]});
     } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
       return response.status(503).json({error:"document_publication_unavailable"});
+    } finally {
+      client?.release();
     }
   });
 
