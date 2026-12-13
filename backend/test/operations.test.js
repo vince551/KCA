@@ -764,7 +764,7 @@ test("sitting concludes only after motions and speaker queue are cleared and ver
   if(sql.includes("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
   if(sql.includes("AS unresolved_motions"))return {rowCount:1,rows:[{unresolved_motions:0,active_speaker_requests:0,verified_minutes:1,attendance_count:5,agenda_item_count:4,motion_count:2,votes_cast:7,resolutions_count:2}]};
   if(sql.includes("UPDATE sittings SET status=$1")){updated=true;return {rows:[{id:sittingId,status:"concluded"}]};}
-  if(sql.includes("INSERT INTO audit_logs")){audited=true;assert.match(params[2],/closeout_snapshot/);return {rows:[]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;assert.match(params[4],/closeout_snapshot/);return {rows:[]};}
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
