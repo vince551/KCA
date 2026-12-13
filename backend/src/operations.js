@@ -492,10 +492,6 @@ export function createOperationsRouter({ pool }) {
          WHERE id=$2 RETURNING id,status`,
         [to, params.data.sittingId]
       );
-      await client.query(
-        "INSERT INTO assembly_proceedings (sitting_id,actor_user_id,entry_type,content,status) VALUES ($1,$2,'sitting_status',$3,'recorded')",
-        [params.data.sittingId,request.auth.user_id,"The sitting status changed from "+from.replaceAll("_"," ")+" to "+to.replaceAll("_"," ")+ "."]
-      );
       await audit(client,request.auth.user_id,"assembly_sitting_status_changed","sitting",params.data.sittingId,{
         from_status:from,to_status:to,
         ...(closeoutSnapshot ? { closeout_snapshot: closeoutSnapshot } : {})
