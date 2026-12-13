@@ -377,9 +377,9 @@ export function createOperationsRouter({ pool }) {
 
   router.get("/impact/accountability-archive",async(request,response)=>{
     if(!allowed(request,response,"impact:read"))return;
-    if(request.auth.role!=="clerk")return response.status(403).json({error:"permission_denied"});
+    if(!["clerk","secretariat"].includes(request.auth.role))return response.status(403).json({error:"permission_denied"});
     try{
-      const result=await pool.query(`SELECT id,title,period_from,period_to,created_at,publication_status,published_at
+      const result=await pool.query(`SELECT id,title,period_from,period_to,created_at,publication_status,published_at,review_status,submitted_at,reviewed_at
         FROM accountability_report_archive ORDER BY created_at DESC LIMIT 100`);
       return response.json({reports:result.rows});
     }catch{return response.status(503).json({error:"accountability_archive_unavailable"});}
@@ -387,45 +387,62 @@ export function createOperationsRouter({ pool }) {
 
   router.patch("/impact/accountability-archive/:reportId/publication",async(request,response)=>{
     if(!allowed(request,response,"impact:read"))return;
-    if(request.auth.role!=="clerk")return response.status(403).json({error:"permission_denied"});
     const params=z.object({reportId:uuid}).safeParse(request.params);
     const body=z.object({
-      action:z.enum(["save_draft","publish","withdraw"]),
-      foreword:z.string().trim().max(5000).optional().default("")
+      action:z.enum(["save_draft","submit_for_review","approve_review","request_changes","publish","withdraw"]),
+      foreword:z.string().trim().max(5000).optional().default(""),
+      reviewNote:z.string().trim().max(1000).optional().default("")
     }).strict().safeParse(request.body);
     if(!params.success)return response.status(400).json({error:"invalid_report_id"});
     if(!body.success)return response.status(400).json({error:"invalid_publication_request"});
-    if(body.data.action==="publish"&&body.data.foreword.length<20)
+    const action=body.data.action,role=request.auth.role;
+    if((["save_draft","submit_for_review"].includes(action)&&role!=="clerk")||
+       (["approve_review","request_changes","publish","withdraw"].includes(action)&&role!=="secretariat"))
+      return response.status(403).json({error:"permission_denied"});
+    if(["submit_for_review","publish"].includes(action)&&body.data.foreword.length<20)
       return response.status(400).json({error:"secretariat_foreword_required"});
+    if(action==="request_changes"&&body.data.reviewNote.length<10)
+      return response.status(400).json({error:"review_note_required"});
     try{
-      const current=await pool.query("SELECT id,publication_status FROM accountability_report_archive WHERE id=$1",[params.data.reportId]);
+      const current=await pool.query("SELECT id,publication_status,review_status FROM accountability_report_archive WHERE id=$1",[params.data.reportId]);
       if(!current.rows[0])return response.status(404).json({error:"archived_report_not_found"});
-      const action=body.data.action;
-      const status=action==="publish"?"published":action==="withdraw"?"withdrawn":"draft";
+      const report=current.rows[0];
+      if(action==="save_draft"&&!["draft","changes_requested"].includes(report.review_status||"draft"))return response.status(409).json({error:"report_already_submitted_for_review"});
+      if(action==="submit_for_review"&&!["draft","changes_requested"].includes(report.review_status||"draft"))return response.status(409).json({error:"report_not_ready_for_submission"});
+      if(["approve_review","request_changes"].includes(action)&&report.review_status!=="submitted")return response.status(409).json({error:"report_not_submitted_for_review"});
+      if(action==="publish"&&report.review_status!=="approved")return response.status(409).json({error:"secretariat_review_required_before_publication"});
+      if(action==="withdraw"&&report.publication_status!=="published")return response.status(409).json({error:"report_not_published"});
+      const reviewStatus=action==="submit_for_review"?"submitted":action==="approve_review"?"approved":action==="request_changes"?"changes_requested":report.review_status||"draft";
+      const publicationStatus=action==="publish"?"published":action==="withdraw"?"withdrawn":report.publication_status||"draft";
       const result=await pool.query(
         `UPDATE accountability_report_archive SET
-          foreword=CASE WHEN $2='withdraw' THEN foreword ELSE $3 END,
-          publication_status=$4,
-          published_at=CASE WHEN $4='published' THEN COALESCE(published_at,now()) ELSE published_at END,
-          published_by=CASE WHEN $4='published' THEN $5 ELSE published_by END,
-          withdrawn_at=CASE WHEN $4='withdrawn' THEN now() ELSE NULL END
-         WHERE id=$1 RETURNING id,title,period_from,period_to,created_at,foreword,publication_status,published_at,withdrawn_at`,
-        [params.data.reportId,action,body.data.foreword,status,request.auth.user_id]
+          foreword=CASE WHEN $2 IN ('save_draft','submit_for_review') THEN $3 ELSE foreword END,
+          review_status=$4,
+          submitted_by=CASE WHEN $2='submit_for_review' THEN $5 ELSE submitted_by END,
+          submitted_at=CASE WHEN $2='submit_for_review' THEN now() ELSE submitted_at END,
+          reviewed_by=CASE WHEN $2 IN ('approve_review','request_changes') THEN $5 ELSE reviewed_by END,
+          reviewed_at=CASE WHEN $2 IN ('approve_review','request_changes') THEN now() ELSE reviewed_at END,
+          review_note=CASE WHEN $2 IN ('approve_review','request_changes') THEN $6 ELSE review_note END,
+          publication_status=$7,
+          published_at=CASE WHEN $2='publish' THEN now() WHEN $2='withdraw' THEN NULL ELSE published_at END,
+          published_by=CASE WHEN $2='publish' THEN $5 WHEN $2='withdraw' THEN NULL ELSE published_by END,
+          withdrawn_at=CASE WHEN $2='withdraw' THEN now() ELSE NULL END
+         WHERE id=$1 RETURNING id,title,period_from,period_to,created_at,foreword,publication_status,published_at,withdrawn_at,review_status,submitted_at,reviewed_at,review_note`,
+        [params.data.reportId,action,body.data.foreword,reviewStatus,request.auth.user_id,body.data.reviewNote,publicationStatus]
       );
-      await audit(pool,request.auth.user_id,
-        action==="publish"?"accountability_report_published":action==="withdraw"?"accountability_report_withdrawn":"accountability_report_publication_draft_saved",
-        "accountability_report",params.data.reportId,{publication_status:status});
+      const auditAction={save_draft:"accountability_report_publication_draft_saved",submit_for_review:"accountability_report_submitted_for_secretariat_review",approve_review:"accountability_report_review_approved",request_changes:"accountability_report_changes_requested",publish:"accountability_report_published",withdraw:"accountability_report_withdrawn"}[action];
+      await audit(pool,request.auth.user_id,auditAction,"accountability_report",params.data.reportId,{review_status:reviewStatus,publication_status:publicationStatus});
       return response.json({report:result.rows[0]});
     }catch{return response.status(503).json({error:"accountability_publication_unavailable"});}
   });
 
   router.get("/impact/accountability-archive/:reportId",async(request,response)=>{
     if(!allowed(request,response,"impact:read"))return;
-    if(request.auth.role!=="clerk")return response.status(403).json({error:"permission_denied"});
+    if(!["clerk","secretariat"].includes(request.auth.role))return response.status(403).json({error:"permission_denied"});
     const params=z.object({reportId:uuid}).safeParse(request.params);
     if(!params.success)return response.status(400).json({error:"invalid_report_id"});
     try{
-      const result=await pool.query(`SELECT id,title,period_from,period_to,created_at,report_snapshot,foreword,publication_status,published_at,withdrawn_at
+      const result=await pool.query(`SELECT id,title,period_from,period_to,created_at,report_snapshot,foreword,publication_status,published_at,withdrawn_at,review_status,submitted_at,reviewed_at,review_note
         FROM accountability_report_archive WHERE id=$1`,[params.data.reportId]);
       if(!result.rows[0])return response.status(404).json({error:"archived_report_not_found"});
       return response.json({report:result.rows[0]});
