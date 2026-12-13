@@ -651,3 +651,54 @@ test("resolution requires at least one recorded vote",async()=>{
   assert.equal(inserted,false);
  });
 });
+
+
+test("delegate cannot vote without checking in to the active sitting",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let voteInserted=false;
+ const pool=poolFor("delegate",async(sql)=>{
+  if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM sitting_attendance"))return {rowCount:0,rows:[]};
+  if(sql.includes("INSERT INTO votes")){voteInserted=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/votes",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({choice:"yes"})});
+  assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"sitting_check_in_required"});
+  assert.equal(voteInserted,false);
+ });
+});
+
+test("checked-in delegate can cast one vote on an active motion",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false,audited=false;
+ const pool=poolFor("delegate",async(sql,params)=>{
+  if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM sitting_attendance")){assert.deepEqual(params,[motionId,userId]);return {rowCount:1,rows:[{ "?column?":1 }]};}
+  if(sql.includes("FROM votes WHERE motion_id"))return {rowCount:0,rows:[]};
+  if(sql.includes("INSERT INTO votes")){inserted=true;assert.deepEqual(params,[motionId,userId,"yes"]);return {rowCount:1,rows:[]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/votes",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({choice:"yes"})});
+  assert.equal(res.status,201);assert.deepEqual((await res.json()).vote,{motionId,choice:"yes"});
+  assert.equal(inserted,true);assert.equal(audited,true);
+ });
+});
+
+test("concurrent duplicate vote is reported as already cast",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("delegate",async(sql)=>{
+  if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM sitting_attendance"))return {rowCount:1,rows:[{ "?column?":1 }]};
+  if(sql.includes("FROM votes WHERE motion_id"))return {rowCount:0,rows:[]};
+  if(sql.includes("INSERT INTO votes")){const error=new Error("duplicate vote");error.code="23505";throw error;}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/votes",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({choice:"no"})});
+  assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"vote_already_cast"});
+ });
+});
