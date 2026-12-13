@@ -340,8 +340,8 @@ export function createOperationsRouter({ pool }) {
     if(request.auth.role!=="clerk")return response.status(403).json({error:"permission_denied"});
     const body=z.object({
       title:z.string().trim().min(3).max(160),
-      from:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
-      to:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/)
+      from:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      to:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
     }).strict().safeParse(request.body);
     if(!body.success||body.data.from>body.data.to)return response.status(400).json({error:"invalid_archive_request"});
     const span=(Date.parse(body.data.to+"T00:00:00Z")-Date.parse(body.data.from+"T00:00:00Z"))/86400000;
