@@ -105,6 +105,49 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+  router.get("/impact/summary", async (request, response) => {
+    if (!allowed(request, response, "impact:read")) return;
+    try {
+      const [voiceTotals, voiceThemes, voiceMonths, assembly, committees, stakeholders] = await Promise.all([
+        pool.query(`SELECT count(*)::int AS total,
+          count(*) FILTER (WHERE status IN ('submitted','under_review','escalated'))::int AS awaiting_review,
+          count(*) FILTER (WHERE status='responded')::int AS responded,
+          count(*) FILTER (WHERE status='closed')::int AS closed,
+          count(*) FILTER (WHERE is_public=true AND public_summary IS NOT NULL)::int AS published
+          FROM concerns WHERE theme <> 'protection'`),
+        pool.query(`SELECT theme,count(*)::int AS count FROM concerns
+          WHERE theme <> 'protection' GROUP BY theme ORDER BY count DESC`),
+        pool.query(`SELECT to_char(date_trunc('month',created_at),'YYYY-MM') AS month,count(*)::int AS count
+          FROM concerns WHERE theme <> 'protection' AND created_at >= now()-interval '6 months'
+          GROUP BY 1 ORDER BY 1`),
+        pool.query(`SELECT
+          (SELECT count(*)::int FROM sittings WHERE status <> 'draft') AS published_sittings,
+          (SELECT count(*)::int FROM sittings WHERE status='concluded') AS concluded_sittings,
+          (SELECT count(*)::int FROM sitting_attendance) AS attendance_checkins,
+          (SELECT count(*)::int FROM motions) AS motions,
+          (SELECT count(*)::int FROM motions WHERE status='under_debate') AS motions_under_debate,
+          (SELECT count(*)::int FROM resolutions) AS resolutions`),
+        pool.query(`SELECT
+          (SELECT count(*)::int FROM assembly_committees WHERE status='active') AS active_committees,
+          (SELECT count(*)::int FROM committee_meetings) AS meetings,
+          (SELECT count(*)::int FROM committee_reports WHERE status='published') AS published_reports`),
+        pool.query(`SELECT
+          (SELECT count(*)::int FROM stakeholder_assignments WHERE revoked_at IS NULL) AS active_assignments,
+          (SELECT count(*)::int FROM stakeholder_updates) AS updates,
+          (SELECT count(*)::int FROM stakeholder_updates WHERE status='done') AS completed_updates,
+          (SELECT count(*)::int FROM stakeholder_updates WHERE publication_status='published') AS published_summaries`)
+      ]);
+      return response.json({
+        voices: { ...(voiceTotals.rows[0] || {}), byTheme: voiceThemes.rows, byMonth: voiceMonths.rows },
+        assembly: assembly.rows[0] || {},
+        committees: committees.rows[0] || {},
+        stakeholders: stakeholders.rows[0] || {}
+      });
+    } catch {
+      return response.status(503).json({ error: "impact_summary_unavailable" });
+    }
+  });
+
   router.get("/review/voices", async (request, response) => {
     if (!allowed(request, response, "concerns:triage")) return;
     try {

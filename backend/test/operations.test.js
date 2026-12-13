@@ -225,6 +225,36 @@ test("Clerk can create a private PDF upload intent with a short-lived signed URL
 });
 
 
+test("Coordinator can access aggregate impact indicators without receiving child identities or narratives",async()=>{
+ const pool=poolFor("coordinator",async sql=>{
+  if(sql.includes("GROUP BY theme"))return {rows:[{theme:"education",count:4},{theme:"health",count:2}]};
+  if(sql.includes("date_trunc('month'"))return {rows:[{month:"2026-12",count:3}]};
+  if(sql.includes("FROM sittings"))return {rows:[{published_sittings:2,concluded_sittings:1,attendance_checkins:8,motions:3,motions_under_debate:1,resolutions:2}]};
+  if(sql.includes("FROM assembly_committees"))return {rows:[{active_committees:2,meetings:4,published_reports:1}]};
+  if(sql.includes("FROM stakeholder_assignments"))return {rows:[{active_assignments:2,updates:3,completed_updates:1,published_summaries:1}]};
+  if(sql.includes("FROM concerns"))return {rows:[{total:6,awaiting_review:2,responded:2,closed:1,published:2}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/impact/summary",{headers:{cookie}});
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.voices.total,6);assert.equal(data.voices.byTheme.length,2);
+  assert.equal(data.assembly.attendance_checkins,8);assert.equal(data.committees.active_committees,2);
+  assert.equal(data.stakeholders.completed_updates,1);
+  assert.equal(JSON.stringify(data).includes(userId),false);
+  assert.equal(JSON.stringify(data).includes("description"),false);
+ });
+});
+
+test("public child cannot access aggregate impact monitoring",async()=>{
+ const pool=poolFor("public_child");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/impact/summary",{headers:{cookie}});
+  assert.equal(response.status,403);
+ });
+});
+
 test("coordinator cannot publish a voice without a de-identified public summary",async()=>{
  const voiceId="ac1e2d4c-5b6a-4789-8abc-1234567890ab";
  const pool=poolFor("coordinator");

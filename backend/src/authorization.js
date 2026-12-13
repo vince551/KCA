@@ -18,15 +18,15 @@ const ROLE_PERMISSIONS = Object.freeze({
     "workspace:read", "assembly:read", "assembly:manage", "sittings:manage",
     "motions:read", "motions:manage", "members:read", "attendance:manage", "attendance:read_own", "committees:read_own", "committees:manage",
     "records:read", "records:manage", "resolutions:manage", "assignments:manage", "stakeholder:updates:review", "documents:read", "documents:manage",
-    "forums:read", "proposals:read", "profile:read_own"],
+    "forums:read", "proposals:read", "impact:read", "profile:read_own"],
   coordinator: [
     "workspace:read", "forums:read", "proposals:read", "children:review",
-    "delegates:verify", "concerns:triage", "safeguarding:refer", "members:read", "profile:read_own", "documents:read"],
+    "delegates:verify", "concerns:triage", "safeguarding:refer", "members:read", "impact:read", "profile:read_own", "documents:read"],
   stakeholder: [
     "workspace:read", "stakeholder:assignments:read", "stakeholder:updates:create", "profile:read_own", "documents:read"],
   admin: [
     "workspace:read", "accounts:manage", "roles:manage",
-    "configuration:manage", "audit:read", "profile:read_own", "documents:read"]
+    "configuration:manage", "audit:read", "impact:read", "profile:read_own", "documents:read"]
 });
 
 export function getPermissions(role) {

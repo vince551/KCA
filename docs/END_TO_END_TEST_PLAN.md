@@ -96,7 +96,15 @@ Use a dedicated test email domain and clearly synthetic names. Keep the administ
 - Confirm Administrator access does not expose private child narratives or safeguarding disclosures.
 - Confirm a non-Administrator cannot access account administration or audit endpoints.
 
-## 9. Cross-cutting security, usability and recovery
+## 9. Monitoring and impact indicators
+
+- Coordinator, Clerk and Administrator can access aggregate monitoring; other roles are denied.
+- Confirm participation totals, review backlog, published summaries, Assembly activity, committee activity and stakeholder follow-up totals are derived from database records.
+- Confirm monthly participation trends and theme distributions exclude protection-related submissions.
+- Confirm the dashboard contains no child names, account identifiers, raw narratives or safeguarding case details.
+- Treat counts as operational indicators, not proof of impact; compare them with qualitative feedback and documented institutional responses.
+
+## 10. Cross-cutting security, usability and recovery
 
 - Verify server-side role permissions; hiding a menu item alone is not accepted as access control.
 - Verify CSRF protection on every mutating authenticated request.

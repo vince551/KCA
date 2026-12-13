@@ -30,7 +30,7 @@ const navGroups = [
   ]},
   { label: 'GOVERNANCE & OVERSIGHT', items: [
     ['My Profile', UserCog, 'profile:read_own'],
-    ['Delegate Verification', UserCheck, 'delegates:verify'], ['Administration', UserCog, 'accounts:manage']
+    ['Delegate Verification', UserCheck, 'delegates:verify'], ['Impact & Monitoring', Activity, 'impact:read'], ['Administration', UserCog, 'accounts:manage']
   ]}
 ];
 
@@ -217,7 +217,7 @@ function App() {
         {active === 'Administration' && <AdminConsole csrfToken={csrfToken} notify={notify}/>}
         {active === 'My Profile' && <ProfileCentre role={accountRole} csrfToken={csrfToken} notify={notify} onProfileUpdate={setName}/>}
         {active === 'Committee Workspace' && <CommitteeWorkspace role={accountRole} csrfToken={csrfToken} notify={notify}/>}
-        {['Voices & Feedback','Voice Review & Fast-Track','Safeguarding Referrals','Assembly Operations','Stakeholder Response','Official Documents'].includes(active) && <OperationsCentre section={active} role={accountRole} csrfToken={csrfToken} notify={notify}/>}
+        {['Voices & Feedback','Voice Review & Fast-Track','Safeguarding Referrals','Assembly Operations','Stakeholder Response','Official Documents','Impact & Monitoring'].includes(active) && <OperationsCentre section={active} role={accountRole} csrfToken={csrfToken} notify={notify}/>}
 
         <footer className="main-footer"><div><b>MCCeAS</b> · Mombasa County Children E-Assembly</div><div>Children’s participation. Shared responsibility. <span>© 2026</span></div></footer>
       </div>
