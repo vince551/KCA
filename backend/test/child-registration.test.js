@@ -10,68 +10,71 @@ async function withServer(app, run) {
   finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
 }
 
-test("child registration creates an active username account with no guardian data", async () => {
+test("pseudonymous guest contributions enter the restricted moderation queue without an account", async () => {
   const statements = [];
+  const contributionId = "4f1e2d4c-5b6a-4789-8abc-1234567890ab";
   const pool = {
-    async query(sql) {
-      if (sql.includes("AS account_attempts")) return { rows: [{ account_attempts: 0, network_attempts: 0 }] };
-      if (sql.includes("SELECT 1 FROM users")) return { rows: [], rowCount: 0 };
-      throw new Error("Unexpected pool query");
-    },
-    async connect() {
-      return {
-        async query(sql, params = []) {
-          statements.push({ sql, params });
-          if (sql.includes("INSERT INTO users")) return { rows: [{ id: "4f1e2d4c-5b6a-4789-8abc-1234567890ab" }] };
-          return { rows: [] };
-        },
-        release() {}
-      };
+    async query(sql, params = []) {
+      statements.push({ sql, params });
+      if (sql.includes("AS attempts")) return { rows: [{ attempts: 0 }] };
+      if (sql.includes("INSERT INTO concerns")) return { rows: [{ id: contributionId }] };
+      return { rows: [], rowCount: 1 };
     }
   };
 
+  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+    const response = await fetch(`${baseUrl}/auth/guest/voices`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        theme: "education",
+        title: "Improve access to learning materials",
+        description: "Children in our community need better access to learning materials."
+      })
+    });
+    assert.equal(response.status, 201);
+    const body = await response.json();
+    assert.deepEqual(body.contribution, { id: contributionId, status: "submitted" });
+    const insert = statements.find(({ sql }) => sql.includes("INSERT INTO concerns"));
+    assert.ok(insert);
+    assert.match(insert.sql, /submitted_by, theme, title, description, is_public/);
+    assert.equal(insert.params[0], "education");
+    assert.ok(insert.sql.includes("false"));
+    assert.ok(statements.some(({ sql }) => sql.includes("guest_voice_submitted")));
+  });
+});
+
+test("guest contribution rejects identity fields and malformed content", async () => {
+  const pool = { async query() { throw new Error("Database should not be queried"); } };
+  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+    const response = await fetch(`${baseUrl}/auth/guest/voices`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        theme: "education",
+        title: "A contribution title",
+        description: "A contribution with an identity attached.",
+        school: "Example School",
+        age: 13
+      })
+    });
+    assert.equal(response.status, 400);
+  });
+});
+
+test("legacy persistent child registration is closed until guardian consent is implemented", async () => {
+  const pool = { async query() { throw new Error("Database should not be queried"); } };
   await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
     const response = await fetch(`${baseUrl}/auth/register/child`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        childName: "Sample Child", username: "sample.child13", age: 13, school: "Mombasa School",
-        subCounty: "Nyali", ward: "Frere Town", passphrase: "mango river ocean"
+        childName: "Sample Child", username: "sample.child13", age: 13,
+        school: "Mombasa School", subCounty: "Nyali", ward: "Frere Town",
+        passphrase: "mango river ocean"
       })
     });
-    assert.equal(response.status, 201);
-    const body = await response.json();
-    assert.equal(body.account.status, "active");
-    assert.equal(body.username, "sample.child13");
-    const userInsert = statements.find(({ sql }) => sql.includes("INSERT INTO users"));
-    assert.ok(userInsert);
-    assert.equal(userInsert.params[1], "sample.child13");
-    assert.ok(userInsert.params[7].startsWith("$argon2"));
-    assert.match(userInsert.sql, /username/);
-    assert.equal(userInsert.sql.includes("child_login_id_hash"), false);
-    assert.equal(userInsert.sql.includes("guardian_phone"), false);
-    assert.equal(statements.some(({ sql }) => sql.includes("INSERT INTO guardian_consents")), false);
-    assert.ok(statements.some(({ sql }) => sql.includes("INSERT INTO audit_logs")));
-    assert.ok(statements.some(({ sql }) => sql === "COMMIT"));
-  });
-});
-
-test("registration rejects invalid child details and passphrases shorter than eight characters", async () => {
-  const pool = { async query() { throw new Error("Database should not be queried"); } };
-  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
-    const base = {
-      childName: "Sample Child", username: "sample.child13", age: 13, school: "Mombasa School",
-      subCounty: "Nyali", ward: "Frere Town", passphrase: "1234567"
-    };
-    const response = await fetch(`${baseUrl}/auth/register/child`, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify(base)
-    });
-    assert.equal(response.status, 400);
-    const missingLocation = await fetch(`${baseUrl}/auth/register/child`, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...base, passphrase: "12345678" , ward: "" })
-    });
-    assert.equal(missingLocation.status, 400);
+    assert.equal(response.status, 410);
+    assert.equal((await response.json()).error, "guardian_consent_required");
   });
 });
