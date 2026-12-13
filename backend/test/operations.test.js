@@ -441,3 +441,32 @@ test("Clerk cannot assign a draft resolution to a stakeholder",async()=>{
   assert.equal(response.status,409);assert.equal((await response.json()).error,"approved_resolution_required");
  });
 });
+
+
+test("notification inbox is scoped to the signed-in account and returns unread count",async()=>{
+ let selectParams=[],countParams=[];
+ const pool=poolFor("public_child",async(sql,params)=>{
+  if(sql.includes("FROM user_notifications WHERE user_id=$1 ORDER BY")){selectParams=params;return {rows:[{id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",category:"participation",title:"Contribution received",message:"Your contribution is being reviewed.",href:"Voices & Feedback",read_at:null}]};}
+  if(sql.includes("count(*)::int AS count FROM user_notifications")){countParams=params;return {rows:[{count:1}]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/notifications",{headers:{cookie}});
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.notifications.length,1);assert.equal(data.unreadCount,1);
+  assert.deepEqual(selectParams,[userId]);assert.deepEqual(countParams,[userId]);
+ });
+});
+
+test("notification read action cannot update another user's notification",async()=>{
+ let paramsSeen=[];
+ const pool=poolFor("public_child",async(sql,params)=>{
+  if(sql.includes("UPDATE user_notifications")){paramsSeen=params;return {rowCount:0,rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/notifications/6f1e2d4c-5b6a-4789-8abc-1234567890ab/read",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:"{}"});
+  assert.equal(response.status,404);assert.deepEqual(paramsSeen,["6f1e2d4c-5b6a-4789-8abc-1234567890ab",userId]);
+ });
+});

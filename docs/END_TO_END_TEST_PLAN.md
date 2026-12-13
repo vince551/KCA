@@ -104,7 +104,17 @@ Use a dedicated test email domain and clearly synthetic names. Keep the administ
 - Confirm the dashboard contains no child names, account identifiers, raw narratives or safeguarding case details.
 - Treat counts as operational indicators, not proof of impact; compare them with qualitative feedback and documented institutional responses.
 
-## 10. Cross-cutting security, usability and recovery
+## 10. In-app notifications
+
+- Each authenticated role can read only its own notification inbox.
+- Verify unread count, single-item read, mark-all-read and the 50-item limit.
+- Confirm new child contributions alert Coordinators without exposing child identity or submission narrative.
+- Confirm published/in-progress sittings alert Delegates and Speakers.
+- Confirm stakeholder assignments and publication decisions alert only the relevant Stakeholder.
+- Confirm speaking-request decisions alert only the requesting Speaker.
+- Confirm users cannot mark another account's notification as read.
+
+## 11. Cross-cutting security, usability and recovery
 
 - Verify server-side role permissions; hiding a menu item alone is not accepted as access control.
 - Verify CSRF protection on every mutating authenticated request.

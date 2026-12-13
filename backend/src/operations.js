@@ -90,11 +90,11 @@ export function createOperationsRouter({ pool }) {
 
   async function notifyUser(userId, category, title, message, href) {
     if (!userId) return;
-    await pool.query("INSERT INTO user_notifications (user_id,category,title,message,href) VALUES ($1,$2,$3,$4,$5)", [userId,category,title,message,href]);
+    try { await pool.query("INSERT INTO user_notifications (user_id,category,title,message,href) VALUES ($1,$2,$3,$4,$5)", [userId,category,title,message,href]); } catch {}
   }
 
   async function notifyRoles(roles, category, title, message, href, excludeUserId = null) {
-    await pool.query("INSERT INTO user_notifications (user_id,category,title,message,href) SELECT id,$1,$2,$3,$4 FROM users WHERE role=ANY($5::text[]) AND status=$6 AND ($7::uuid IS NULL OR id<>$7)", [category,title,message,href,roles,"active",excludeUserId]);
+    try { await pool.query("INSERT INTO user_notifications (user_id,category,title,message,href) SELECT id,$1,$2,$3,$4 FROM users WHERE role=ANY($5::text[]) AND status=$6 AND ($7::uuid IS NULL OR id<>$7)", [category,title,message,href,roles,"active",excludeUserId]); } catch {}
   }
 
   router.get("/voices", async (request, response) => {
@@ -136,6 +136,7 @@ export function createOperationsRouter({ pool }) {
         "INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata) VALUES ($1,'child_voice_submitted','concern',$2,$3::jsonb)",
         [request.auth.user_id, created.rows[0].id, JSON.stringify({ theme: parsed.data.theme, urgency: parsed.data.urgency, source_forum: parsed.data.sourceForum || null })]
       );
+      await notifyRoles(["coordinator"], "participation", "New contribution received", "A child has submitted a contribution for review.", "Voice Review & Fast-Track");
       return response.status(201).json({ voice: created.rows[0] });
     } catch {
       return response.status(503).json({ error: "voice_submission_unavailable" });
@@ -413,6 +414,7 @@ export function createOperationsRouter({ pool }) {
         "INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata) VALUES ($1,'assembly_sitting_status_changed','sitting',$2,$3::jsonb)",
         [request.auth.user_id, params.data.sittingId, JSON.stringify({ status: body.data.status })]
       );
+      if (body.data.status === "published" || body.data.status === "in_progress") await notifyRoles(["delegate","speaker"], "assembly", "Assembly sitting update", "An Assembly sitting has been published or moved into session.", "Assembly Operations");
       return response.json({ sitting: result.rows[0] });
     } catch {
       return response.status(503).json({ error: "sitting_update_unavailable" });
@@ -737,6 +739,7 @@ export function createOperationsRouter({ pool }) {
         "INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata) VALUES ($1,'stakeholder_assignment_created','stakeholder_assignment',$2,$3::jsonb)",
         [request.auth.user_id,result.rows[0].id,JSON.stringify({ organisation:body.data.organisation })]
       );
+      await notifyUser(body.data.stakeholderId, "stakeholder", "New resolution assigned", "A resolution has been assigned to your organisation for follow-up.", "Stakeholder Response");
       return response.status(201).json({ assignment: result.rows[0] });
     } catch (error) {
       if (error?.code === "23505") return response.status(409).json({ error: "stakeholder_already_assigned" });
@@ -774,7 +777,7 @@ export function createOperationsRouter({ pool }) {
            public_summary=CASE WHEN $1='published' THEN $2 ELSE NULL END,
            publication_reason=$3,reviewed_by=$4,reviewed_at=now()
          WHERE id=$5 AND publication_status='pending'
-         RETURNING id,publication_status,public_summary,reviewed_at`,
+         RETURNING id,stakeholder_id,publication_status,public_summary,reviewed_at`,
         [status,body.data.publicSummary??null,body.data.reason??null,request.auth.user_id,params.data.updateId]
       );
       if(!result.rowCount)return response.status(404).json({error:"pending_stakeholder_update_not_found"});
@@ -952,7 +955,7 @@ export function createOperationsRouter({ pool }) {
              (SELECT COALESCE(MAX(queue_position),0)+1 FROM debate_requests WHERE motion_id=debate_requests.motion_id AND status='approved')
              ELSE NULL END
          WHERE id=$4 AND status='pending'
-         RETURNING id,motion_id,status,allocated_seconds,queue_position`,
+         RETURNING id,motion_id,speaker_id,status,allocated_seconds,queue_position`,
         [body.data.decision, request.auth.user_id, body.data.allocatedSeconds, params.data.requestId]
       );
       if (!result.rowCount) return response.status(404).json({ error: "pending_debate_request_not_found" });
