@@ -1006,6 +1006,36 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+  router.get("/implementation/assignments", async (request, response) => {
+    if (!allowed(request, response, "assignments:manage")) return;
+    try {
+      const result = await pool.query(
+        `SELECT sa.id AS assignment_id,sa.organisation,sa.granted_at,sa.due_at,
+          r.id AS resolution_id,r.resolution_number,r.result AS resolution_result,r.status AS resolution_status,
+          m.title AS motion_title,u.full_name AS stakeholder_name,
+          latest.status AS latest_update_status,latest.comment AS latest_update_comment,
+          latest.public_summary AS latest_public_summary,latest.publication_status AS latest_publication_status,
+          latest.created_at AS latest_update_at,
+          (sa.due_at IS NOT NULL AND sa.due_at < now() AND COALESCE(latest.status,'received') <> 'done') AS is_overdue
+         FROM stakeholder_assignments sa
+         JOIN resolutions r ON r.id=sa.resolution_id
+         JOIN motions m ON m.id=r.motion_id
+         JOIN users u ON u.id=sa.stakeholder_id
+         LEFT JOIN LATERAL (
+           SELECT status,comment,public_summary,publication_status,created_at
+           FROM stakeholder_updates WHERE assignment_id=sa.id
+           ORDER BY created_at DESC LIMIT 1
+         ) latest ON true
+         WHERE sa.revoked_at IS NULL
+         ORDER BY is_overdue DESC,sa.due_at ASC NULLS LAST,sa.granted_at DESC
+         LIMIT 200`
+      );
+      return response.json({ assignments: result.rows });
+    } catch {
+      return response.status(503).json({ error: "implementation_register_unavailable" });
+    }
+  });
+
   router.get("/stakeholders", async (request, response) => {
     if (!allowed(request, response, "assignments:manage")) return;
     try {
