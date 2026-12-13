@@ -17,6 +17,8 @@ test("Assembly and operational roles receive only their assigned capabilities", 
   assert.equal(hasPermission("delegate", "votes:cast"), true);
   assert.equal(hasPermission("delegate", "sittings:preside"), false);
   assert.equal(hasPermission("speaker", "sittings:preside"), true);
+  assert.equal(hasPermission("speaker", "motions:preside"), true);
+  assert.equal(hasPermission("delegate", "motions:preside"), false);
   assert.equal(hasPermission("clerk", "records:manage"), true);
   assert.equal(hasPermission("coordinator", "children:review"), true);
   assert.equal(hasPermission("coordinator", "votes:cast"), false);
