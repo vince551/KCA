@@ -273,7 +273,7 @@ test("routine voice triage cannot publish or alter a protection concern",async()
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
-  const response=await fetch(base+"/auth/operations/review/voices/"+voiceId,{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"escalated",publish:true,note:"Do not publish protection-related content."})});
+  const response=await fetch(base+"/auth/operations/review/voices/"+voiceId,{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"escalated",publish:true,publicSummary:"Protection-related content must remain private.",note:"Do not publish protection-related content."})});
   assert.equal(response.status,404);
  });
 });

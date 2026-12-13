@@ -27,7 +27,7 @@ Use a dedicated test email domain and clearly synthetic names. Keep the administ
 ## 2. Coordinator review and safeguarding
 
 - Confirm the Coordinator can see the routine voice queue but not the restricted safeguarding queue contents mixed into routine triage.
-- Review a synthetic routine contribution, record a triage note and publish only an appropriately de-identified summary.
+- Review a synthetic routine contribution, record an internal triage note and provide a separate 10–600 character de-identified public summary before publication. Confirm the public feed exposes the approved summary and the expected county, sub-county and ward projection—not the original narrative.
 - Confirm the public feed shows only the approved public projection.
 - Submit a synthetic protection-themed concern and confirm it is absent from routine review and public information.
 - Record a restricted review action and a simulated external referral using a clearly fictional organisation/reference.
