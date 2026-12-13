@@ -14,11 +14,17 @@ test("pseudonymous guest contributions enter the restricted moderation queue wit
   const statements = [];
   const contributionId = "4f1e2d4c-5b6a-4789-8abc-1234567890ab";
   const pool = {
-    async query(sql, params = []) {
-      statements.push({ sql, params });
-      if (sql.includes("AS attempts")) return { rows: [{ attempts: 0 }] };
-      if (sql.includes("INSERT INTO concerns")) return { rows: [{ id: contributionId }] };
-      return { rows: [], rowCount: 1 };
+    async query() { throw new Error("Guest route must use a transaction client."); },
+    async connect() {
+      return {
+        async query(sql, params = []) {
+          statements.push({ sql, params });
+          if (sql.includes("AS attempts")) return { rows: [{ attempts: 0 }] };
+          if (sql.includes("INSERT INTO concerns")) return { rows: [{ id: contributionId }] };
+          return { rows: [], rowCount: 1 };
+        },
+        release() {}
+      };
     }
   };
 
