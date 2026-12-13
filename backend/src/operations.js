@@ -335,6 +335,69 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+  router.post("/impact/accountability-archive",async(request,response)=>{
+    if(!allowed(request,response,"impact:read"))return;
+    if(request.auth.role!=="clerk")return response.status(403).json({error:"permission_denied"});
+    const body=z.object({
+      title:z.string().trim().min(3).max(160),
+      from:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+      to:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/)
+    }).strict().safeParse(request.body);
+    if(!body.success||body.data.from>body.data.to)return response.status(400).json({error:"invalid_archive_request"});
+    const span=(Date.parse(body.data.to+"T00:00:00Z")-Date.parse(body.data.from+"T00:00:00Z"))/86400000;
+    if(!Number.isFinite(span)||span>366*5)return response.status(400).json({error:"report_period_too_long"});
+    try{
+      const params=[body.data.from,body.data.to];
+      const [resolutions,implementation]=await Promise.all([
+        pool.query(`SELECT r.resolution_number,r.result,r.status,r.created_at,r.approved_at,m.title AS motion_title,s.title AS sitting_title,
+          count(v.id)::int AS votes_cast,count(v.id) FILTER (WHERE v.choice='yes')::int AS votes_in_favour,
+          count(v.id) FILTER (WHERE v.choice='no')::int AS votes_against,count(v.id) FILTER (WHERE v.choice='abstain')::int AS abstentions
+          FROM resolutions r JOIN motions m ON m.id=r.motion_id JOIN sittings s ON s.id=m.sitting_id
+          LEFT JOIN votes v ON v.motion_id=m.id
+          WHERE r.created_at >= $1::date AND r.created_at < ($2::date + interval '1 day')
+          GROUP BY r.id,m.id,s.id ORDER BY r.created_at DESC LIMIT 200`,params),
+        pool.query(`SELECT r.resolution_number,m.title AS motion_title,sa.organisation,sa.due_at,
+          published.status AS published_status,published.public_summary,published.created_at AS published_at,
+          (sa.due_at IS NOT NULL AND sa.due_at < now() AND COALESCE(published.status,'received') <> 'done') AS overdue
+          FROM stakeholder_assignments sa JOIN resolutions r ON r.id=sa.resolution_id JOIN motions m ON m.id=r.motion_id
+          LEFT JOIN LATERAL (SELECT status,public_summary,created_at FROM stakeholder_updates
+            WHERE assignment_id=sa.id AND publication_status='published' AND public_summary IS NOT NULL
+            ORDER BY created_at DESC LIMIT 1) published ON true
+          WHERE sa.revoked_at IS NULL AND r.created_at >= $1::date AND r.created_at < ($2::date + interval '1 day')
+          ORDER BY sa.due_at ASC NULLS LAST,sa.granted_at DESC LIMIT 300`,params)
+      ]);
+      const snapshot={generatedAt:new Date().toISOString(),period:{from:body.data.from,to:body.data.to},resolutions:resolutions.rows,implementation:implementation.rows};
+      const saved=await pool.query(`INSERT INTO accountability_report_archive(title,period_from,period_to,report_snapshot,created_by)
+        VALUES($1,$2::date,$3::date,$4::jsonb,$5) RETURNING id,title,period_from,period_to,created_at`,
+        [body.data.title,body.data.from,body.data.to,JSON.stringify(snapshot),request.auth.user_id]);
+      await audit(pool,request.auth.user_id,"accountability_report_archived","accountability_report",saved.rows[0].id,{period_from:body.data.from,period_to:body.data.to});
+      return response.status(201).json({report:saved.rows[0]});
+    }catch{return response.status(503).json({error:"accountability_archive_unavailable"});}
+  });
+
+  router.get("/impact/accountability-archive",async(request,response)=>{
+    if(!allowed(request,response,"impact:read"))return;
+    if(request.auth.role!=="clerk")return response.status(403).json({error:"permission_denied"});
+    try{
+      const result=await pool.query(`SELECT id,title,period_from,period_to,created_at
+        FROM accountability_report_archive ORDER BY created_at DESC LIMIT 100`);
+      return response.json({reports:result.rows});
+    }catch{return response.status(503).json({error:"accountability_archive_unavailable"});}
+  });
+
+  router.get("/impact/accountability-archive/:reportId",async(request,response)=>{
+    if(!allowed(request,response,"impact:read"))return;
+    if(request.auth.role!=="clerk")return response.status(403).json({error:"permission_denied"});
+    const params=z.object({reportId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_report_id"});
+    try{
+      const result=await pool.query(`SELECT id,title,period_from,period_to,created_at,report_snapshot
+        FROM accountability_report_archive WHERE id=$1`,[params.data.reportId]);
+      if(!result.rows[0])return response.status(404).json({error:"archived_report_not_found"});
+      return response.json({report:result.rows[0]});
+    }catch{return response.status(503).json({error:"accountability_archive_unavailable"});}
+  });
+
   router.get("/review/voices", async (request, response) => {
     if (!allowed(request, response, "concerns:triage")) return;
     try {
