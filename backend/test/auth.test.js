@@ -287,3 +287,98 @@ test("child can sign in with a chosen username and passphrase", async () => {
     assert.ok(response.headers.get("set-cookie"));
   });
 });
+
+
+test("administrator can promote a Clerk account to Speaker without changing official credentials", async () => {
+  const adminId = "1d6c4b7d-13d9-4e1f-8b1c-1f6e53a7a9a0";
+  const clerkId = "2d6c4b7d-13d9-4e1f-8b1c-1f6e53a7a9a0";
+  const sessionToken = "role-change-admin-session";
+  const csrf = "role-change-admin-csrf";
+  const csrfHash = createHash("sha256").update(csrf).digest();
+  let updatedRole = null;
+  let auditRecorded = false;
+  const pool = {
+    async query(sql) {
+      if (sql.includes("FROM auth_sessions s")) return { rows: [{
+        session_id: "admin-session", user_id: adminId, csrf_token_hash: csrfHash,
+        expires_at: new Date(Date.now() + 60000), role: "admin", status: "active", full_name: "Admin"
+      }] };
+      if (sql.includes("UPDATE auth_sessions SET last_seen_at")) return { rows: [] };
+      throw new Error("Unexpected role-change query: " + sql);
+    },
+    async connect() {
+      return {
+        async query(sql, params = []) {
+          if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
+          if (sql.includes("SELECT id, role, status FROM users WHERE id = $1 FOR UPDATE")) {
+            assert.equal(params[0], clerkId);
+            return { rowCount: 1, rows: [{ id: clerkId, role: "clerk", status: "active" }] };
+          }
+          if (sql.includes("UPDATE users SET role = $1")) {
+            updatedRole = params[0];
+            assert.equal(updatedRole, "speaker");
+            return { rows: [] };
+          }
+          if (sql.includes("INSERT INTO audit_logs")) {
+            auditRecorded = true;
+            assert.equal(JSON.parse(params[2]).previous_role, "clerk");
+            assert.equal(JSON.parse(params[2]).new_role, "speaker");
+            return { rows: [] };
+          }
+          throw new Error("Unexpected transaction query: " + sql);
+        },
+        release() {}
+      };
+    }
+  };
+  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+    const response = await fetch(baseUrl + "/auth/admin/accounts/" + clerkId + "/role", {
+      method: "PATCH",
+      headers: {
+        cookie: "sauti_yetu_session=" + sessionToken,
+        "x-csrf-token": csrf,
+        "content-type": "application/json"
+      },
+      body: JSON.stringify({ role: "speaker", reason: "Formal appointment as Assembly Speaker" })
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { account: { id: clerkId, role: "speaker" } });
+    assert.equal(updatedRole, "speaker");
+    assert.equal(auditRecorded, true);
+  });
+});
+
+test("Speaker accounts authenticate with official passwords", async () => {
+  const passwordHash = await argon2.hash("speaker official password", { type: argon2.argon2id });
+  let csrfHash;
+  const user = {
+    id: "3d6c4b7d-13d9-4e1f-8b1c-1f6e53a7a9a0",
+    full_name: "Test Speaker",
+    role: "speaker",
+    status: "active",
+    email_normalized: "speaker@example.org",
+    password_hash: passwordHash,
+    passphrase_hash: null
+  };
+  const pool = {
+    async query(sql) {
+      if (sql.includes("AS account_attempts")) return { rows: [{ account_attempts: 0, network_attempts: 0 }] };
+      if (sql.includes("FROM users") && sql.includes("child_login_id_hash")) return { rows: [user] };
+      if (sql.includes("INSERT INTO auth_attempts")) return { rows: [] };
+      if (sql.includes("INSERT INTO auth_sessions")) { csrfHash = createHash("sha256").update("unused").digest(); return { rows: [] }; }
+      if (sql.includes("UPDATE users SET last_login_at")) return { rows: [] };
+      throw new Error("Unexpected Speaker login query: " + sql);
+    }
+  };
+  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+    const response = await fetch(baseUrl + "/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ identifier: "speaker@example.org", secret: "speaker official password", accountType: "official" })
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.user.role, "speaker");
+    assert.ok(body.user.permissions.includes("motions:preside"));
+  });
+});
