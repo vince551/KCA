@@ -436,7 +436,7 @@ test("Clerk can assign an approved resolution to an active stakeholder",async()=
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
-  const response=await fetch(base+"/auth/operations/resolutions/"+resolutionId+"/assignments",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({stakeholderId,organisation:"County Department"})});
+  const response=await fetch(base+"/auth/operations/resolutions/"+resolutionId+"/assignments",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({stakeholderId,organisation:"County Department",dueAt:"2030-01-15T12:00:00.000Z"})});
   assert.equal(response.status,201);assert.equal(inserted,true);assert.equal(audited,true);
  });
 });
@@ -449,7 +449,7 @@ test("Clerk cannot assign a draft resolution to a stakeholder",async()=>{
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
-  const response=await fetch(base+"/auth/operations/resolutions/"+resolutionId+"/assignments",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({stakeholderId,organisation:"County Department"})});
+  const response=await fetch(base+"/auth/operations/resolutions/"+resolutionId+"/assignments",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({stakeholderId,organisation:"County Department",dueAt:"2030-01-15T12:00:00.000Z"})});
   assert.equal(response.status,409);assert.equal((await response.json()).error,"approved_resolution_required");
  });
 });
