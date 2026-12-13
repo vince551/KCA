@@ -783,3 +783,42 @@ test("sitting concludes only after motions and speaker queue are cleared and ver
   assert.equal(updated,true);assert.equal(audited,true);assert.equal(committed,true);
  });
 });
+
+
+test("delegate can raise a point of order only during active debate and after check-in",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ let inserted=false;
+ const pool=poolFor("delegate",async(sql,params)=>{
+  if(sql.includes("SELECT m.id,m.sitting_id,m.status,s.status AS sitting_status"))return {rows:[{id:motionId,sitting_id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM sitting_attendance"))return {rows:[{present:1}]};
+  if(sql.includes("INSERT INTO assembly_proceedings")&&sql.includes("point_of_order")){inserted=true;return {rows:[{id:"8f1e2d4c-5b6a-4789-8abc-1234567890ab",entry_type:"point_of_order",status:"pending"}]};}
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/points-of-order",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({content:"The motion is outside the published order paper."})});
+  assert.equal(res.status,201);assert.equal(inserted,true);
+ });
+});
+
+test("only the Speaker can issue a ruling on a pending point of order",async()=>{
+ const pointId="8f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("delegate");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/proceedings/"+pointId+"/ruling",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({decision:"upheld",content:"The point is upheld because the agenda procedure was not followed."})});
+  assert.equal(res.status,403);assert.deepEqual(await res.json(),{error:"permission_denied"});
+ });
+});
+
+test("Speaker timed-turn start rejects a second simultaneous speaker",async()=>{
+ const requestId="9f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("speaker",async sql=>{
+  if(sql.includes("SELECT dr.id,dr.motion_id,dr.status,dr.speaking_started_at"))return {rows:[{id:requestId,motion_id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"approved",speaking_started_at:null,speaking_ended_at:null,sitting_id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",sitting_status:"in_progress",full_name:"Test delegate"}]};
+  if(sql.includes("SELECT 1 FROM debate_requests WHERE motion_id"))return {rows:[{active:1}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/debate-requests/"+requestId+"/start",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:"{}"});
+  assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"another_member_is_speaking"});
+ });
+});
