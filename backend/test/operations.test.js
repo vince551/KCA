@@ -822,7 +822,7 @@ test("Speaker timed-turn start rejects a second simultaneous speaker",async()=>{
  const pool=poolFor("speaker",async sql=>{
   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
   if(sql.includes("SELECT dr.id,dr.motion_id,dr.status,dr.speaking_started_at"))return {rowCount:1,rows:[{id:requestId,motion_id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"approved",speaking_started_at:null,speaking_ended_at:null,sitting_id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",sitting_status:"in_progress",full_name:"Test delegate"}]};
-  if(sql.includes("SELECT 1 FROM debate_requests WHERE motion_id"))return {rowCount:1,rows:[{active:1}]};
+  if(sql.includes("FROM debate_requests active_request"))return {rowCount:1,rows:[{active:1}]};
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
