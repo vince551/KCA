@@ -144,6 +144,7 @@ test("Speaker can approve a pending debate request with an allocated speaking ti
 test("Clerk attendance register returns the full sitting roster",async()=>{
  const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let paramsSeen;
  const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql.includes("UPDATE debate_requests dr SET speaking_ended_at"))return {rowCount:0,rows:[]};
   if(sql.includes("FROM sitting_attendance sa")){paramsSeen=params;return {rows:[{user_id:userId,full_name:"Test delegate",role:"delegate",joined_at:new Date(),left_at:null}]};}
   if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
   throw Error("Unexpected query "+sql);
@@ -151,6 +152,28 @@ test("Clerk attendance register returns the full sitting roster",async()=>{
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/attendance",{headers:{cookie}});
   assert.equal(res.status,200);assert.equal((await res.json()).attendance.length,1);assert.equal(paramsSeen[1],true);
+ });
+});
+
+
+test("expired speaking turns are closed automatically when attendance is refreshed",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ let closed=false,recorded=false;
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql.includes("UPDATE debate_requests dr SET speaking_ended_at")){
+   assert.deepEqual(params,[sittingId]);closed=true;
+   return {rowCount:1,rows:[{id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",motion_id:"8f1e2d4c-5b6a-4789-8abc-1234567890ab",speaker_id:userId,allocated_seconds:60}]};
+  }
+  if(sql.includes("INSERT INTO assembly_proceedings")&&sql.includes("debate_turn_ended")){
+   recorded=true;assert.equal(params[0],sittingId);assert.equal(params[2],userId);return {rows:[]};
+  }
+  if(sql.includes("FROM sitting_attendance sa"))return {rows:[]};
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/attendance",{headers:{cookie}});
+  assert.equal(res.status,200);assert.equal(closed,true);assert.equal(recorded,true);
  });
 });
 
@@ -821,6 +844,7 @@ test("Speaker timed-turn start rejects a second simultaneous speaker",async()=>{
  const requestId="9f1e2d4c-5b6a-4789-8abc-1234567890ab";
  const pool=poolFor("speaker",async sql=>{
   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("UPDATE debate_requests dr SET speaking_ended_at"))return {rowCount:0,rows:[]};
   if(sql.includes("SELECT dr.id,dr.motion_id,dr.status,dr.speaking_started_at"))return {rowCount:1,rows:[{id:requestId,motion_id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"approved",speaking_started_at:null,speaking_ended_at:null,sitting_id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",sitting_status:"in_progress",full_name:"Test delegate"}]};
   if(sql.includes("FROM debate_requests active_request"))return {rowCount:1,rows:[{active:1}]};
   throw Error("Unexpected query "+sql);
