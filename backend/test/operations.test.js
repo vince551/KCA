@@ -114,28 +114,40 @@ test("only the Clerk can save and retrieve immutable accountability report snaps
  });
 });
 
-test("only the Clerk can publish archived reports and public endpoint exposes published snapshots only",async()=>{
+test("Clerk submits report for Secretariat review and Secretariat separately signs off publication",async()=>{
  const archiveId="8f1e2d4c-5b6a-4789-8abc-1234567890ab";
- let updateParams=[];
- const pool=poolFor("clerk",async(sql,params)=>{
-  if(sql.includes("SELECT id,publication_status FROM accountability_report_archive"))return {rows:[{id:archiveId,publication_status:"draft"}]};
-  if(sql.includes("UPDATE accountability_report_archive SET")){updateParams=params;return {rows:[{id:archiveId,title:"2026 Annual Report",foreword:params[2],publication_status:params[3],published_at:new Date().toISOString()}]};}
+ const state={review_status:"draft",publication_status:"draft",foreword:"",review_note:""};
+ const direct=async(sql,params=[])=>{
+  if(sql.includes("SELECT id,publication_status,review_status FROM accountability_report_archive"))return {rows:[{id:archiveId,...state}]};
+  if(sql.includes("UPDATE accountability_report_archive SET")){
+   const [id,action,foreword,reviewStatus,actor,note,pubStatus]=params;
+   state.review_status=reviewStatus;state.publication_status=pubStatus;
+   if(["save_draft","submit_for_review"].includes(action))state.foreword=foreword;
+   if(["approve_review","request_changes"].includes(action))state.review_note=note;
+   return {rows:[{id,title:"2026 Annual Report",foreword:state.foreword,review_status:state.review_status,publication_status:state.publication_status,review_note:state.review_note}]};
+  }
   if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
-  if(sql.includes("FROM accountability_report_archive")&&sql.includes("publication_status='published'"))return {rows:[{id:archiveId,title:"2026 Annual Report",foreword:"The Secretariat presents this annual account.",report_snapshot:{resolutions:[],implementation:[]}}]};
+  if(sql.includes("publication_status='published'"))return {rows:[{id:archiveId,title:"2026 Annual Report",foreword:state.foreword,report_snapshot:{resolutions:[],implementation:[]}}]};
   throw Error("Unexpected publication query "+sql);
+ };
+ const clerkPool=poolFor("clerk",direct),secretariatPool=poolFor("secretariat",direct);
+ await serve(createApp({pool:clerkPool,fingerprintSecret:secret}),async base=>{
+  const denied=await fetch(base+"/auth/operations/impact/accountability-archive/"+archiveId+"/publication",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({action:"publish",foreword:"The Secretariat presents this annual account of the Assembly's work and progress."})});
+  assert.equal(denied.status,403);
+  const submitted=await fetch(base+"/auth/operations/impact/accountability-archive/"+archiveId+"/publication",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({action:"submit_for_review",foreword:"The Secretariat presents this annual account of the Assembly's work and progress."})});
+  assert.equal(submitted.status,200);assert.equal(state.review_status,"submitted");
  });
- await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
-  const invalid=await fetch(base+"/auth/operations/impact/accountability-archive/"+archiveId+"/publication",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({action:"publish",foreword:"Too short"})});
-  assert.equal(invalid.status,400);
-  const published=await fetch(base+"/auth/operations/impact/accountability-archive/"+archiveId+"/publication",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({action:"publish",foreword:"The Secretariat presents this annual account of the Assembly's work and progress."})});
-  assert.equal(published.status,200);
-  assert.equal(updateParams[3],"published");
+ await serve(createApp({pool:secretariatPool,fingerprintSecret:secret}),async base=>{
+  const early=await fetch(base+"/auth/operations/impact/accountability-archive/"+archiveId+"/publication",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({action:"publish",foreword:state.foreword})});
+  assert.equal(early.status,409);
+  const approved=await fetch(base+"/auth/operations/impact/accountability-archive/"+archiveId+"/publication",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({action:"approve_review"})});
+  assert.equal(approved.status,200);assert.equal(state.review_status,"approved");
+  const published=await fetch(base+"/auth/operations/impact/accountability-archive/"+archiveId+"/publication",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({action:"publish",foreword:state.foreword})});
+  assert.equal(published.status,200);assert.equal(state.publication_status,"published");
   const publicReports=await fetch(base+"/public/accountability-reports");
-  assert.equal(publicReports.status,200);
-  assert.deepEqual((await publicReports.json()).reports.map(report=>report.id),[archiveId]);
+  assert.equal(publicReports.status,200);assert.deepEqual((await publicReports.json()).reports.map(report=>report.id),[archiveId]);
  });
 });
-
 test("coordinators cannot create or access the Clerk accountability archive",async()=>{
  const pool=poolFor("coordinator");
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
