@@ -990,3 +990,49 @@ test("document remains unavailable when its audit insert fails",async()=>{
   for(const k of keys){if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];}
  }
 });
+
+test("document publication commits visibility and audit in one transaction",async()=>{
+ const documentId="bf1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const statements=[];
+ const pool=poolFor("clerk",async()=>{throw Error("Unexpected pool query");});
+ pool.connect=async()=>({
+  async query(sql){
+   statements.push(sql);
+   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+   if(sql.includes("SELECT id,status,visibility FROM official_documents"))return {rowCount:1,rows:[{id:documentId,status:"available",visibility:"internal"}]};
+   if(sql.includes("UPDATE official_documents SET visibility='published'"))return {rowCount:1,rows:[{id:documentId,visibility:"published"}]};
+   if(sql.includes("INSERT INTO audit_logs"))return {rowCount:1,rows:[]};
+   throw Error("Unexpected transaction query "+sql);
+  },
+  release(){}
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/documents/"+documentId+"/publish",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf}});
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).document.visibility,"published");
+  assert.deepEqual(statements.filter(x=>["BEGIN","COMMIT","ROLLBACK"].includes(x)),["BEGIN","COMMIT"]);
+  assert.ok(statements.findIndex(x=>x.includes("UPDATE official_documents"))<statements.findIndex(x=>x.includes("INSERT INTO audit_logs")));
+ });
+});
+
+test("document publication rolls back when its audit insert fails",async()=>{
+ const documentId="bf1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const statements=[];
+ const pool=poolFor("clerk",async()=>{throw Error("Unexpected pool query");});
+ pool.connect=async()=>({
+  async query(sql){
+   statements.push(sql);
+   if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
+   if(sql.includes("SELECT id,status,visibility FROM official_documents"))return {rowCount:1,rows:[{id:documentId,status:"available",visibility:"internal"}]};
+   if(sql.includes("UPDATE official_documents SET visibility='published'"))return {rowCount:1,rows:[{id:documentId,visibility:"published"}]};
+   if(sql.includes("INSERT INTO audit_logs"))throw Error("audit unavailable");
+   throw Error("Unexpected transaction query "+sql);
+  },
+  release(){}
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/documents/"+documentId+"/publish",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf}});
+  assert.equal(response.status,503);
+  assert.deepEqual(statements.filter(x=>["BEGIN","COMMIT","ROLLBACK"].includes(x)),["BEGIN","ROLLBACK"]);
+ });
+});
