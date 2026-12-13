@@ -628,8 +628,9 @@ test("motion can close debate only from under debate during an active sitting",a
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,audited=false;
  const pool=poolFor("clerk",async(sql)=>{
   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
-  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date(Date.now()-60000).toISOString(),vote_closed_at:new Date().toISOString()}]};
   if(sql.includes("FROM motion_amendments"))return {rows:[{pending_count:0}]};
+  if(sql.includes("SELECT count(*)::int AS votes_cast FROM votes"))return {rows:[{votes_cast:3}]};
   if(sql.includes("UPDATE motions SET status")){updated=true;return {rowCount:1,rows:[{id:motionId,status:"committee_review"}]};}
   if(sql.includes("INSERT INTO assembly_proceedings"))return {rows:[]};
   if(sql.includes("SELECT count(*) FILTER"))return {rows:[{yes_count:2,no_count:1,abstain_count:0}]};
@@ -664,7 +665,7 @@ test("resolution outcome must match the recorded vote majority",async()=>{
  const pool=poolFor("clerk",async(sql)=>{
   if(sql==="BEGIN")return {rows:[]};
   if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
-  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"committee_review",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"committee_review",sitting_status:"in_progress",vote_opened_at:new Date(Date.now()-60000).toISOString(),vote_closed_at:new Date().toISOString()}]};
   if(sql.includes("FROM votes WHERE motion_id"))return {rows:[{votes_cast:5,yes_count:2,no_count:3,abstain_count:0}]};
   if(sql.includes("INSERT INTO resolutions")){inserted=true;return {rows:[]};}
   throw Error("Unexpected query "+sql);
