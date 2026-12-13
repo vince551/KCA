@@ -558,7 +558,7 @@ function AdminConsole({csrfToken,notify}) {
       </>:<>
         <div className="toolbar admin-filters"><div className="search-box"><Search size={17}/><input value={auditQuery} onChange={e=>setAuditQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&loadAudit()} placeholder="Search activity or administrator"/></div><select value={auditLimit} onChange={e=>setAuditLimit(e.target.value)}><option value="25">Latest 25</option><option value="50">Latest 50</option><option value="100">Latest 100</option></select><button className="button button-light" onClick={loadAudit}>Search</button></div>
         {loading?<p className="muted">Loading audit events…</p>:events.length===0?<p className="muted">No audit events match this search.</p>:
-          <div className="audit-list">{events.map(event=><article className="audit-event" key={event.id}><div className="audit-event-top"><b>{event.action.replaceAll('_',' ')}</b><time>{new Date(event.created_at).toLocaleString()}</time></div><p>{event.actor_name||'System'}{event.actor_email?' · '+event.actor_email:''}</p><small>{auditEntityLabel(event.entity_type)}</small></article>)}</div>}
+          <div className="audit-list">{events.map(event=><article className="audit-event" key={event.id}><div className="audit-event-top"><b>{auditDescription(event)}</b><time>{new Date(event.created_at).toLocaleString()}</time></div><p>{event.actor_name||'System'}{event.actor_email?' · '+event.actor_email:''}</p><small>{auditEntityLabel(event.entity_type)}</small></article>)}</div>}
       </>}
     </section>
   </div>;
