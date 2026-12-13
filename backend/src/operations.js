@@ -753,7 +753,7 @@ export function createOperationsRouter({ pool }) {
   });
 
   router.patch("/motions/:motionId/status", async (request, response) => {
-    if (!allowed(request, response, "motions:manage")) return;
+    if (!hasPermission(request.auth?.role, "motions:manage") && !hasPermission(request.auth?.role, "motions:preside")) return response.status(403).json({ error: "permission_denied" });
     const params = z.object({ motionId: uuid }).safeParse(request.params);
     const body = z.object({ status: z.enum(["under_debate","committee_review","withdrawn"]) }).strict().safeParse(request.body);
     if (!params.success || !body.success) return response.status(400).json({ error: "invalid_motion_status" });
