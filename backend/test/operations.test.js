@@ -644,6 +644,23 @@ test("motion can close debate only from under debate during an active sitting",a
  });
 });
 
+test("motion cannot close debate before the Speaker closes the House division",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,rolledBack=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
+  if(sql.includes("FROM motion_amendments"))return {rows:[{pending_count:0}]};
+  if(sql.includes("UPDATE motions SET status")){updated=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"committee_review"})});
+  assert.equal(res.status,409);assert.equal((await res.json()).error,"division_must_be_closed");
+  assert.equal(rolledBack,true);assert.equal(updated,false);
+ });
+});
+
 test("resolution cannot be recorded before the motion reaches committee review",async()=>{
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let tallyRead=false,inserted=false;
  const pool=poolFor("clerk",async(sql)=>{
@@ -656,6 +673,22 @@ test("resolution cannot be recorded before the motion reaches committee review",
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const res=await fetch(base+"/auth/operations/motions/"+motionId+"/resolution",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({resolutionNumber:"RES-2026-001",result:"passed"})});
   assert.equal(res.status,409);assert.equal((await res.json()).error,"motion_not_ready_for_resolution");
+  assert.equal(tallyRead,false);assert.equal(inserted,false);
+ });
+});
+
+test("resolution cannot be recorded while the House division remains open",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let tallyRead=false,inserted=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"committee_review",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
+  if(sql.includes("FROM votes WHERE motion_id")){tallyRead=true;return {rows:[{votes_cast:4,yes_count:3,no_count:1,abstain_count:0}]};}
+  if(sql.includes("INSERT INTO resolutions")){inserted=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/resolution",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({resolutionNumber:"RES-2026-004",result:"passed"})});
+  assert.equal(res.status,409);assert.equal((await res.json()).error,"division_must_be_closed");
   assert.equal(tallyRead,false);assert.equal(inserted,false);
  });
 });
