@@ -4,7 +4,7 @@
 
 ## Platform pathways
 
-1. **Children’s participation** — children can submit concerns, ideas and recommendations through a private authenticated channel.
+1. **Children’s participation** — children can submit low-risk concerns, ideas and recommendations through a pseudonymous guest channel. Persistent child accounts are created only through the coordinator’s verified guardian-consent process, which remains disabled until the form and operating procedure are formally approved.
 2. **Review and fast-track** — authorised coordinators triage submissions, record review decisions and publish only approved de-identified summaries.
 3. **Assembly operations** — authorised clerks manage sittings, ordered agendas, attendance registers, committees, documented committee appointments, meeting reports, motions, amendments and recorded resolutions; verified delegates can check in, request debate and cast ballots only when the sitting and motion are in the required state.
 4. **Stakeholder accountability** — clerks refer approved resolutions to stakeholder accounts, assigned stakeholders submit progress updates, and a separate de-identified summary is published only after Clerk review.
