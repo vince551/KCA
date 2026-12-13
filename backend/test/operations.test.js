@@ -470,3 +470,26 @@ test("notification read action cannot update another user's notification",async(
   assert.equal(response.status,404);assert.deepEqual(paramsSeen,["6f1e2d4c-5b6a-4789-8abc-1234567890ab",userId]);
  });
 });
+
+test("clerk cannot read restricted safeguarding referral history",async()=>{
+ const pool=poolFor("clerk",async()=>{throw Error("restricted safeguarding query must not run");});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/review/safeguarding/history",{headers:{cookie}});
+  assert.equal(response.status,403);
+  assert.deepEqual(await response.json(),{error:"permission_denied"});
+ });
+});
+
+test("coordinator cannot approve stakeholder public-summary publication",async()=>{
+ const updateId="a31e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("coordinator",async()=>{throw Error("publication update must not run");});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/stakeholder-updates/"+updateId+"/publication",{
+   method:"PATCH",
+   headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},
+   body:JSON.stringify({decision:"publish",publicSummary:"County water assessment completed."})
+  });
+  assert.equal(response.status,403);
+  assert.deepEqual(await response.json(),{error:"permission_denied"});
+ });
+});
