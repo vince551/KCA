@@ -602,6 +602,7 @@ test("motion can close debate only from under debate during an active sitting",a
  const pool=poolFor("clerk",async(sql)=>{
   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
   if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM motion_amendments"))return {rows:[{pending_count:0}]};
   if(sql.includes("UPDATE motions SET status")){updated=true;return {rowCount:1,rows:[{id:motionId,status:"committee_review"}]};}
   if(sql.includes("INSERT INTO assembly_proceedings"))return {rows:[]};
   if(sql.includes("SELECT count(*) FILTER"))return {rows:[{yes_count:2,no_count:1,abstain_count:0}]};
@@ -882,5 +883,23 @@ test("duplicate amendment ballot is rejected by the database uniqueness constrai
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const res=await fetch(base+"/auth/operations/amendments/"+amendmentId+"/votes",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({choice:"yes"})});
   assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"amendment_vote_already_cast"});
+ });
+});
+
+
+test("motion cannot close debate while amendments still need a ruling or House vote",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,rolledBack=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM motion_amendments"))return {rows:[{pending_count:1}]};
+  if(sql.includes("UPDATE motions SET status")){updated=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"committee_review"})});
+  assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"amendments_require_disposition",pendingAmendments:1});
+  assert.equal(rolledBack,true);assert.equal(updated,false);
  });
 });
