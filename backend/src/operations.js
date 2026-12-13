@@ -1092,7 +1092,7 @@ export function createOperationsRouter({ pool }) {
     const params = z.object({ sittingId: uuid }).safeParse(request.params);
     if (!params.success) return response.status(400).json({ error: "invalid_sitting_id" });
     try {
-      const manager = hasPermission(request.auth.role, "attendance:manage");
+      const manager = hasPermission(request.auth.role, "attendance:manage") || request.auth.role === "speaker";
       const result = await pool.query(
         `SELECT
            CASE WHEN $2::boolean OR sa.user_id=$3 THEN sa.user_id ELSE NULL END AS user_id,
