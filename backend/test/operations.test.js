@@ -825,3 +825,62 @@ test("Speaker timed-turn start rejects a second simultaneous speaker",async()=>{
   assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"another_member_is_speaking"});
  });
 });
+
+
+const amendmentId="7f1e2d4c-5b6a-4789-8abc-1234567890ab";
+const motionId="8f1e2d4c-5b6a-4789-8abc-1234567890ab";
+const sittingId="9f1e2d4c-5b6a-4789-8abc-1234567890ab";
+
+test("only the Speaker can rule on amendment admissibility",async()=>{
+ const pool=poolFor("delegate");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/amendments/"+amendmentId+"/admissibility",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({decision:"admit",reason:"The proposed text is relevant to the motion."})});
+  assert.equal(res.status,403);assert.deepEqual(await res.json(),{error:"permission_denied"});
+ });
+});
+
+test("Speaker admissibility ruling is reasoned and entered in proceedings",async()=>{
+ const writes=[];
+ const pool=poolFor("speaker",async(sql,params)=>{
+  writes.push(sql);
+  if(sql.includes("SELECT ma.id,ma.motion_id,ma.body,ma.status,ma.admissibility_status"))return {rows:[{id:amendmentId,motion_id:motionId,body:"Add an annual progress report.",status:"proposed",admissibility_status:"pending",sitting_id:sittingId,motion_status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("UPDATE motion_amendments SET admissibility_status"))return {rows:[{id:amendmentId,motion_id:motionId,body:"Add an annual progress report.",status:"proposed",admissibility_status:"admitted",admissibility_reason:"The text is relevant to the motion.",ruled_at:new Date().toISOString()}]};
+  return {rows:[]};
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/amendments/"+amendmentId+"/admissibility",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({decision:"admit",reason:"The text is relevant to the motion."})});
+  assert.equal(res.status,200);const data=await res.json();assert.equal(data.amendment.admissibility_status,"admitted");
+  assert.ok(writes.some(q=>q.includes("INSERT INTO assembly_proceedings")));
+  assert.ok(writes.some(q=>q.includes("INSERT INTO audit_logs")));
+ });
+});
+
+test("admitted amendment vote requires check-in and records one ballot",async()=>{
+ const writes=[];
+ const pool=poolFor("delegate",async(sql,params)=>{
+  writes.push(sql);
+  if(sql.includes("SELECT ma.id,ma.motion_id,ma.status,ma.admissibility_status"))return {rows:[{id:amendmentId,motion_id:motionId,status:"proposed",admissibility_status:"admitted",vote_opened_at:new Date().toISOString(),vote_closed_at:null,sitting_id:sittingId,motion_status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("SELECT 1 FROM sitting_attendance"))return {rows:[{ok:1}]};
+  if(sql.includes("INSERT INTO amendment_votes"))return {rows:[]};
+  return {rows:[]};
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/amendments/"+amendmentId+"/votes",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({choice:"yes"})});
+  assert.equal(res.status,201);assert.equal((await res.json()).vote.choice,"yes");
+  assert.ok(writes.some(q=>q.includes("INSERT INTO amendment_votes")));
+  assert.ok(writes.some(q=>q.includes("INSERT INTO audit_logs")));
+ });
+});
+
+test("duplicate amendment ballot is rejected by the database uniqueness constraint",async()=>{
+ const pool=poolFor("delegate",async sql=>{
+  if(sql.includes("SELECT ma.id,ma.motion_id,ma.status,ma.admissibility_status"))return {rows:[{id:amendmentId,motion_id:motionId,status:"proposed",admissibility_status:"admitted",vote_opened_at:new Date().toISOString(),vote_closed_at:null,sitting_id:sittingId,motion_status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("SELECT 1 FROM sitting_attendance"))return {rows:[{ok:1}]};
+  if(sql.includes("INSERT INTO amendment_votes"))throw Object.assign(new Error("duplicate"),{code:"23505"});
+  return {rows:[]};
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/amendments/"+amendmentId+"/votes",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({choice:"yes"})});
+  assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"amendment_vote_already_cast"});
+ });
+});
