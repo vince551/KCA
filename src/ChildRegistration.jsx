@@ -38,12 +38,12 @@ export default function ChildRegistration({ onClose, notify }) {
   };
 
   if (result) return <div className="modal-backdrop" onMouseDown={onClose}>
-    <div className="modal" onMouseDown={event => event.stopPropagation()}>
-      <button className="modal-x" onClick={onClose}>×</button>
-      <div className="modal-symbol">✓</div>
+    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="guest-success-title" aria-describedby="guest-success-description" onMouseDown={event => event.stopPropagation()}>
+      <button className="modal-x" aria-label="Close contribution confirmation" onClick={onClose}>×</button>
+      <div className="modal-symbol" aria-hidden="true">✓</div>
       <div className="eyebrow">CONTRIBUTION RECEIVED</div>
-      <h2>Your voice has been received.</h2>
-      <p className="muted">Your contribution is in a restricted review queue. It will not appear publicly unless authorised reviewers approve a safe, de-identified summary.</p>
+      <h2 id="guest-success-title">Your voice has been received.</h2>
+      <p id="guest-success-description" className="muted">Your contribution is in a restricted review queue. It will not appear publicly unless authorised reviewers approve a safe, de-identified summary.</p>
       <div className="form-note"><b>Reference</b><br/>{result.contribution?.id || 'Received'}</div>
       <p className="footnote">This guest route does not create an account or provide a way to track a response. Do not share the reference publicly.</p>
       <button className="button button-primary full" onClick={() => { notify('Your contribution has been received for review.'); onClose(); }}>Close</button>
@@ -51,15 +51,15 @@ export default function ChildRegistration({ onClose, notify }) {
   </div>;
 
   return <div className="modal-backdrop" onMouseDown={onClose}>
-    <div className="modal" onMouseDown={event => event.stopPropagation()}>
-      <button className="modal-x" onClick={onClose}>×</button>
-      <div className="modal-symbol">♧</div>
+    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="guest-form-title" aria-describedby="guest-form-description" onMouseDown={event => event.stopPropagation()}>
+      <button className="modal-x" aria-label="Close contribution form" onClick={onClose}>×</button>
+      <div className="modal-symbol" aria-hidden="true">♧</div>
       <div className="eyebrow">PSEUDONYMOUS GUEST PARTICIPATION</div>
-      <h2>Share an idea without creating an account</h2>
-      <p className="muted">You do not need to give your name, age, school, ward, phone number or login details to submit a low-risk contribution.</p>
+      <h2 id="guest-form-title">Share an idea without creating an account</h2>
+      <p id="guest-form-description" className="muted">You do not need to give your name, age, school, ward, phone number or login details to submit a low-risk contribution.</p>
       <form onSubmit={submit}>
-        <label>What is your idea about?</label>
-        <select name="theme" value={form.theme} onChange={update} required>
+        <label htmlFor="guest-theme">What is your idea about?</label>
+        <select id="guest-theme" name="theme" value={form.theme} onChange={update} required>
           <option value="education">Education</option>
           <option value="health">Health</option>
           <option value="safety">Community safety</option>
@@ -67,11 +67,11 @@ export default function ChildRegistration({ onClose, notify }) {
           <option value="inclusion">Inclusion and accessibility</option>
           <option value="other">Another community issue</option>
         </select>
-        <label>Give your idea a title</label>
-        <input name="title" value={form.title} onChange={update} minLength="5" maxLength="200" placeholder="What should the Assembly hear?" required/>
-        <label>Your contribution</label>
-        <textarea name="description" value={form.description} onChange={update} minLength="10" maxLength="3000" rows="5" placeholder="Describe the issue or idea without identifying anyone..." required/>
-        <div className="form-note">Do not include names, phone numbers, email addresses, home addresses, school identifiers, passwords or details that could identify you or another child. This form is not for emergencies or safeguarding disclosures.</div>
+        <label htmlFor="guest-title">Give your idea a title</label>
+        <input id="guest-title" name="title" value={form.title} onChange={update} minLength="5" maxLength="200" placeholder="What should the Assembly hear?" required/>
+        <label htmlFor="guest-description">Your contribution</label>
+        <textarea id="guest-description" aria-describedby="guest-privacy-note" name="description" value={form.description} onChange={update} minLength="10" maxLength="3000" rows="5" placeholder="Describe the issue or idea without identifying anyone..." required/>
+        <div id="guest-privacy-note" className="form-note">Do not include names, phone numbers, email addresses, home addresses, school identifiers, passwords or details that could identify you or another child. This form is not for emergencies or safeguarding disclosures.</div>
         {error && <p role="alert" className="form-note">{error}</p>}
         <button className="button button-primary full" type="submit" disabled={busy}>{busy ? 'Submitting securely…' : 'Submit for review'} <span>→</span></button>
       </form>
