@@ -273,7 +273,7 @@ test("coordinator publication stores only the approved summary in the public pro
   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
   if(sql.includes("UPDATE concerns SET status=$1")){
    updated=true;
-   assert.match(sql,/public_summary=CASE WHEN \$2 THEN \$6 ELSE NULL END/);
+   assert.match(sql,/public_summary=CASE WHEN \$2 THEN \$6::text ELSE NULL::text END/);
    assert.equal(params[5],summary);
    return {rowCount:1,rows:[{id:voiceId,status:"responded",is_public:true,public_summary:summary}]};
   }
