@@ -436,3 +436,39 @@ test("guest contribution rate limit rolls back without creating a concern",async
   assert.equal(statements.some(sql=>sql.includes("INSERT INTO concerns")),false);
  });
 });
+
+
+test("login enforces account and network limits while holding both advisory locks", async () => {
+  for (const limitsRow of [
+    { account_attempts: 8, network_attempts: 0 },
+    { account_attempts: 0, network_attempts: 30 }
+  ]) {
+    const statements = [];
+    const pool = {
+      async query() { throw new Error("Login must use a transaction client."); },
+      async connect() {
+        return {
+          async query(sql) {
+            statements.push(sql);
+            if (sql.includes("AS account_attempts")) return { rows: [limitsRow] };
+            return { rows: [] };
+          },
+          release() {}
+        };
+      }
+    };
+    await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+      const response = await fetch(baseUrl + "/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ identifier: "person@example.org", secret: "some-long-secret" })
+      });
+      assert.equal(response.status, 429);
+      assert.deepEqual(await response.json(), { error: "too_many_attempts" });
+      assert.equal(statements.filter(sql => sql.includes("pg_advisory_xact_lock")).length, 2);
+      assert.equal(statements.at(-1), "ROLLBACK");
+      assert.equal(statements.some(sql => sql.includes("FROM users")), false);
+      assert.equal(statements.some(sql => sql.includes("INSERT INTO auth_attempts")), false);
+    });
+  }
+});
