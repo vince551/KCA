@@ -903,3 +903,90 @@ test("motion cannot close debate while amendments still need a ruling or House v
   assert.equal(rolledBack,true);assert.equal(updated,false);
  });
 });
+
+
+test("document confirmation commits availability and audit in one transaction",async()=>{
+ const documentId="af1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const keys=["AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","AWS_ENDPOINT_URL_S3","AWS_REGION","AWS_S3_BUCKET"];
+ const previous=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ for(const [k,v] of Object.entries({AWS_ACCESS_KEY_ID:"test-access",AWS_SECRET_ACCESS_KEY:"test-secret",AWS_ENDPOINT_URL_S3:"https://storage.example.test",AWS_REGION:"eu-central-1",AWS_S3_BUCKET:"mcceas-official-records"}))process.env[k]=v;
+ const originalFetch=globalThis.fetch;
+ const statements=[];
+ let available=false;
+ const pool=poolFor("clerk",async sql=>{
+  if(sql.includes("FROM official_documents WHERE id=$1"))return {rowCount:1,rows:[{id:documentId,object_key:"official/test/document.pdf",content_type:"application/pdf",byte_size:12,status:"pending_upload"}]};
+  throw Error("Unexpected pool query "+sql);
+ });
+ pool.connect=async()=>({
+  async query(sql,params=[]){
+   statements.push(sql);
+   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+   if(sql.includes("SELECT id,status FROM official_documents"))return {rowCount:1,rows:[{id:documentId,status:"pending_upload"}]};
+   if(sql.includes("UPDATE official_documents SET status='available'")){available=true;return {rowCount:1,rows:[{id:documentId,status:"available",byte_size:12}]};}
+   if(sql.includes("INSERT INTO audit_logs"))return {rowCount:1,rows:[]};
+   throw Error("Unexpected transaction query "+sql);
+  },
+  release(){}
+ });
+ globalThis.fetch=async(url,options={})=>{
+  if(String(url).startsWith("https://storage.example.test")){
+   if(options.method==="HEAD")return new Response(null,{status:200,headers:{"content-type":"application/pdf","content-length":"12"}});
+   return new Response("%PDF-1234567",{status:206,headers:{"content-type":"application/pdf"}});
+  }
+  return originalFetch(url,options);
+ };
+ try{
+  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+   const response=await fetch(base+"/auth/operations/documents/"+documentId+"/confirm",{method:"POST",headers:{cookie,"x-csrf-token":csrf}});
+   assert.equal(response.status,200);
+   assert.equal((await response.json()).document.status,"available");
+   assert.equal(available,true);
+   assert.deepEqual(statements.filter(x=>["BEGIN","COMMIT","ROLLBACK"].includes(x)),["BEGIN","COMMIT"]);
+   assert.ok(statements.findIndex(x=>x.includes("UPDATE official_documents"))<statements.findIndex(x=>x.includes("INSERT INTO audit_logs")));
+  });
+ }finally{
+  globalThis.fetch=originalFetch;
+  for(const k of keys){if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];}
+ }
+});
+
+test("document remains unavailable when its audit insert fails",async()=>{
+ const documentId="af1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const keys=["AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","AWS_ENDPOINT_URL_S3","AWS_REGION","AWS_S3_BUCKET"];
+ const previous=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ for(const [k,v] of Object.entries({AWS_ACCESS_KEY_ID:"test-access",AWS_SECRET_ACCESS_KEY:"test-secret",AWS_ENDPOINT_URL_S3:"https://storage.example.test",AWS_REGION:"eu-central-1",AWS_S3_BUCKET:"mcceas-official-records"}))process.env[k]=v;
+ const originalFetch=globalThis.fetch;
+ const statements=[];
+ const pool=poolFor("clerk",async sql=>{
+  if(sql.includes("FROM official_documents WHERE id=$1"))return {rowCount:1,rows:[{id:documentId,object_key:"official/test/document.pdf",content_type:"application/pdf",byte_size:12,status:"pending_upload"}]};
+  throw Error("Unexpected pool query "+sql);
+ });
+ pool.connect=async()=>({
+  async query(sql){
+   statements.push(sql);
+   if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
+   if(sql.includes("SELECT id,status FROM official_documents"))return {rowCount:1,rows:[{id:documentId,status:"pending_upload"}]};
+   if(sql.includes("UPDATE official_documents SET status='available'"))return {rowCount:1,rows:[{id:documentId,status:"available",byte_size:12}]};
+   if(sql.includes("INSERT INTO audit_logs"))throw Error("audit unavailable");
+   throw Error("Unexpected transaction query "+sql);
+  },
+  release(){}
+ });
+ globalThis.fetch=async(url,options={})=>{
+  if(String(url).startsWith("https://storage.example.test")){
+   if(options.method==="HEAD")return new Response(null,{status:200,headers:{"content-type":"application/pdf","content-length":"12"}});
+   return new Response("%PDF-1234567",{status:206});
+  }
+  return originalFetch(url,options);
+ };
+ try{
+  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+   const response=await fetch(base+"/auth/operations/documents/"+documentId+"/confirm",{method:"POST",headers:{cookie,"x-csrf-token":csrf}});
+   assert.equal(response.status,503);
+   assert.deepEqual(statements.filter(x=>["BEGIN","COMMIT","ROLLBACK"].includes(x)),["BEGIN","ROLLBACK"]);
+  });
+ }finally{
+  globalThis.fetch=originalFetch;
+  for(const k of keys){if(previous[k]===undefined)delete process.env[k];else process.env[k]=previous[k];}
+ }
+});
