@@ -54,6 +54,16 @@ test("coordinator review queue omits the submitting child's identity",async()=>{
  });
 });
 
+
+test("stakeholder assignment creation requires an implementation deadline",async()=>{
+ const pool=poolFor("clerk");
+ const resolutionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/resolutions/"+resolutionId+"/assignments",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({stakeholderId:userId,organisation:"County Education Office"})});
+  assert.equal(res.status,400);
+ });
+});
+
 test("stakeholder assignment query is scoped to the signed-in stakeholder",async()=>{
  let paramsSeen=[];
  const pool=poolFor("stakeholder",async(sql,params)=>{if(sql.includes("FROM stakeholder_assignments sa")){paramsSeen=params;return {rows:[]};}throw Error("Unexpected query "+sql);});
