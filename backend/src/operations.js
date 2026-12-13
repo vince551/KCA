@@ -1114,7 +1114,7 @@ export function createOperationsRouter({ pool }) {
          ) active ON true
          WHERE sa.sitting_id=$1
          ORDER BY sa.joined_at ASC,sa.user_id ASC`,
-        [params.data.sittingId, manager, request.auth.user_id]
+        [params.data.sittingId, manager]
       );
       if(manager) await audit(pool,request.auth.user_id,"assembly_attendance_register_accessed","sitting",params.data.sittingId,{returned_count:result.rows.length});
       return response.json({ attendance: result.rows });
