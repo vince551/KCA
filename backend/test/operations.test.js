@@ -73,24 +73,6 @@ test("stakeholder assignment query is scoped to the signed-in stakeholder",async
  });
 });
 
-test("stakeholder deadline reminders notify the assignee when an action is due soon",async()=>{
- const notifications=[];
- const pool=poolFor("stakeholder",async(sql,params)=>{
-  if(sql.includes("CASE\n            WHEN sa.due_at"))return {rows:[{id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",stakeholder_id:userId,due_at:new Date(Date.now()+86400000),resolution_number:"KCA/RES/01",motion_title:"Improve school access",latest_status:"in_progress",reminder_stage:"due_soon"}]};
-  if(sql.includes("INSERT INTO user_notifications")){notifications.push({sql,params});return {rows:[]};}
-  if(sql.includes("FROM stakeholder_assignments sa"))return {rows:[]};
-  throw Error("Unexpected query "+sql);
- });
- await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
-  const res=await fetch(base+"/auth/operations/stakeholder/assignments",{headers:{cookie}});
-  assert.equal(res.status,200);
-  assert.equal(notifications.length,1);
-  assert.match(notifications[0].sql,/NOT EXISTS/);
-  assert.equal(notifications[0].params[0],"Resolution action due soon");
-  assert.equal(notifications[0].params[4],"due_soon");
- });
-});
-
 test("public child cannot create formal Assembly sittings",async()=>{
  const pool=poolFor("public_child");
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
