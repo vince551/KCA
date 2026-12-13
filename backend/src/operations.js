@@ -217,7 +217,7 @@ export function createOperationsRouter({ pool }) {
   router.get("/impact/summary", async (request, response) => {
     if (!allowed(request, response, "impact:read")) return;
     try {
-      const [voiceTotals, voiceThemes, voiceMonths, assembly, committees, stakeholders] = await Promise.all([
+      const [voiceTotals, voiceThemes, voiceMonths, assembly, committees, stakeholders, performance] = await Promise.all([
         pool.query(`SELECT count(*)::int AS total,
           count(*) FILTER (WHERE status IN ('submitted','under_review','escalated'))::int AS awaiting_review,
           count(*) FILTER (WHERE status='responded')::int AS responded,
@@ -248,12 +248,32 @@ export function createOperationsRouter({ pool }) {
           (SELECT count(*)::int FROM stakeholder_assignments sa
             LEFT JOIN LATERAL (SELECT status FROM stakeholder_updates WHERE assignment_id=sa.id ORDER BY created_at DESC LIMIT 1) latest ON true
             WHERE sa.revoked_at IS NULL AND sa.due_at < now() AND COALESCE(latest.status,'received') <> 'done') AS overdue_assignments`)
+        ,
+        pool.query(`SELECT
+          (SELECT count(*)::int FROM resolutions) AS total_resolutions,
+          (SELECT count(*)::int FROM resolutions WHERE result='passed') AS passed_resolutions,
+          (SELECT count(*)::int FROM resolutions WHERE result='not_passed') AS not_passed_resolutions,
+          (SELECT count(*)::int FROM stakeholder_assignments WHERE revoked_at IS NULL) AS active_assignments,
+          (SELECT count(*)::int FROM stakeholder_assignments sa
+            LEFT JOIN LATERAL (SELECT status FROM stakeholder_updates WHERE assignment_id=sa.id ORDER BY created_at DESC LIMIT 1) latest ON true
+            WHERE sa.revoked_at IS NULL AND latest.status='done') AS completed_assignments,
+          (SELECT count(*)::int FROM stakeholder_assignments sa
+            LEFT JOIN LATERAL (SELECT status FROM stakeholder_updates WHERE assignment_id=sa.id ORDER BY created_at DESC LIMIT 1) latest ON true
+            WHERE sa.revoked_at IS NULL AND latest.status='in_progress') AS in_progress_assignments,
+          (SELECT count(*)::int FROM stakeholder_assignments sa
+            LEFT JOIN LATERAL (SELECT status FROM stakeholder_updates WHERE assignment_id=sa.id ORDER BY created_at DESC LIMIT 1) latest ON true
+            WHERE sa.revoked_at IS NULL AND latest.status IS NULL) AS awaiting_update_assignments,
+          (SELECT count(*)::int FROM stakeholder_assignments sa
+            LEFT JOIN LATERAL (SELECT status FROM stakeholder_updates WHERE assignment_id=sa.id ORDER BY created_at DESC LIMIT 1) latest ON true
+            WHERE sa.revoked_at IS NULL AND latest.status IS NOT NULL) AS assignments_with_response,
+          (SELECT count(*)::int FROM stakeholder_updates WHERE publication_status='published') AS published_progress_reports`)
       ]);
       return response.json({
         voices: { ...(voiceTotals.rows[0] || {}), byTheme: voiceThemes.rows, byMonth: voiceMonths.rows },
         assembly: assembly.rows[0] || {},
         committees: committees.rows[0] || {},
-        stakeholders: stakeholders.rows[0] || {}
+        stakeholders: stakeholders.rows[0] || {},
+        performance: performance.rows[0] || {}
       });
     } catch {
       return response.status(503).json({ error: "impact_summary_unavailable" });
