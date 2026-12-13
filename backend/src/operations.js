@@ -282,7 +282,17 @@ export function createOperationsRouter({ pool }) {
 
   router.get("/impact/accountability-report", async (request,response) => {
     if (!allowed(request,response,"impact:read")) return;
+    const period=z.object({
+      from:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+      to:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/)
+    }).safeParse(request.query);
+    if(!period.success || period.data.from>period.data.to){
+      return response.status(400).json({error:"invalid_report_period"});
+    }
+    const span=(Date.parse(period.data.to+"T00:00:00Z")-Date.parse(period.data.from+"T00:00:00Z"))/86400000;
+    if(!Number.isFinite(span)||span>366*5) return response.status(400).json({error:"report_period_too_long"});
     try {
+      const params=[period.data.from,period.data.to];
       const [resolutions,implementation] = await Promise.all([
         pool.query(`SELECT r.resolution_number,r.result,r.status,r.created_at,r.approved_at,
           m.title AS motion_title,s.title AS sitting_title,
@@ -294,9 +304,10 @@ export function createOperationsRouter({ pool }) {
          JOIN motions m ON m.id=r.motion_id
          JOIN sittings s ON s.id=m.sitting_id
          LEFT JOIN votes v ON v.motion_id=m.id
+         WHERE r.created_at >= $1::date AND r.created_at < ($2::date + interval '1 day')
          GROUP BY r.id,m.id,s.id
          ORDER BY r.created_at DESC
-         LIMIT 200`),
+         LIMIT 200`,params),
         pool.query(`SELECT r.resolution_number,m.title AS motion_title,
           sa.organisation,sa.due_at,
           published.status AS published_status,
@@ -314,14 +325,11 @@ export function createOperationsRouter({ pool }) {
            ORDER BY created_at DESC LIMIT 1
          ) published ON true
          WHERE sa.revoked_at IS NULL
+           AND r.created_at >= $1::date AND r.created_at < ($2::date + interval '1 day')
          ORDER BY sa.due_at ASC NULLS LAST,sa.granted_at DESC
-         LIMIT 300`)
+         LIMIT 300`,params)
       ]);
-      return response.json({
-        generatedAt:new Date().toISOString(),
-        resolutions:resolutions.rows,
-        implementation:implementation.rows
-      });
+      return response.json({generatedAt:new Date().toISOString(),period:period.data,resolutions:resolutions.rows,implementation:implementation.rows});
     } catch {
       return response.status(503).json({error:"accountability_report_unavailable"});
     }
