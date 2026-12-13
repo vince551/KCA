@@ -69,37 +69,48 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     if (!parsed.success) return response.status(400).json({ error: "invalid_guest_contribution" });
     const network = request.ip || request.socket.remoteAddress || "unknown";
     const networkFingerprint = fingerprint(fingerprintSecret, network);
-    const accountLookup = fingerprint(fingerprintSecret, `guest-voice|${network}`);
+    const accountLookup = fingerprint(fingerprintSecret, \`guest-voice|\${network}\`);
+    let client;
     try {
-      const limits = await pool.query(
-        `SELECT count(*)::int AS attempts FROM auth_attempts
-         WHERE account_lookup_hash = $1 AND attempted_at > now() - interval '1 hour'`,
+      client = await pool.connect();
+      await client.query("BEGIN");
+      // Serialise submissions from the same pseudonymous network key so parallel
+      // requests cannot bypass the per-hour rate limit.
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [accountLookup.toString("hex")]);
+      const limits = await client.query(
+        \`SELECT count(*)::int AS attempts FROM auth_attempts
+         WHERE account_lookup_hash = $1 AND attempted_at > now() - interval '1 hour'\`,
         [accountLookup]
       );
       if ((limits.rows[0]?.attempts || 0) >= 3) {
+        await client.query("ROLLBACK");
         return response.status(429).json({ error: "guest_submission_rate_limited" });
       }
-      const created = await pool.query(
-        `INSERT INTO concerns (submitted_by, theme, title, description, is_public)
+      const created = await client.query(
+        \`INSERT INTO concerns (submitted_by, theme, title, description, is_public)
          VALUES (NULL, $1, $2, $3, false)
-         RETURNING id`,
+         RETURNING id\`,
         [parsed.data.theme, parsed.data.title, parsed.data.description]
       );
-      await pool.query(
+      await client.query(
         "INSERT INTO auth_attempts (account_lookup_hash, network_fingerprint, succeeded) VALUES ($1, $2, true)",
         [accountLookup, networkFingerprint]
       );
-      await pool.query(
-        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
-         VALUES (NULL, 'guest_voice_submitted', 'concern', $1, $2::jsonb)`,
+      await client.query(
+        \`INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES (NULL, 'guest_voice_submitted', 'concern', $1, $2::jsonb)\`,
         [created.rows[0].id, JSON.stringify({ channel: "pseudonymous_guest", moderation: "required" })]
       );
+      await client.query("COMMIT");
       return response.status(201).json({
         contribution: { id: created.rows[0].id, status: "submitted" },
         message: "Your contribution has been received for review. Do not include names, contact details, home addresses or sensitive personal information."
       });
     } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
       return response.status(503).json({ error: "guest_submission_unavailable" });
+    } finally {
+      client?.release();
     }
   });
 
