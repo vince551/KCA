@@ -714,7 +714,7 @@ test("resolution requires at least one recorded vote",async()=>{
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false;
  const pool=poolFor("clerk",async(sql)=>{
   if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
-  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"committee_review",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"committee_review",sitting_status:"in_progress",vote_opened_at:new Date(Date.now()-60000).toISOString(),vote_closed_at:new Date().toISOString()}]};
   if(sql.includes("FROM votes WHERE motion_id"))return {rows:[{votes_cast:0,yes_count:0,no_count:0,abstain_count:0}]};
   if(sql.includes("INSERT INTO resolutions")){inserted=true;return {rows:[]};}
   throw Error("Unexpected query "+sql);
