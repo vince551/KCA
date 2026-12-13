@@ -916,3 +916,7 @@ input,textarea,select{accent-color:#0757ad}
 .legend-seat{width:11px;height:11px;border-radius:50%;background:#168cc7;border:1px solid #55b8e8}
 .legend-seat.active{background:#18a565;border:1px solid #8af0bb}
 @media(max-width:520px){.assembly-seating{padding:13px}.seat-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}}
+
+
+.delegate-seat.is-own:not(.is-speaking){outline:3px solid rgba(255,255,255,.72);outline-offset:3px}
+.delegate-seat.is-speaking .seat-countdown{font-variant-numeric:tabular-nums;min-width:34px;text-align:center}
