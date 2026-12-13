@@ -644,3 +644,69 @@ input,textarea,select{accent-color:#0757ad}
 /* In-app notification centre */
 .notification-wrap{position:relative}.notification-count{position:absolute;top:-5px;right:-6px;min-width:17px;height:17px;padding:0 4px;border-radius:20px;background:#d84b4b;color:#fff;font-size:9px;font-weight:800;display:grid;place-items:center;border:2px solid #fff}.notification-panel{position:absolute;right:0;top:calc(100% + 12px);width:min(370px,calc(100vw - 28px));max-height:480px;background:#fff;border:1px solid #e5ebf1;border-radius:13px;box-shadow:0 16px 44px #152c4426;z-index:80;overflow:hidden}.notification-panel-head{display:flex;justify-content:space-between;align-items:center;padding:15px 16px;border-bottom:1px solid #edf1f5}.notification-panel-head b,.notification-panel-head small{display:block}.notification-panel-head small{font-size:10px;color:#8291a1;margin-top:3px}.notification-panel-head button{border:0;background:none;color:#2e6d9d;font-size:10px;font-weight:700;cursor:pointer}.notification-panel-head button:disabled{opacity:.4;cursor:default}.notification-list{max-height:400px;overflow:auto}.notification-item{width:100%;display:flex;gap:10px;text-align:left;padding:13px 15px;border:0;border-bottom:1px solid #f0f3f6;background:#fff;cursor:pointer}.notification-item:hover,.notification-item.unread{background:#f5f9fc}.notification-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#b9c5cf;margin-top:5px}.notification-item.unread .notification-dot{background:#2878ad}.notification-item b,.notification-item small,.notification-item time{display:block}.notification-item b{font-size:11px;color:#243e56}.notification-item small{font-size:10px;line-height:1.45;color:#63778b;margin-top:4px}.notification-item time{font-size:9px;color:#9aa7b3;margin-top:6px}.notification-empty{padding:25px 18px;text-align:center;color:#7d8c9b;font-size:11px}
 @media(max-width:600px){.notification-panel{right:-52px;}}
+
+
+/* Sauti Yetu navigation refinement — preserve existing structure and behaviour */
+.sidebar{
+  width:238px;
+  padding:23px 15px 16px;
+  color:#e7eef8;
+  background:linear-gradient(160deg,#0a1930 0%,#0d2342 58%,#102b4d 100%);
+  border-right:1px solid rgba(151,180,218,.18);
+  box-shadow:10px 0 32px rgba(4,16,35,.16);
+}
+.main-area{margin-left:238px}
+.brand-mark{
+  background:rgba(255,255,255,.07);
+  border:1px solid rgba(213,181,105,.58);
+  color:#e5c77f;
+}
+.brand strong{color:#f7f9fd}
+.brand span{color:#aebfd6}
+.workspace-label,.nav-group>p{color:#8fa8c8}
+.profile-switch,.safety-card{
+  background:rgba(255,255,255,.055);
+  border-color:rgba(177,199,229,.16);
+  box-shadow:inset 0 1px rgba(255,255,255,.04);
+}
+.profile-avatar{background:#dce7f6;color:#17375d}
+.profile-copy span{color:#a9bbd2}
+.nav-link{
+  color:#c0cde0;
+  border:1px solid transparent;
+}
+.nav-link:hover{
+  background:rgba(126,166,220,.11);
+  color:#fff;
+}
+.nav-link.active{
+  color:#fff;
+  background:linear-gradient(90deg,rgba(58,111,177,.34),rgba(58,111,177,.13));
+  border-color:rgba(127,169,222,.2);
+  box-shadow:inset 3px 0 #d7b66d;
+}
+.nav-link.active svg{color:#e5c77f}
+.nav-count{background:#203d62;color:#dce8f8}
+.safety-card b{color:#f5f7fb}
+.safety-card p{color:#b2c2d7}
+.safety-icon,.safety-card button{color:#e5c77f}
+.sidebar-foot{color:#9db1cc}
+.topbar{
+  background:#0c1e38;
+  border-bottom:1px solid rgba(213,181,105,.35);
+}
+.crumb,.crumb b{color:#dce6f4}
+.topbar .icon-btn,.user-chip{color:#e7eef8}
+.topbar .icon-btn:hover{background:rgba(255,255,255,.09)}
+.user-chip:hover{background:rgba(255,255,255,.07)}
+.user-avatar{background:#dfc47e;color:#142b49}
+.session-pill{
+  color:#d8e3f2;
+  background:#172f50;
+  border-color:#345274;
+}
+@media(max-width:800px){
+  .sidebar{width:260px}
+  .main-area{margin-left:0}
+  .topbar{background:#0c1e38}
+}
