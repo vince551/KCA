@@ -51,7 +51,7 @@ Use a dedicated test email domain and clearly synthetic names. Keep the administ
 - Clerk opens the attendance register and sees the full roster; ordinary delegates see only their own attendance.
 - Clerk creates a motion and advances it through the configured workflow.
 - Delegate submits a debate request; Speaker approves/rejects requests and allocates speaking time within the allowed range.
-- Delegate/Speaker submits an amendment; authorised officials record an amendment decision.
+- Delegate/Speaker submits an amendment; Speaker records a reasoned admissibility ruling; admitted amendments are put to a House division; checked-in eligible members cast one ballot; Speaker closes the vote and the tally/outcome is recorded in proceedings.
 - Verified delegate casts one ballot while the sitting and motion are in the required state; duplicate voting is rejected.
 - Clerk records the outcome/resolution and minutes summary.
 - Confirm authorised users can access approved Assembly records and public users see only records explicitly published for public release.
