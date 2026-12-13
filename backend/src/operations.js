@@ -408,25 +408,61 @@ export function createOperationsRouter({ pool }) {
   router.patch("/sittings/:sittingId/status", async (request, response) => {
     if (!allowed(request, response, "sittings:manage")) return;
     const params = z.object({ sittingId: uuid }).safeParse(request.params);
-    const body = z.object({ status: z.enum(["published","in_progress","concluded","cancelled"]) }).safeParse(request.body);
+    const body = z.object({ status: z.enum(["published","in_progress","concluded","cancelled"]) }).strict().safeParse(request.body);
     if (!params.success || !body.success) return response.status(400).json({ error: "invalid_sitting_status" });
+    let client;
     try {
-      const result = await pool.query(
-        `UPDATE sittings SET status=$1, published_at=CASE WHEN $1='published' AND published_at IS NULL THEN now() ELSE published_at END,
-          concluded_at=CASE WHEN $1='concluded' THEN now() ELSE concluded_at END, updated_at=now()
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const current = await client.query(
+        "SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE",
+        [params.data.sittingId]
+      );
+      if (!current.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(404).json({ error: "sitting_not_found" });
+      }
+      const from = current.rows[0].status;
+      const to = body.data.status;
+      const transitions = {
+        draft: ["published","cancelled"],
+        published: ["in_progress","cancelled"],
+        in_progress: ["concluded","cancelled"],
+        concluded: [],
+        cancelled: []
+      };
+      if (!transitions[from]?.includes(to)) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "invalid_sitting_transition", currentStatus: from, requestedStatus: to });
+      }
+      if (to === "in_progress") {
+        const agenda = await client.query(
+          "SELECT count(*)::int AS count FROM agenda_items WHERE sitting_id=$1 AND status='published'",
+          [params.data.sittingId]
+        );
+        if (Number(agenda.rows[0]?.count || 0) < 1) {
+          await client.query("ROLLBACK");
+          return response.status(409).json({ error: "published_agenda_required" });
+        }
+      }
+      const result = await client.query(
+        `UPDATE sittings SET status=$1,
+          published_at=CASE WHEN $1='published' AND published_at IS NULL THEN now() ELSE published_at END,
+          concluded_at=CASE WHEN $1='concluded' THEN now() ELSE concluded_at END,
+          updated_at=now()
          WHERE id=$2 RETURNING id,status`,
-        [body.data.status, params.data.sittingId]
+        [to, params.data.sittingId]
       );
-      if (!result.rowCount) return response.status(404).json({ error: "sitting_not_found" });
-      await pool.query(
-        "INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata) VALUES ($1,'assembly_sitting_status_changed','sitting',$2,$3::jsonb)",
-        [request.auth.user_id, params.data.sittingId, JSON.stringify({ status: body.data.status })]
-      );
-      if (body.data.status === "published" || body.data.status === "in_progress") await notifyRoles(["delegate","speaker"], "assembly", "Assembly sitting update", "An Assembly sitting has been published or moved into session.", "Assembly Operations");
+      await audit(client,request.auth.user_id,"assembly_sitting_status_changed","sitting",params.data.sittingId,{from_status:from,to_status:to});
+      await client.query("COMMIT");
+      if (to === "published" || to === "in_progress") {
+        await notifyRoles(["delegate","speaker"], "assembly", "Assembly sitting update", "An Assembly sitting has been published or moved into session.", "Assembly Operations");
+      }
       return response.json({ sitting: result.rows[0] });
     } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
       return response.status(503).json({ error: "sitting_update_unavailable" });
-    }
+    } finally { client?.release(); }
   });
 
 
