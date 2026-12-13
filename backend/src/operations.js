@@ -662,7 +662,7 @@ export function createOperationsRouter({ pool }) {
     if (!allowed(request, response, "motions:read")) return;
     try {
       const result = await pool.query(
-        `SELECT m.id,m.title,m.description,m.committee,m.status,m.created_at,s.title AS sitting_title,
+        `SELECT m.id,m.title,m.description,m.committee,m.status,m.created_at,m.vote_opened_at,m.vote_closed_at,s.title AS sitting_title,
           count(v.id)::int AS votes_cast,
           count(v.id) FILTER (WHERE v.choice='yes')::int AS yes_count,
           count(v.id) FILTER (WHERE v.choice='no')::int AS no_count,
@@ -837,6 +837,41 @@ export function createOperationsRouter({ pool }) {
     } finally { client?.release(); }
   });
 
+  router.patch("/motions/:motionId/vote", async (request,response) => {
+    if (!allowed(request,response,"motions:preside")) return;
+    const params=z.object({motionId:uuid}).safeParse(request.params);
+    const body=z.object({action:z.enum(["open","close"])}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_motion_vote_action"});
+    let client;
+    try{
+      client=await pool.connect(); await client.query("BEGIN");
+      const selected=await client.query(
+        "SELECT m.id,m.sitting_id,m.status,m.vote_opened_at,m.vote_closed_at,s.status AS sitting_status FROM motions m JOIN sittings s ON s.id=m.sitting_id WHERE m.id=$1 FOR UPDATE OF m,s",
+        [params.data.motionId]
+      );
+      const motion=selected.rows[0];
+      if(!motion||motion.status!=="under_debate"||motion.sitting_status!=="in_progress"){
+        await client.query("ROLLBACK");return response.status(409).json({error:"motion_not_open_for_division"});
+      }
+      if(body.data.action==="open"){
+        if(motion.vote_opened_at&&!motion.vote_closed_at){await client.query("ROLLBACK");return response.status(409).json({error:"division_already_open"});}
+        if(motion.vote_closed_at){await client.query("ROLLBACK");return response.status(409).json({error:"division_already_closed"});}
+        const updated=await client.query("UPDATE motions SET vote_opened_at=now(),vote_opened_by=$1 WHERE id=$2 RETURNING id,vote_opened_at,vote_closed_at",[request.auth.user_id,motion.id]);
+        await client.query("INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ($1,$2,$3,'division_opened','The Speaker opened the House division on this motion.','recorded')",[motion.sitting_id,motion.id,request.auth.user_id]);
+        await audit(client,request.auth.user_id,"assembly_motion_division_opened","motion",motion.id,{});
+        await client.query("COMMIT");return response.json({division:updated.rows[0]});
+      }
+      if(!motion.vote_opened_at||motion.vote_closed_at){await client.query("ROLLBACK");return response.status(409).json({error:"division_not_open"});}
+      const tally=await client.query("SELECT count(*) FILTER (WHERE choice='yes')::int AS yes_count,count(*) FILTER (WHERE choice='no')::int AS no_count,count(*) FILTER (WHERE choice='abstain')::int AS abstain_count,count(*)::int AS votes_cast FROM votes WHERE motion_id=$1",[motion.id]);
+      const t=tally.rows[0]||{yes_count:0,no_count:0,abstain_count:0,votes_cast:0};
+      const updated=await client.query("UPDATE motions SET vote_closed_at=now(),vote_closed_by=$1 WHERE id=$2 RETURNING id,vote_opened_at,vote_closed_at",[request.auth.user_id,motion.id]);
+      await client.query("INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ($1,$2,$3,'vote_result',$4,'recorded')",[motion.sitting_id,motion.id,request.auth.user_id,"Official division result: "+t.yes_count+" in favour, "+t.no_count+" against, "+t.abstain_count+" abstentions; "+t.votes_cast+" votes recorded."]);
+      await audit(client,request.auth.user_id,"assembly_motion_division_closed","motion",motion.id,t);
+      await client.query("COMMIT");return response.json({division:updated.rows[0],tally:t});
+    }catch(error){if(client){try{await client.query("ROLLBACK");}catch{}}return response.status(503).json({error:"motion_vote_action_unavailable"});}
+    finally{client?.release();}
+  });
+
   router.post("/motions/:motionId/votes", async (request, response) => {
     if (!allowed(request, response, "votes:cast")) return;
     const params = z.object({ motionId: uuid }).safeParse(request.params);
@@ -851,7 +886,7 @@ export function createOperationsRouter({ pool }) {
          FROM motions m JOIN sittings s ON s.id=m.sitting_id
          WHERE m.id=$1 FOR UPDATE OF m,s`, [params.data.motionId]
       );
-      if (!motion.rowCount || motion.rows[0].status !== "under_debate" || motion.rows[0].sitting_status !== "in_progress") {
+      if (!motion.rowCount || motion.rows[0].status !== "under_debate" || motion.rows[0].sitting_status !== "in_progress" || !motion.rows[0].vote_opened_at || motion.rows[0].vote_closed_at) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "motion_not_open_for_voting" });
       }
