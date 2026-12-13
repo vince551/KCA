@@ -1095,12 +1095,12 @@ export function createOperationsRouter({ pool }) {
       const manager = hasPermission(request.auth.role, "attendance:manage");
       const result = await pool.query(
         `SELECT
-           CASE WHEN $2::boolean THEN sa.user_id ELSE NULL END AS user_id,
+           CASE WHEN $2::boolean OR sa.user_id=$3 THEN sa.user_id ELSE NULL END AS user_id,
            CASE WHEN $2::boolean THEN u.full_name ELSE NULL END AS full_name,
            CASE WHEN $2::boolean THEN u.role ELSE NULL END AS role,
            sa.joined_at,sa.left_at,
            row_number() OVER (ORDER BY sa.joined_at,sa.user_id)::int AS seat_number,
-           (active.id IS NOT NULL) AS is_speaking,
+           (active.id IS NOT NULL AND now() < active.speaking_started_at + (active.allocated_seconds * interval '1 second')) AS is_speaking,
            CASE WHEN active.id IS NOT NULL THEN GREATEST(0,CEIL(active.allocated_seconds-EXTRACT(EPOCH FROM (now()-active.speaking_started_at))))::int ELSE NULL END AS seconds_remaining
          FROM sitting_attendance sa
          JOIN users u ON u.id=sa.user_id
@@ -1114,7 +1114,7 @@ export function createOperationsRouter({ pool }) {
          ) active ON true
          WHERE sa.sitting_id=$1
          ORDER BY sa.joined_at ASC,sa.user_id ASC`,
-        [params.data.sittingId, manager]
+        [params.data.sittingId, manager, request.auth.user_id]
       );
       if(manager) await audit(pool,request.auth.user_id,"assembly_attendance_register_accessed","sitting",params.data.sittingId,{returned_count:result.rows.length});
       return response.json({ attendance: result.rows });
