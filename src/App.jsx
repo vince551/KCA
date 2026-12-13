@@ -497,7 +497,7 @@ function AdminConsole({csrfToken,notify}) {
       await loadAccounts();notify("One-time recovery token issued and audited.");
     }catch(err){setError(err.message);}finally{setBusy('');}
   };
-  const roleOptions=['public_child','delegate','speaker','clerk','coordinator','stakeholder','admin'];
+  const roleOptions=['public_child','delegate','speaker','clerk','coordinator','stakeholder','admin','secretariat'];
   const total=summary?.summary?.total||0;
   return <div className="admin-console">
     <section className="panel">
@@ -534,7 +534,7 @@ function AdminConsole({csrfToken,notify}) {
           <div className="admin-create-grid">
             <label>Full name<input value={officialForm.fullName} onChange={e=>setOfficialForm(x=>({...x,fullName:e.target.value}))} minLength={2} maxLength={160} required/></label>
             <label>Work email<input type="email" value={officialForm.email} onChange={e=>setOfficialForm(x=>({...x,email:e.target.value}))} maxLength={200} required/></label>
-            <label>Official role<select value={officialForm.role} onChange={e=>setOfficialForm(x=>({...x,role:e.target.value}))}><option value="coordinator">Coordinator</option><option value="clerk">Assembly clerk</option><option value="stakeholder">Stakeholder</option><option value="admin">Administrator</option></select></label>
+            <label>Official role<select value={officialForm.role} onChange={e=>setOfficialForm(x=>({...x,role:e.target.value}))}><option value="coordinator">Coordinator</option><option value="clerk">Assembly clerk</option><option value="secretariat">Secretariat reviewer</option><option value="stakeholder">Stakeholder</option><option value="admin">Administrator</option></select></label>
             <label>Organisation (optional)<input value={officialForm.organisation} onChange={e=>setOfficialForm(x=>({...x,organisation:e.target.value}))} maxLength={200}/></label>
             <label className="admin-create-reason">Provisioning reason<input value={officialForm.reason} onChange={e=>setOfficialForm(x=>({...x,reason:e.target.value}))} minLength={10} maxLength={500} placeholder="Record the appointment or authorisation basis" required/></label>
           </div>
