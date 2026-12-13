@@ -92,6 +92,38 @@ test("accountability report exposes voting totals and published summaries withou
  });
 });
 
+
+test("only the Clerk can save and retrieve immutable accountability report snapshots",async()=>{
+ const archiveId="7f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql.includes("FROM resolutions r"))return {rows:[{resolution_number:"KCA-02",result:"passed",votes_cast:8,votes_in_favour:6,votes_against:1,abstentions:1}]};
+  if(sql.includes("FROM stakeholder_assignments sa"))return {rows:[{resolution_number:"KCA-02",organisation:"County Office",public_summary:"Action update published."}]};
+  if(sql.includes("INSERT INTO accountability_report_archive"))return {rows:[{id:archiveId,title:params[0],period_from:params[1],period_to:params[2],created_at:new Date().toISOString()}]};
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  if(sql.includes("SELECT id,title,period_from,period_to,created_at FROM accountability_report_archive"))return {rows:[{id:archiveId,title:"2026 Annual Report",period_from:"2026-01-01",period_to:"2026-12-31",created_at:new Date().toISOString()}]};
+  if(sql.includes("SELECT id,title,period_from,period_to,created_at,report_snapshot FROM accountability_report_archive"))return {rows:[{id:archiveId,title:"2026 Annual Report",period_from:"2026-01-01",period_to:"2026-12-31",created_at:new Date().toISOString(),report_snapshot:{resolutions:[{resolution_number:"KCA-02"}],implementation:[]}}]};
+  throw Error("Unexpected archive query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const saved=await fetch(base+"/auth/operations/impact/accountability-archive",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({title:"2026 Annual Report",from:"2026-01-01",to:"2026-12-31"})});
+  assert.equal(saved.status,201);
+  const listed=await fetch(base+"/auth/operations/impact/accountability-archive",{headers:{cookie}});
+  assert.equal(listed.status,200);assert.equal((await listed.json()).reports.length,1);
+  const opened=await fetch(base+"/auth/operations/impact/accountability-archive/"+archiveId,{headers:{cookie}});
+  assert.equal(opened.status,200);assert.equal((await opened.json()).report.report_snapshot.resolutions[0].resolution_number,"KCA-02");
+ });
+});
+
+test("coordinators cannot create or access the Clerk accountability archive",async()=>{
+ const pool=poolFor("coordinator");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const saved=await fetch(base+"/auth/operations/impact/accountability-archive",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({title:"2026 Annual Report",from:"2026-01-01",to:"2026-12-31"})});
+  assert.equal(saved.status,403);
+  const listed=await fetch(base+"/auth/operations/impact/accountability-archive",{headers:{cookie}});
+  assert.equal(listed.status,403);
+ });
+});
+
 test("public child cannot create formal Assembly sittings",async()=>{
  const pool=poolFor("public_child");
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
