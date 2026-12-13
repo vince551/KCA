@@ -612,6 +612,26 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+  router.get("/motions/:motionId/voices", async (request, response) => {
+    if (!allowed(request, response, "motions:read")) return;
+    const params = z.object({ motionId: uuid }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_motion" });
+    try {
+      const result = await pool.query(
+        `SELECT l.id,l.motion_id,l.concern_id,l.created_at,c.public_summary,c.theme,c.county,c.sub_county,c.ward
+         FROM motion_voice_links l
+         JOIN concerns c ON c.id=l.concern_id
+         WHERE l.motion_id=$1 AND c.is_public=true AND c.public_summary IS NOT NULL
+           AND c.status <> 'referred_to_safeguarding' AND c.theme <> 'protection'
+         ORDER BY l.created_at ASC`,
+        [params.data.motionId]
+      );
+      return response.json({ voices: result.rows });
+    } catch {
+      return response.status(503).json({ error: "motion_voices_unavailable" });
+    }
+  });
+
   router.post("/motions/:motionId/voices", async (request, response) => {
     if (!allowed(request, response, "motions:manage")) return;
     const params = z.object({ motionId: uuid }).safeParse(request.params);
