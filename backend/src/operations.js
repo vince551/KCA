@@ -445,6 +445,41 @@ export function createOperationsRouter({ pool }) {
           return response.status(409).json({ error: "published_agenda_required" });
         }
       }
+      let closeoutSnapshot = null;
+      if (to === "concluded") {
+        const closeout = await client.query(
+          `SELECT
+             (SELECT count(*)::int FROM motions m
+              WHERE m.sitting_id=$1 AND (
+                m.status IN ('submitted','under_debate') OR
+                (m.status='committee_review' AND NOT EXISTS (
+                  SELECT 1 FROM resolutions r WHERE r.motion_id=m.id
+                ))
+              )) AS unresolved_motions,
+             (SELECT count(*)::int FROM debate_requests dr
+              JOIN motions m ON m.id=dr.motion_id
+              WHERE m.sitting_id=$1 AND dr.status IN ('pending','approved')) AS active_speaker_requests,
+             (SELECT count(*)::int FROM official_documents
+              WHERE sitting_id=$1 AND document_type='minutes' AND status='available') AS verified_minutes,
+             (SELECT count(*)::int FROM sitting_attendance WHERE sitting_id=$1) AS attendance_count,
+             (SELECT count(*)::int FROM agenda_items WHERE sitting_id=$1) AS agenda_item_count,
+             (SELECT count(*)::int FROM motions WHERE sitting_id=$1) AS motion_count,
+             (SELECT count(v.id)::int FROM votes v JOIN motions m ON m.id=v.motion_id
+              WHERE m.sitting_id=$1) AS votes_cast,
+             (SELECT count(r.id)::int FROM resolutions r JOIN motions m ON m.id=r.motion_id
+              WHERE m.sitting_id=$1) AS resolutions_count`,
+          [params.data.sittingId]
+        );
+        closeoutSnapshot = closeout.rows[0] || {};
+        const blockers = [];
+        if (Number(closeoutSnapshot.unresolved_motions || 0) > 0) blockers.push("unresolved_motions");
+        if (Number(closeoutSnapshot.active_speaker_requests || 0) > 0) blockers.push("active_speaker_requests");
+        if (Number(closeoutSnapshot.verified_minutes || 0) < 1) blockers.push("verified_minutes_required");
+        if (blockers.length) {
+          await client.query("ROLLBACK");
+          return response.status(409).json({ error: "sitting_closeout_incomplete", blockers, counts: closeoutSnapshot });
+        }
+      }
       const result = await client.query(
         `UPDATE sittings SET status=$1,
           published_at=CASE WHEN $1='published' AND published_at IS NULL THEN now() ELSE published_at END,
@@ -453,7 +488,10 @@ export function createOperationsRouter({ pool }) {
          WHERE id=$2 RETURNING id,status`,
         [to, params.data.sittingId]
       );
-      await audit(client,request.auth.user_id,"assembly_sitting_status_changed","sitting",params.data.sittingId,{from_status:from,to_status:to});
+      await audit(client,request.auth.user_id,"assembly_sitting_status_changed","sitting",params.data.sittingId,{
+        from_status:from,to_status:to,
+        ...(closeoutSnapshot ? { closeout_snapshot: closeoutSnapshot } : {})
+      });
       await client.query("COMMIT");
       if (to === "published" || to === "in_progress") {
         await notifyRoles(["delegate","speaker"], "assembly", "Assembly sitting update", "An Assembly sitting has been published or moved into session.", "Assembly Operations");
