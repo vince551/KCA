@@ -93,11 +93,11 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
   <div className="assembly-seating-head"><div><strong>Assembly chamber · live seating</strong><small>Seats are assigned automatically in check-in order.</small></div><span className="seat-live"><i/> LIVE</span></div>
   <div className="chamber-stage"><span className="chamber-label">THE SPEAKER</span><div className="speaker-chair"><b>S</b><small>Speaker</small></div></div>
   <div className="seat-grid" aria-label="Delegate seating plan">
-   {(attendanceBySitting[s.id]||[]).map(a=><div key={a.seat_number} className={"delegate-seat"+(a.is_speaking?" is-speaking":"")+(a.is_own?" is-own":"")} title={(a.full_name||"Delegate")+" · Seat "+a.seat_number+(a.is_speaking?" · Speaking now":"")}>
+   {(()=>{const seats=(attendanceBySitting[s.id]||[]).filter(a=>a.seat_number);const rows=[];let cursor=0,capacity=6;while(cursor<seats.length){const take=Math.min(capacity,seats.length-cursor);rows.push(seats.slice(cursor,cursor+take));cursor+=take;capacity+=2;}return rows.map((row,index)=><div className="seat-row" key={index}>{row.map(a=><div key={a.seat_number} className={"delegate-seat"+(a.is_speaking?" is-speaking":"")+(a.is_own?" is-own":"")} title={(a.full_name||"Delegate")+" · Seat "+a.seat_number+(a.is_speaking?" · Speaking now":"")}>
     <span className="seat-number">{a.seat_number}</span>
     {a.is_speaking&&<span className="seat-countdown">{Math.floor(Number(a.seconds_remaining||0)/60)}:{String(Number(a.seconds_remaining||0)%60).padStart(2,"0")}</span>}
-   </div>)}
-   {!(attendanceBySitting[s.id]||[]).length&&<p className="seat-empty">Delegate seats will appear automatically as members check in.</p>}
+   </div>)}</div>);})()}
+   {!(attendanceBySitting[s.id]||[]).some(a=>a.seat_number)&&<p className="seat-empty">Delegate seats will appear automatically as members check in.</p>}
   </div>
   <div className="seat-legend"><span><i className="legend-seat"/> Checked-in delegate</span><span><i className="legend-seat active"/> Speaking now</span></div>
   {["delegate","speaker"].includes(role)&&s.status==="in_progress"&&!(attendanceBySitting[s.id]||[]).some(a=>a.is_own)&&<div className="ops-actions"><button className="button button-light" disabled={busy==="attendance-"+s.id} onClick={()=>checkIn(s)}>Check in and take my seat</button></div>}
