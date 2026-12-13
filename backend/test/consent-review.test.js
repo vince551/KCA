@@ -35,7 +35,11 @@ test("coordinator can approve guardian consent and activate a public child atomi
     child_user_id: childId,
     consent_status: "pending",
     account_role: "public_child",
-    account_status: "pending"
+    account_status: "pending",
+    paper_consent_reference: "KCA-MSA-2026-0099",
+    verification_method: "in_person_paper",
+    verified_by: coordinatorId,
+    verified_at: new Date().toISOString()
   };
   const pool = {
     async query(sql, params = []) {

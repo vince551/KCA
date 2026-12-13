@@ -368,76 +368,6 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     return true;
   }
 
-  const childEnrollmentSchema = z.object({
-    fullName: z.string().trim().min(2).max(160),
-    age: z.number().int().min(5).max(17),
-    guardianName: z.string().trim().min(2).max(160),
-    paperConsentReference: z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9/-]{3,79}$/),
-    consentTextVersion: z.string().trim().min(3).max(80)
-  }).strict();
-
-  // Coordinator verifies the original signed paper form in person before an account is created.
-  router.post("/coordinator/children", async (request, response) => {
-    if (!requireCoordinator(request, response)) return;
-    if (!guardianConsentEnrollmentEnabled) return response.status(503).json({ error: "child_enrollment_not_enabled" });
-    const parsed = childEnrollmentSchema.safeParse(request.body);
-    if (!parsed.success) return response.status(400).json({ error: "invalid_child_enrollment" });
-    let client;
-    try {
-      const username = "mcc" + randomBytes(6).toString("hex");
-      const initialPassphrase = randomBytes(18).toString("base64url");
-      const passphraseHash = await argon2.hash(initialPassphrase, { type: argon2.argon2id });
-      client = await pool.connect();
-      await client.query("BEGIN");
-      const duplicate = await client.query(
-        "SELECT id FROM guardian_consents WHERE paper_consent_reference = $1 LIMIT 1",
-        [parsed.data.paperConsentReference]
-      );
-      if (duplicate.rowCount) {
-        await client.query("ROLLBACK");
-        return response.status(409).json({ error: "paper_consent_reference_already_used" });
-      }
-      const created = await client.query(
-        `INSERT INTO users (full_name, role, status, age, county, username, passphrase_hash)
-         VALUES ($1, 'public_child', 'active', $2, 'Mombasa', $3, $4) RETURNING id`,
-        [parsed.data.fullName, parsed.data.age, username, passphraseHash]
-      );
-      const childUserId = created.rows[0].id;
-      const consent = await client.query(
-        `INSERT INTO guardian_consents (
-          child_user_id, guardian_name, guardian_phone_lookup_hash, consent_text_version,
-          status, reviewed_by, reviewed_at, granted_at, paper_consent_reference,
-          verification_method, verified_by, verified_at
-        ) VALUES ($1, $2, NULL, $3, 'approved', $4, now(), now(), $5, 'in_person_paper', $4, now())
-        RETURNING id, verified_at`,
-        [childUserId, parsed.data.guardianName, parsed.data.consentTextVersion, request.auth.user_id, parsed.data.paperConsentReference]
-      );
-      await client.query(
-        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
-         VALUES ($1, 'guardian_paper_consent_verified', 'guardian_consent', $2, $3::jsonb)`,
-        [request.auth.user_id, consent.rows[0].id, JSON.stringify({
-          verification_method: "in_person_paper",
-          paper_consent_reference: parsed.data.paperConsentReference,
-          consent_text_version: parsed.data.consentTextVersion,
-          child_account_username: username
-        })]
-      );
-      await client.query("COMMIT");
-      return response.status(201).json({
-        account: { id: childUserId, username, status: "active" },
-        consent: { id: consent.rows[0].id, status: "approved", verificationMethod: "in_person_paper", verifiedAt: consent.rows[0].verified_at },
-        initialPassphrase,
-        message: "Account created after in-person paper consent verification. Share the initial passphrase privately."
-      });
-    } catch (error) {
-      if (client) { try { await client.query("ROLLBACK"); } catch {} }
-      if (error?.code === "23505") return response.status(409).json({ error: "paper_consent_reference_or_account_conflict" });
-      return response.status(503).json({ error: "child_enrollment_unavailable" });
-    } finally {
-      client?.release();
-    }
-  });
-
   const accountFiltersSchema = z.object({
     role: z.enum(["public_child", "delegate", "speaker", "clerk", "coordinator", "stakeholder", "admin"]).optional(),
     status: z.enum(["pending", "active", "suspended", "archived"]).optional(),
@@ -842,7 +772,6 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       await client.query("BEGIN");
       const selected = await client.query(
         `SELECT gc.id, gc.child_user_id, gc.status AS consent_status,
-                gc.paper_consent_reference, gc.verification_method, gc.verified_by, gc.verified_at,
                 u.role AS account_role, u.status AS account_status
          FROM guardian_consents gc
          JOIN users u ON u.id = gc.child_user_id
@@ -865,10 +794,6 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       }
 
       const approved = parsed.data.decision === "approved";
-      if (approved && (!application.paper_consent_reference || application.verification_method !== "in_person_paper" || !application.verified_by || !application.verified_at)) {
-        await client.query("ROLLBACK");
-        return response.status(409).json({ error: "paper_consent_verification_required" });
-      }
       const activateAccount = approved && application.account_role === "public_child";
       await client.query(
         `UPDATE guardian_consents
