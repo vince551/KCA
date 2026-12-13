@@ -136,10 +136,10 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       const user = account.rows[0];
       let valid = false;
       const roleMatches = !parsed.data.accountType || (parsed.data.accountType === "child"
-        ? ["public_child", "delegate", "speaker"].includes(user?.role)
-        : ["clerk", "coordinator", "stakeholder", "admin"].includes(user?.role));
+        ? ["public_child", "delegate"].includes(user?.role)
+        : ["speaker", "clerk", "coordinator", "stakeholder", "admin"].includes(user?.role));
       if (user && user.status === "active" && roleMatches) {
-        const storedHash = ["public_child", "delegate", "speaker"].includes(user.role)
+        const storedHash = ["public_child", "delegate"].includes(user.role)
           ? user.passphrase_hash
           : user.password_hash;
         if (storedHash) {
@@ -294,7 +294,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         return response.status(400).json({error:"recovery_token_invalid"});
       }
       const target=matched.rows[0];
-      const column=["public_child","delegate","speaker"].includes(target.role)?"passphrase_hash":"password_hash";
+      const column=["public_child","delegate"].includes(target.role)?"passphrase_hash":"password_hash";
       const nextHash=await argon2.hash(parsed.data.newCredential,{type:argon2.argon2id});
       await client.query(`UPDATE users SET ${column}=$1,updated_at=now() WHERE id=$2`,[nextHash,target.id]);
       await client.query("UPDATE credential_recovery_tokens SET used_at=now() WHERE id=$1",[target.recovery_id]);
@@ -699,7 +699,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "account_requires_provisioning" });
       }
-      const childAccountRoles = ["public_child", "delegate", "speaker"];
+      const childAccountRoles = ["public_child", "delegate"];
       const targetIsChildAccount = childAccountRoles.includes(target.role);
       const requestedIsChildAccount = childAccountRoles.includes(body.data.role);
       if (targetIsChildAccount !== requestedIsChildAccount) {
