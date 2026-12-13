@@ -125,19 +125,31 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     const accountFingerprint = fingerprint(fingerprintSecret, identifier);
     const networkFingerprint = fingerprint(fingerprintSecret, network);
 
+    let client;
     try {
-      const limits = await pool.query(
+      client = await pool.connect();
+      await client.query("BEGIN");
+      // Acquire both keys in a stable order to avoid deadlocks. Holding these
+      // transaction locks through verification and attempt insertion closes the
+      // race where parallel requests all pass the same stale count.
+      const lockKeys = [accountFingerprint.toString("hex"), networkFingerprint.toString("hex")].sort();
+      for (const key of lockKeys) {
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [key]);
+      }
+
+      const limits = await client.query(
         `SELECT
           (SELECT count(*)::int FROM auth_attempts WHERE account_lookup_hash = $1 AND attempted_at > now() - interval '15 minutes') AS account_attempts,
           (SELECT count(*)::int FROM auth_attempts WHERE network_fingerprint = $2 AND attempted_at > now() - interval '15 minutes') AS network_attempts`,
         [accountFingerprint, networkFingerprint]
       );
       if (limits.rows[0].account_attempts >= 8 || limits.rows[0].network_attempts >= 30) {
+        await client.query("ROLLBACK");
         return response.status(429).json({ error: "too_many_attempts" });
       }
 
       const childHash = digest(identifier);
-      const account = await pool.query(
+      const account = await client.query(
         `SELECT id, full_name, role, status, email_normalized, password_hash, passphrase_hash
          FROM users
          WHERE email_normalized = $1 OR username = $1 OR child_login_id_hash = $2
@@ -158,22 +170,26 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         }
       }
 
-      await pool.query(
+      await client.query(
         "INSERT INTO auth_attempts (account_lookup_hash, network_fingerprint, succeeded) VALUES ($1, $2, $3)",
         [accountFingerprint, networkFingerprint, valid]
       );
 
-      if (!valid) return response.status(401).json({ error: "invalid_credentials_or_pending_account" });
+      if (!valid) {
+        await client.query("COMMIT");
+        return response.status(401).json({ error: "invalid_credentials_or_pending_account" });
+      }
 
       const sessionToken = randomBytes(32).toString("base64url");
       const csrfToken = randomBytes(32).toString("base64url");
       const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-      await pool.query(
+      await client.query(
         `INSERT INTO auth_sessions (user_id, token_hash, csrf_token_hash, expires_at, ip_fingerprint)
          VALUES ($1, $2, $3, $4, $5)`,
         [user.id, digest(sessionToken), digest(csrfToken), expiresAt, networkFingerprint]
       );
-      await pool.query("UPDATE users SET last_login_at = now() WHERE id = $1", [user.id]);
+      await client.query("UPDATE users SET last_login_at = now() WHERE id = $1", [user.id]);
+      await client.query("COMMIT");
 
       response.cookie(SESSION_COOKIE, sessionToken, cookieOptions(production, SESSION_TTL_MS));
       return response.status(200).json({
@@ -182,7 +198,10 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         expiresAt: expiresAt.toISOString()
       });
     } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
       return response.status(503).json({ error: "authentication_unavailable" });
+    } finally {
+      client?.release();
     }
   });
 
