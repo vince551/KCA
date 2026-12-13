@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 import {Activity,ArrowRight,MessageCircle,RefreshCw,Send,ShieldAlert,FileText,Download,Upload} from "lucide-react";
 const API=(import.meta.env.VITE_API_BASE_URL||"https://sauti-yetu-dev-api.onrender.com").replace(/\/$/,"");
 const label=s=>(s||"").replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
@@ -9,6 +9,7 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
  const [assignment,setAssignment]=useState({resolutionId:"",stakeholderId:"",organisation:"",dueAt:""});
  const [loading,setLoading]=useState(false),[busy,setBusy]=useState(""),[error,setError]=useState("");
  const [clock,setClock]=useState(Date.now());
+ const endingTurns=useRef(new Set());
  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
  const [form,setForm]=useState({theme:"education",title:"",description:"",subCounty:"",ward:"",sourceForum:""});
  const [drafts,setDrafts]=useState({}),[triage,setTriage]=useState({});
@@ -58,6 +59,7 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
  const ruleOnPoint=p=>act("ruling-"+p.id,async()=>{const content=rulingDrafts[p.id]||"";await call("/proceedings/"+p.id+"/ruling",{method:"POST",body:JSON.stringify({decision:rulingDecisions[p.id]||"noted",content})});setRulingDrafts(x=>({...x,[p.id]:""}));notify("Speaker's ruling entered in the official record.");});
  const startDebateTurn=q=>act("turn-start-"+q.id,async()=>{await call("/debate-requests/"+q.id+"/start",{method:"POST",body:"{}"});notify("Speaking turn started.");});
  const endDebateTurn=q=>act("turn-end-"+q.id,async()=>{await call("/debate-requests/"+q.id+"/end",{method:"POST",body:"{}"});notify("Speaking turn concluded.");});
+ useEffect(()=>{if(role!=="speaker")return;for(const queue of Object.values(debateQueues)){for(const q of queue){if(!q.speaking_started_at||q.speaking_ended_at||endingTurns.current.has(q.id))continue;const remaining=Math.ceil((new Date(q.speaking_started_at).getTime()+Number(q.allocated_seconds||120)*1000-clock)/1000);if(remaining<=0){endingTurns.current.add(q.id);call("/debate-requests/"+q.id+"/end",{method:"POST",body:"{}"}).then(()=>load()).catch(e=>setError(e.message)).finally(()=>endingTurns.current.delete(q.id));}}}},[role,debateQueues,clock]);
  const createAgendaItem=(s,e)=>{e.preventDefault();const draft=agendaDrafts[s.id]||{};act("agenda-"+s.id,async()=>{await call("/sittings/"+s.id+"/agenda",{method:"POST",body:JSON.stringify({title:draft.title||"",description:draft.description||"",estimatedMinutes:draft.estimatedMinutes?Number(draft.estimatedMinutes):undefined})});setAgendaDrafts(x=>({...x,[s.id]:{}}));notify("Agenda item added to the draft order paper.");});};
  const publishAgendaItem=item=>act("agenda-publish-"+item.id,async()=>{await call("/agenda/"+item.id,{method:"PATCH",body:JSON.stringify({status:"published"})});notify("Agenda item published.");});
  const uploadDocument=e=>{e.preventDefault();if(!docFile){setError("Choose a PDF file first.");return;}act("document-upload",async()=>{const intent=await call("/documents/upload-intent",{method:"POST",body:JSON.stringify({title:docForm.title,documentType:docForm.documentType,fileName:docFile.name,contentType:docFile.type||"application/pdf",byteSize:docFile.size,sittingId:docForm.sittingId})});const uploaded=await fetch(intent.upload.url,{method:"PUT",headers:intent.upload.headers,body:docFile});if(!uploaded.ok)throw Error("The PDF could not be uploaded to private storage.");await call("/documents/"+intent.document.id+"/confirm",{method:"POST",body:"{}"});setDocFile(null);setDocForm({title:"",documentType:"minutes",sittingId:""});notify("Official document uploaded and verified.");});};
