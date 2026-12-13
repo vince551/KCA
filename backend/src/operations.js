@@ -1100,11 +1100,12 @@ export function createOperationsRouter({ pool }) {
            CASE WHEN $2::boolean THEN u.full_name ELSE NULL END AS full_name,
            CASE WHEN $2::boolean THEN u.role ELSE NULL END AS role,
            sa.joined_at,sa.left_at,
-           row_number() OVER (ORDER BY sa.joined_at,sa.user_id)::int AS seat_number,
+           CASE WHEN u.role='delegate' THEN ads.seat_number ELSE NULL END AS seat_number,
            (active.id IS NOT NULL AND now() < active.speaking_started_at + (active.allocated_seconds * interval '1 second')) AS is_speaking,
            CASE WHEN active.id IS NOT NULL THEN GREATEST(0,CEIL(active.allocated_seconds-EXTRACT(EPOCH FROM (now()-active.speaking_started_at))))::int ELSE NULL END AS seconds_remaining
          FROM sitting_attendance sa
          JOIN users u ON u.id=sa.user_id
+         LEFT JOIN assembly_delegate_seats ads ON ads.user_id=sa.user_id
          LEFT JOIN LATERAL (
            SELECT dr.id,dr.allocated_seconds,dr.speaking_started_at
            FROM debate_requests dr
@@ -1114,7 +1115,7 @@ export function createOperationsRouter({ pool }) {
            ORDER BY dr.speaking_started_at DESC LIMIT 1
          ) active ON true
          WHERE sa.sitting_id=$1
-         ORDER BY sa.joined_at ASC,sa.user_id ASC`,
+         ORDER BY ads.seat_number NULLS LAST,sa.joined_at ASC,sa.user_id ASC`,
         [params.data.sittingId, manager, request.auth.user_id]
       );
       if(manager) await audit(pool,request.auth.user_id,"assembly_attendance_register_accessed","sitting",params.data.sittingId,{returned_count:result.rows.length});
@@ -1129,24 +1130,40 @@ export function createOperationsRouter({ pool }) {
     if (!["delegate", "speaker"].includes(request.auth.role)) return response.status(403).json({ error: "verified_delegate_required" });
     const params = z.object({ sittingId: uuid }).safeParse(request.params);
     if (!params.success) return response.status(400).json({ error: "invalid_sitting_id" });
+    let client;
     try {
-      const sitting = await pool.query("SELECT id,status FROM sittings WHERE id=$1", [params.data.sittingId]);
-      if (!sitting.rowCount || sitting.rows[0].status !== "in_progress") return response.status(409).json({ error: "sitting_not_open_for_attendance" });
-      const result = await pool.query(
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const sitting = await client.query("SELECT id,status FROM sittings WHERE id=$1 FOR SHARE", [params.data.sittingId]);
+      if (!sitting.rowCount || sitting.rows[0].status !== "in_progress") {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "sitting_not_open_for_attendance" });
+      }
+      if(request.auth.role==="delegate") {
+        await client.query(
+          "INSERT INTO assembly_delegate_seats (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
+          [request.auth.user_id]
+        );
+      }
+      const result = await client.query(
         `INSERT INTO sitting_attendance (sitting_id,user_id,attendance_source)
          VALUES ($1,$2,'self_check_in')
          ON CONFLICT (sitting_id,user_id) DO NOTHING
          RETURNING sitting_id,user_id,joined_at,left_at`,
         [params.data.sittingId, request.auth.user_id]
       );
-      if (!result.rowCount) return response.status(409).json({ error: "attendance_already_recorded" });
-      await pool.query(
-        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'assembly_attendance_recorded','sitting',$2,'{}'::jsonb)",
-        [request.auth.user_id, params.data.sittingId]
-      );
+      if (!result.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "attendance_already_recorded" });
+      }
+      await audit(client,request.auth.user_id,"assembly_attendance_recorded","sitting",params.data.sittingId,{});
+      await client.query("COMMIT");
       return response.status(201).json({ attendance: result.rows[0] });
     } catch {
+      if(client) { try { await client.query("ROLLBACK"); } catch {} }
       return response.status(503).json({ error: "attendance_recording_unavailable" });
+    } finally {
+      client?.release();
     }
   });
 
