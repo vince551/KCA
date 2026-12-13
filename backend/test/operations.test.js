@@ -73,6 +73,25 @@ test("stakeholder assignment query is scoped to the signed-in stakeholder",async
  });
 });
 
+test("accountability report exposes voting totals and published summaries without private notes",async()=>{
+ const queries=[];
+ const pool=poolFor("coordinator",async(sql)=>{
+  queries.push(sql);
+  if(sql.includes("FROM resolutions r"))return {rows:[{resolution_number:"KCA-01",result:"passed",motion_title:"Safer school routes",sitting_title:"First sitting",votes_cast:12,votes_in_favour:9,votes_against:2,abstentions:1}]};
+  if(sql.includes("FROM stakeholder_assignments sa"))return {rows:[{resolution_number:"KCA-01",organisation:"County Education Office",public_summary:"Road safety assessment completed.",published_status:"in_progress"}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/impact/accountability-report",{headers:{cookie}});
+  assert.equal(res.status,200);
+  const body=await res.json();
+  assert.equal(body.resolutions[0].votes_in_favour,9);
+  assert.equal(body.implementation[0].public_summary,"Road safety assessment completed.");
+  assert.equal(queries.length,2);
+  assert.ok(queries.every(sql=>!sql.includes("latest_update_comment")&&!sql.includes("stakeholder_id")));
+ });
+});
+
 test("public child cannot create formal Assembly sittings",async()=>{
  const pool=poolFor("public_child");
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
