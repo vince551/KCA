@@ -735,3 +735,41 @@ test("agenda items cannot be edited after a sitting opens",async()=>{
   assert.equal(rolledBack,true);assert.equal(updated,false);
  });
 });
+
+
+test("sitting cannot be concluded with unresolved motions, active speaker requests or no verified minutes",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,rolledBack=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
+  if(sql.includes("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("AS unresolved_motions"))return {rowCount:1,rows:[{unresolved_motions:1,active_speaker_requests:1,verified_minutes:0,attendance_count:3,agenda_item_count:2,motion_count:1,votes_cast:0,resolutions_count:0}]};
+  if(sql.includes("UPDATE sittings SET status=$1")){updated=true;return {rows:[{id:sittingId,status:"concluded"}]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"concluded"})});
+  const body=await res.json();
+  assert.equal(res.status,409);assert.equal(body.error,"sitting_closeout_incomplete");
+  assert.deepEqual(body.blockers,["unresolved_motions","active_speaker_requests","verified_minutes_required"]);
+  assert.equal(rolledBack,true);assert.equal(updated,false);
+ });
+});
+
+test("sitting concludes only after motions and speaker queue are cleared and verified minutes exist",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,audited=false,committed=false;
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
+  if(sql==="COMMIT"){committed=true;return {rows:[]};}
+  if(sql.includes("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("AS unresolved_motions"))return {rowCount:1,rows:[{unresolved_motions:0,active_speaker_requests:0,verified_minutes:1,attendance_count:5,agenda_item_count:4,motion_count:2,votes_cast:7,resolutions_count:2}]};
+  if(sql.includes("UPDATE sittings SET status=$1")){updated=true;return {rows:[{id:sittingId,status:"concluded"}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;assert.match(params[2],/closeout_snapshot/);return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"concluded"})});
+  assert.equal(res.status,200);assert.deepEqual((await res.json()).sitting,{id:sittingId,status:"concluded"});
+  assert.equal(updated,true);assert.equal(audited,true);assert.equal(committed,true);
+ });
+});
