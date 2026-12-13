@@ -55,6 +55,54 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
   const router = express.Router();
   const configured = Boolean(pool && fingerprintSecret.length >= 32);
 
+  const guestVoiceSchema = z.object({
+    theme: z.enum(["education", "health", "safety", "environment", "inclusion", "other"]),
+    title: z.string().trim().min(5).max(200),
+    description: z.string().trim().min(10).max(3000)
+  }).strict();
+
+  // Anonymous, low-risk participation: no account, profile, or location fields.
+  // All submissions enter the restricted moderation queue and are never public by default.
+  router.post("/guest/voices", async (request, response) => {
+    if (!configured) return response.status(503).json({ error: "guest_participation_unavailable" });
+    const parsed = guestVoiceSchema.safeParse(request.body);
+    if (!parsed.success) return response.status(400).json({ error: "invalid_guest_contribution" });
+    const network = request.ip || request.socket.remoteAddress || "unknown";
+    const networkFingerprint = fingerprint(fingerprintSecret, network);
+    const accountLookup = fingerprint(fingerprintSecret, `guest-voice|${network}`);
+    try {
+      const limits = await pool.query(
+        `SELECT count(*)::int AS attempts FROM auth_attempts
+         WHERE network_fingerprint = $1 AND attempted_at > now() - interval '1 hour'`,
+        [networkFingerprint]
+      );
+      if ((limits.rows[0]?.attempts || 0) >= 3) {
+        return response.status(429).json({ error: "guest_submission_rate_limited" });
+      }
+      const created = await pool.query(
+        `INSERT INTO concerns (submitted_by, theme, title, description, is_public)
+         VALUES (NULL, $1, $2, $3, false)
+         RETURNING id`,
+        [parsed.data.theme, parsed.data.title, parsed.data.description]
+      );
+      await pool.query(
+        "INSERT INTO auth_attempts (account_lookup_hash, network_fingerprint, succeeded) VALUES ($1, $2, true)",
+        [accountLookup, networkFingerprint]
+      );
+      await pool.query(
+        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES (NULL, 'guest_voice_submitted', 'concern', $1, $2::jsonb)`,
+        [created.rows[0].id, JSON.stringify({ channel: "pseudonymous_guest", moderation: "required" })]
+      );
+      return response.status(201).json({
+        contribution: { id: created.rows[0].id, status: "submitted" },
+        message: "Your contribution has been received for review. Do not include names, contact details, home addresses or sensitive personal information."
+      });
+    } catch {
+      return response.status(503).json({ error: "guest_submission_unavailable" });
+    }
+  });
+
   router.post("/login", async (request, response) => {
     if (!configured) return response.status(503).json({ error: "authentication_not_configured" });
     const parsed = loginSchema.safeParse(request.body);
@@ -128,81 +176,14 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
   });
 
 
-  const registrationSchema = z.object({
-    childName: z.string().trim().min(2).max(160),
-    username: z.string().trim().toLowerCase().min(3).max(24).regex(/^[a-z][a-z0-9_.]*$/),
-    age: z.coerce.number().int().min(5).max(17),
-    school: z.string().trim().min(2).max(200),
-    subCounty: z.string().trim().min(2).max(100),
-    ward: z.string().trim().min(2).max(100),
-    gender: z.string().trim().max(40).optional().default(""),
-    passphrase: z.string().min(8).max(128)
+  // Persistent child accounts remain closed until the guardian-consent
+  // evidence and verification workflow is approved and connected end-to-end.
+  router.post("/register/child", (_request, response) => {
+    return response.status(410).json({
+      error: "guardian_consent_required",
+      message: "Persistent child registration is temporarily unavailable. Use pseudonymous guest participation or return when the guardian-consent process is available."
+    });
   });
-
-  router.post("/register/child", async (request, response) => {
-    if (!configured) return response.status(503).json({ error: "registration_not_configured" });
-    const parsed = registrationSchema.safeParse(request.body);
-    if (!parsed.success) return response.status(400).json({ error: "invalid_registration" });
-
-    const input = parsed.data;
-    const network = request.ip || request.socket.remoteAddress || "unknown";
-    const networkLookup = fingerprint(fingerprintSecret, network);
-    const accountLookup = fingerprint(fingerprintSecret, `${input.childName.toLowerCase()}|${input.school.toLowerCase()}|${network}`);
-
-    let client;
-    try {
-      const limits = await pool.query(
-        `SELECT
-          (SELECT count(*)::int FROM auth_attempts WHERE account_lookup_hash = $1 AND attempted_at > now() - interval '1 hour') AS account_attempts,
-          (SELECT count(*)::int FROM auth_attempts WHERE network_fingerprint = $2 AND attempted_at > now() - interval '1 hour') AS network_attempts`,
-        [accountLookup, networkLookup]
-      );
-      if (limits.rows[0].account_attempts >= 3 || limits.rows[0].network_attempts >= 10) {
-        return response.status(429).json({ error: "registration_rate_limited" });
-      }
-
-      const duplicate = await pool.query(
-        "SELECT 1 FROM users WHERE username = $1 LIMIT 1",
-        [input.username]
-      );
-      if (duplicate.rowCount) return response.status(409).json({ error: "username_unavailable" });
-
-      const passphraseHash = await argon2.hash(input.passphrase, { type: argon2.argon2id });
-      client = await pool.connect();
-      await client.query("BEGIN");
-      const created = await client.query(
-        `INSERT INTO users
-          (full_name, username, role, status, age, gender, school, county, sub_county, ward,
-           passphrase_hash)
-         VALUES ($1, $2, 'public_child', 'active', $3, NULLIF($4, ''), $5, 'Mombasa', $6, $7, $8)
-         RETURNING id`,
-        [input.childName, input.username, input.age, input.gender, input.school, input.subCounty, input.ward,
-         passphraseHash]
-      );
-      const userId = created.rows[0].id;
-      await client.query(
-        "INSERT INTO auth_attempts (account_lookup_hash, network_fingerprint, succeeded) VALUES ($1, $2, true)",
-        [accountLookup, networkLookup]
-      );
-      await client.query(
-        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
-         VALUES (NULL, 'public_child_account_created', 'user', $1, $2::jsonb)`,
-        [userId, JSON.stringify({ account_role: "public_child", activation: "self_registration" })]
-      );
-      await client.query("COMMIT");
-      return response.status(201).json({
-        account: { id: userId, status: "active" },
-        username: input.username,
-        message: "Your participation account is ready. Sign in with your chosen username and private passphrase."
-      });
-    } catch {
-      if (client) { try { await client.query("ROLLBACK"); } catch {} }
-      return response.status(503).json({ error: "registration_unavailable" });
-    } finally {
-      client?.release();
-    }
-  });
-
 
   const bootstrapSchema = z.object({
     fullName: z.string().trim().min(2).max(160),
