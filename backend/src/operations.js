@@ -1096,6 +1096,7 @@ export function createOperationsRouter({ pool }) {
       const result = await pool.query(
         `SELECT
            CASE WHEN $2::boolean OR sa.user_id=$3 THEN sa.user_id ELSE NULL END AS user_id,
+           (sa.user_id=$3) AS is_own,
            CASE WHEN $2::boolean THEN u.full_name ELSE NULL END AS full_name,
            CASE WHEN $2::boolean THEN u.role ELSE NULL END AS role,
            sa.joined_at,sa.left_at,
