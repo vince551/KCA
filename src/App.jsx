@@ -63,10 +63,17 @@ function App() {
   const [proposal, setProposal] = useState('');
   const [proposalTitle, setProposalTitle] = useState('');
   const [selectedMotion, setSelectedMotion] = useState(null);
+  const [notifications,setNotifications]=useState([]);
+  const [unreadNotifications,setUnreadNotifications]=useState(0);
+  const [notificationsOpen,setNotificationsOpen]=useState(false);
 
   const filteredMembers = useMemo(() => members.filter(m => (m.name + m.ward).toLowerCase().includes(search.toLowerCase())), [search]);
 
   const notify = (message) => { setNotice(message); window.setTimeout(() => setNotice(''), 3200); };
+  const loadNotifications=async()=>{try{const response=await fetch(API_BASE+'/auth/operations/notifications',{credentials:'include'});if(!response.ok)return;const data=await response.json();setNotifications(data.notifications||[]);setUnreadNotifications(data.unreadCount||0);}catch{}};
+  const markNotificationRead=async id=>{try{const response=await fetch(API_BASE+'/auth/operations/notifications/'+id+'/read',{method:'PATCH',credentials:'include',headers:{'x-csrf-token':csrfToken}});if(response.ok)await loadNotifications();}catch{}};
+  const markAllNotificationsRead=async()=>{try{const response=await fetch(API_BASE+'/auth/operations/notifications/read-all',{method:'POST',credentials:'include',headers:{'x-csrf-token':csrfToken}});if(response.ok)await loadNotifications();}catch{}};
+  useEffect(()=>{if(!signedIn)return;loadNotifications();const timer=window.setInterval(loadNotifications,60000);return()=>window.clearInterval(timer);},[signedIn,csrfToken]);
   const canAccess = (permission) => permissions.includes(permission) || (!signedIn && ['workspace:read', 'forums:read', 'proposals:read', 'proposals:create'].includes(permission));
   const navigate = (page) => {
     const permission = navGroups.flatMap(group => group.items).find(item => item[0] === page)?.[2];
@@ -199,7 +206,7 @@ function App() {
     <main className="main-area" id="main-content">
       <header className="topbar">
         <div className="top-left"><button className="icon-btn menu-btn" onClick={() => setSidebarOpen(true)} aria-label="Open menu"><Menu size={20}/></button><div className="crumb">MCCeAS <ChevronRight size={14}/><b>{active}</b></div></div>
-        <div className="top-actions"><div className="session-pill"><span/> SECURE SESSION</div><button className="icon-btn notification-btn" onClick={() => notify('There are no new notifications.')} aria-label="Notifications"><Bell size={19}/><i/></button><button className="user-chip" onClick={handleLogout} title={signedIn ? "Sign out" : "Sign in"}><span className="user-avatar">{signedIn ? name.slice(0,1).toUpperCase() : "G"}</span><span>{signedIn ? "Sign out" : "Sign in"}</span>{signedIn ? <LogOut size={14}/> : <ChevronDown size={14}/>}</button></div>
+        <div className="top-actions"><div className="session-pill"><span/> SECURE SESSION</div><div className="notification-wrap"><button className="icon-btn notification-btn" onClick={()=>setNotificationsOpen(value=>!value)} aria-label="Notifications" aria-expanded={notificationsOpen}><Bell size={19}/>{unreadNotifications>0&&<i/>}{unreadNotifications>0&&<span className="notification-count">{unreadNotifications>99?"99+":unreadNotifications}</span>}</button>{notificationsOpen&&<div className="notification-panel"><div className="notification-panel-head"><div><b>Notifications</b><small>{unreadNotifications} unread</small></div><button type="button" onClick={markAllNotificationsRead} disabled={!unreadNotifications}>Mark all read</button></div><div className="notification-list">{notifications.length?notifications.map(item=><button type="button" className={item.read_at?"notification-item":"notification-item unread"} key={item.id} onClick={()=>{markNotificationRead(item.id);if(item.href)setActive(item.href);setNotificationsOpen(false);}}><span className="notification-dot"/><span><b>{item.title}</b><small>{item.message}</small><time>{new Date(item.created_at).toLocaleString()}</time></span></button>):<p className="notification-empty">You’re all caught up. New updates will appear here.</p>}</div></div>}</div><button className="user-chip" onClick={handleLogout} title={signedIn ? "Sign out" : "Sign in"}><span className="user-avatar">{signedIn ? name.slice(0,1).toUpperCase() : "G"}</span><span>{signedIn ? "Sign out" : "Sign in"}</span>{signedIn ? <LogOut size={14}/> : <ChevronDown size={14}/>}</button></div>
       </header>
       <div className="page-content">
         <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>MOMBASA COUNTY CHILDREN E-ASSEMBLY</div><h1>{pageTitle}{active === 'Overview' && <span className="heading-name">, {signedIn ? name.split(' ')[0] : 'delegate'}</span>}</h1><p>{pageDescription}</p></div><div className="heading-buttons"><button className="button button-light" onClick={() => setModal('agenda')}><CalendarDays size={16}/> View calendar</button>{canAccess('proposals:create') && <button className="button button-primary" onClick={() => setModal('proposal')}><Plus size={17}/> Submit a voice</button>}</div></section>

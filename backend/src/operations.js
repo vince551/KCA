@@ -60,6 +60,43 @@ export function createOperationsRouter({ pool }) {
   }
 
   // Publicly visible contributions are de-identified. Authors can also see their own submissions.
+  router.get("/notifications", async (request, response) => {
+    if (!allowed(request, response, "notifications:read_own")) return;
+    try {
+      const result = await pool.query("SELECT id,category,title,message,href,read_at,created_at FROM user_notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50", [request.auth.user_id]);
+      const unread = await pool.query("SELECT count(*)::int AS count FROM user_notifications WHERE user_id=$1 AND read_at IS NULL", [request.auth.user_id]);
+      return response.json({ notifications: result.rows, unreadCount: unread.rows[0]?.count || 0 });
+    } catch { return response.status(503).json({ error: "notifications_unavailable" }); }
+  });
+
+  router.patch("/notifications/:notificationId/read", async (request, response) => {
+    if (!allowed(request, response, "notifications:read_own")) return;
+    const params = z.object({ notificationId: uuid }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_notification_id" });
+    try {
+      const result = await pool.query("UPDATE user_notifications SET read_at=COALESCE(read_at,now()) WHERE id=$1 AND user_id=$2 RETURNING id,read_at", [params.data.notificationId, request.auth.user_id]);
+      if (!result.rowCount) return response.status(404).json({ error: "notification_not_found" });
+      return response.json({ notification: result.rows[0] });
+    } catch { return response.status(503).json({ error: "notification_update_unavailable" }); }
+  });
+
+  router.post("/notifications/read-all", async (request, response) => {
+    if (!allowed(request, response, "notifications:read_own")) return;
+    try {
+      const result = await pool.query("UPDATE user_notifications SET read_at=now() WHERE user_id=$1 AND read_at IS NULL", [request.auth.user_id]);
+      return response.json({ updated: result.rowCount || 0 });
+    } catch { return response.status(503).json({ error: "notification_update_unavailable" }); }
+  });
+
+  async function notifyUser(userId, category, title, message, href) {
+    if (!userId) return;
+    await pool.query("INSERT INTO user_notifications (user_id,category,title,message,href) VALUES ($1,$2,$3,$4,$5)", [userId,category,title,message,href]);
+  }
+
+  async function notifyRoles(roles, category, title, message, href, excludeUserId = null) {
+    await pool.query("INSERT INTO user_notifications (user_id,category,title,message,href) SELECT id,$1,$2,$3,$4 FROM users WHERE role=ANY($5::text[]) AND status=$6 AND ($7::uuid IS NULL OR id<>$7)", [category,title,message,href,roles,"active",excludeUserId]);
+  }
+
   router.get("/voices", async (request, response) => {
     try {
       const result = await pool.query(
