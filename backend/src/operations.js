@@ -349,8 +349,16 @@ export function createOperationsRouter({ pool }) {
         { status: body.data.status, published: updated.rows[0].is_public, public_summary_length: body.data.publicSummary?.length || 0, note: body.data.note || null });
       await client.query("COMMIT");
       return response.json({ voice: updated.rows[0] });
-    } catch {
+    } catch (error) {
       if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      // Log only database diagnostics; never log contribution text or credentials.
+      console.error("voice_triage_failed", {
+        code: error?.code || null,
+        constraint: error?.constraint || null,
+        table: error?.table || null,
+        column: error?.column || null,
+        routine: error?.routine || null
+      });
       return response.status(503).json({ error: "voice_triage_unavailable" });
     } finally { client?.release(); }
   });
