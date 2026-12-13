@@ -706,10 +706,6 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "account_credential_type_mismatch" });
       }
-      if (targetIsChildAccount && body.data.role === "speaker" && target.role !== "speaker") {
-        await client.query("ROLLBACK");
-        return response.status(409).json({ error: "use_authorised_speaker_designation" });
-      }
       if (target.role === "public_child" && body.data.role === "delegate") {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "use_authorised_assembly_verification" });
@@ -951,7 +947,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
 
   router.patch("/profile", async (request, response) => {
     if (!requirePermissionForRoute(request, response, "profile:read_own")) return;
-    const child = ["public_child","delegate","speaker"].includes(request.auth.role);
+    const child = ["public_child","delegate"].includes(request.auth.role);
     const schema = z.object({
       fullName: z.string().trim().min(2).max(160).optional(),
       school: z.string().trim().max(200).refine(value => value === "" || value.length >= 2).optional(),
@@ -1000,7 +996,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       newCredential: z.string().min(12).max(128)
     }).strict().safeParse(request.body);
     if (!parsed.success) return response.status(400).json({ error: "invalid_credential_change" });
-    const child = ["public_child","delegate","speaker"].includes(request.auth.role);
+    const child = ["public_child","delegate"].includes(request.auth.role);
     const column = child ? "passphrase_hash" : "password_hash";
     let client;
     try {
