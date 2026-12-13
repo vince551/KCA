@@ -875,7 +875,7 @@ test("admitted amendment vote requires check-in and records one ballot",async()=
 test("duplicate amendment ballot is rejected by the database uniqueness constraint",async()=>{
  const pool=poolFor("delegate",async sql=>{
   if(sql.includes("SELECT ma.id,ma.motion_id,ma.status,ma.admissibility_status"))return {rows:[{id:amendmentId,motion_id:motionId,status:"proposed",admissibility_status:"admitted",vote_opened_at:new Date().toISOString(),vote_closed_at:null,sitting_id:sittingId,motion_status:"under_debate",sitting_status:"in_progress"}]};
-  if(sql.includes("SELECT 1 FROM sitting_attendance"))return {rows:[{ok:1}]};
+  if(sql.includes("SELECT 1 FROM sitting_attendance"))return {rows:[{ok:1}],rowCount:1};
   if(sql.includes("INSERT INTO amendment_votes"))throw Object.assign(new Error("duplicate"),{code:"23505"});
   return {rows:[]};
  });
