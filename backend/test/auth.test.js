@@ -382,3 +382,40 @@ test("Speaker accounts authenticate with official passwords", async () => {
     assert.ok(body.user.permissions.includes("motions:preside"));
   });
 });
+
+
+test("guest contribution, rate-limit counter and audit entry commit atomically",async()=>{
+ const statements=[];
+ const pool={
+  async query(){throw new Error("Guest route must use a transaction client.");},
+  async connect(){return {async query(sql,params=[]){
+   statements.push(sql);
+   if(sql.includes("SELECT count(*)::int AS attempts"))return {rows:[{attempts:0}]};
+   if(sql.includes("INSERT INTO concerns"))return {rows:[{id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab"}]};
+   return {rows:[]};
+  },release(){}};}
+ };
+ await withServer(createApp({pool,fingerprintSecret:"a-test-fingerprint-secret-that-is-long-enough"}),async baseUrl=>{
+  const res=await fetch(baseUrl+"/auth/guest/voices",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({theme:"education",title:"Safer school crossings",description:"Children need safer crossings near the school entrance."})});
+  assert.equal(res.status,201);
+  assert.ok(statements.some(sql=>sql.includes("pg_advisory_xact_lock")));
+  assert.ok(statements.some(sql=>sql.includes("INSERT INTO concerns")));
+  assert.ok(statements.some(sql=>sql.includes("INSERT INTO auth_attempts")));
+  assert.ok(statements.some(sql=>sql.includes("INSERT INTO audit_logs")));
+  assert.equal(statements.at(-1),"COMMIT");
+ });
+});
+
+test("guest contribution rate limit rolls back without creating a concern",async()=>{
+ const statements=[];
+ const pool={
+  async query(){throw new Error("Guest route must use a transaction client.");},
+  async connect(){return {async query(sql){statements.push(sql);if(sql.includes("SELECT count(*)::int AS attempts"))return {rows:[{attempts:3}]};return {rows:[]};},release(){}};}
+ };
+ await withServer(createApp({pool,fingerprintSecret:"a-test-fingerprint-secret-that-is-long-enough"}),async baseUrl=>{
+  const res=await fetch(baseUrl+"/auth/guest/voices",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({theme:"education",title:"Safer school crossings",description:"Children need safer crossings near the school entrance."})});
+  assert.equal(res.status,429);
+  assert.ok(statements.includes("ROLLBACK"));
+  assert.equal(statements.some(sql=>sql.includes("INSERT INTO concerns")),false);
+ });
+});
