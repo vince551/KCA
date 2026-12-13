@@ -333,7 +333,7 @@ export function createOperationsRouter({ pool }) {
       client = await pool.connect();
       await client.query("BEGIN");
       const updated = await client.query(
-        `UPDATE concerns SET status=$1, is_public=$2, urgency=CASE WHEN $1='escalated' THEN 'urgent' ELSE urgency END,
+        `UPDATE concerns SET status=$1::concern_status, is_public=$2, urgency=CASE WHEN $1::concern_status='escalated'::concern_status THEN 'urgent' ELSE urgency END,
            public_summary=CASE WHEN $2 THEN $6::text ELSE NULL::text END,
            moderation_note=NULLIF($3::text,''), assigned_coordinator=$4, updated_at=now()
          WHERE id=$5 AND status <> 'referred_to_safeguarding' AND theme <> 'protection'
