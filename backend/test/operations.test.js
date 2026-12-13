@@ -100,8 +100,8 @@ test("only the Clerk can save and retrieve immutable accountability report snaps
   if(sql.includes("FROM stakeholder_assignments sa"))return {rows:[{resolution_number:"KCA-02",organisation:"County Office",public_summary:"Action update published."}]};
   if(sql.includes("INSERT INTO accountability_report_archive"))return {rows:[{id:archiveId,title:params[0],period_from:params[1],period_to:params[2],created_at:new Date().toISOString()}]};
   if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
-  if(sql.includes("SELECT id,title,period_from,period_to,created_at FROM accountability_report_archive"))return {rows:[{id:archiveId,title:"2026 Annual Report",period_from:"2026-01-01",period_to:"2026-12-31",created_at:new Date().toISOString()}]};
-  if(sql.includes("SELECT id,title,period_from,period_to,created_at,report_snapshot FROM accountability_report_archive"))return {rows:[{id:archiveId,title:"2026 Annual Report",period_from:"2026-01-01",period_to:"2026-12-31",created_at:new Date().toISOString(),report_snapshot:{resolutions:[{resolution_number:"KCA-02"}],implementation:[]}}]};
+  if(sql.includes("FROM accountability_report_archive ORDER BY created_at DESC"))return {rows:[{id:archiveId,title:"2026 Annual Report",period_from:"2026-01-01",period_to:"2026-12-31",created_at:new Date().toISOString()}]};
+  if(sql.includes("FROM accountability_report_archive WHERE id=$1"))return {rows:[{id:archiveId,title:"2026 Annual Report",period_from:"2026-01-01",period_to:"2026-12-31",created_at:new Date().toISOString(),report_snapshot:{resolutions:[{resolution_number:"KCA-02"}],implementation:[]}}]};
   throw Error("Unexpected archive query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
