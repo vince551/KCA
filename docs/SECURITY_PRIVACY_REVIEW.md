@@ -13,6 +13,13 @@
 - Role changes, credential recovery, formal Assembly actions and guest contributions create audit events in the relevant workflows.
 - Database migrations through `0021_formal_amendment_divisions.sql` are present in the live migration ledger; the amendment ballot table is present.
 
+## Live database posture checked on 13 December 2026
+
+- Neon project `sauti-yetu-dev` is on its `main` default branch, currently ready, with branch protection reported as unavailable on the current plan. No branch or production data was changed during this check.
+- Neon reports a six-hour point-in-time history window (`21600` seconds). This is recovery history, not an independent backup or a completed restore test.
+- Read-only inspection found 29 authentication-attempt rows, 16 session rows and 36 audit rows at the time of inspection. The oldest rows were created within the preceding two days. These are operational counts only; no child narratives or credential material were queried.
+- `auth_attempts` and `auth_sessions` still have no scheduled retention cleanup. No rows were deleted. Set and approve retention periods before implementing automated deletion; preserve audit logs according to an approved records policy.
+
 ## Outstanding engineering verification
 
 These are not recorded as passed merely because the source contains a control.
