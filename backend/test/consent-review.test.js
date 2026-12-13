@@ -80,6 +80,10 @@ test("coordinator can approve guardian consent and activate a public child atomi
     async connect() {
       return {
         async query(sql, params = []) {
+          if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock")) return { rows: [] };
+          if (sql.includes("AS account_attempts")) return { rows: [{ account_attempts: 0, network_attempts: 0 }] };
+          if (sql.includes("FROM users") && sql.includes("child_login_id_hash")) return pool.query(sql, params);
+          if (sql.includes("INSERT INTO auth_attempts") || sql.includes("INSERT INTO auth_sessions") || sql.includes("UPDATE users SET last_login_at")) return pool.query(sql, params);
           statements.push({ sql, params });
           if (sql.includes("SELECT gc.id, gc.child_user_id")) return { rows: [application] };
           return { rows: [] };
@@ -153,6 +157,16 @@ test("non-coordinator accounts cannot access the guardian consent queue", async 
       }] };
       if (sql.includes("UPDATE auth_sessions SET last_seen_at")) return { rows: [] };
       throw new Error("Unexpected query");
+    },
+    async connect() {
+      return {
+        async query(sql, params = []) {
+          if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock")) return { rows: [] };
+          if (sql.includes("AS account_attempts")) return { rows: [{ account_attempts: 0, network_attempts: 0 }] };
+          return pool.query(sql, params);
+        },
+        release() {}
+      };
     }
   };
   await withServer(createApp({
