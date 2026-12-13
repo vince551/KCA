@@ -12,6 +12,7 @@ import ChildRegistration from './ChildRegistration.jsx';
 import OperationsCentre from './OperationsCentre.jsx';
 import ProfileCentre from './ProfileCentre.jsx';
 import CommitteeWorkspace from './CommitteeWorkspace.jsx';
+import CoordinatorConsentReview from './CoordinatorConsentReview.jsx';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/, '');
 const roleLabels = { public_child: 'Child participant', delegate: 'Assembly delegate', speaker: 'Assembly speaker', clerk: 'Assembly clerk', coordinator: 'Coordinator', stakeholder: 'Stakeholder', admin: 'Administrator' };
@@ -30,7 +31,7 @@ const navGroups = [
   ]},
   { label: 'GOVERNANCE & OVERSIGHT', items: [
     ['My Profile', UserCog, 'profile:read_own'],
-    ['Delegate Verification', UserCheck, 'delegates:verify'], ['Impact & Monitoring', Activity, 'impact:read'], ['Administration', UserCog, 'accounts:manage']
+    ['Delegate Verification', UserCheck, 'delegates:verify'], ['Guardian Consent & Child Accounts', ShieldCheck, 'children:review'], ['Impact & Monitoring', Activity, 'impact:read'], ['Administration', UserCog, 'accounts:manage']
   ]}
 ];
 
@@ -221,6 +222,7 @@ function App() {
         {active === 'Community Proposals' && <Proposals forums={forums} onOpen={setModal}/>}
         {active === 'Stakeholder Action' && <Stakeholder/>}
         {active === 'Delegate Verification' && <DelegateVerification csrfToken={csrfToken} notify={notify}/>}
+        {active === 'Guardian Consent & Child Accounts' && <CoordinatorConsentReview csrfToken={csrfToken} notify={notify}/>}
         {active === 'Administration' && <AdminConsole csrfToken={csrfToken} notify={notify}/>}
         {active === 'My Profile' && <ProfileCentre role={accountRole} csrfToken={csrfToken} notify={notify} onProfileUpdate={setName}/>}
         {active === 'Committee Workspace' && <CommitteeWorkspace role={accountRole} csrfToken={csrfToken} notify={notify}/>}

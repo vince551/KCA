@@ -51,7 +51,7 @@ function cookieOptions(production, maxAge) {
   };
 }
 
-export function createAuthRouter({ pool, production = false, fingerprintSecret = "", bootstrapToken = "" }) {
+export function createAuthRouter({ pool, production = false, fingerprintSecret = "", bootstrapToken = "", guardianConsentEnrollmentEnabled = false }) {
   const router = express.Router();
   const configured = Boolean(pool && fingerprintSecret.length >= 32);
 

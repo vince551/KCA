@@ -32,7 +32,7 @@ export function loadConfig(source = process.env) {
   };
 }
 
-export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"], production = false, fingerprintSecret = "", bootstrapToken = "" } = {}) {
+export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"], production = false, fingerprintSecret = "", bootstrapToken = "", guardianConsentEnrollmentEnabled = false } = {}) {
   const app = express();
 
   app.disable("x-powered-by");
@@ -50,7 +50,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
   app.set("trust proxy", 1);
 
   if (pool) {
-    app.use("/auth", createAuthRouter({ pool, production, fingerprintSecret, bootstrapToken }));
+    app.use("/auth", createAuthRouter({ pool, production, fingerprintSecret, bootstrapToken, guardianConsentEnrollmentEnabled }));
   }
 
   app.get("/health/live", (_request, response) => {
@@ -166,7 +166,7 @@ export function createPool(config) {
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const config = loadConfig();
   const pool = createPool(config);
-  const app = createApp({ pool, corsOrigins: config.corsOrigins, production: config.NODE_ENV === "production", fingerprintSecret: config.AUTH_FINGERPRINT_SECRET, bootstrapToken: config.ADMIN_BOOTSTRAP_TOKEN });
+  const app = createApp({ pool, corsOrigins: config.corsOrigins, production: config.NODE_ENV === "production", fingerprintSecret: config.AUTH_FINGERPRINT_SECRET, bootstrapToken: config.ADMIN_BOOTSTRAP_TOKEN, guardianConsentEnrollmentEnabled: process.env.GUARDIAN_CONSENT_ENROLLMENT_ENABLED === "true" });
   const storageOrigins=(process.env.STORAGE_CORS_ORIGINS||"").split(",").map(origin=>origin.trim()).filter(Boolean);
   if(storageOrigins.length){
     configureBucketCors(storageOrigins).then(()=>{

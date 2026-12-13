@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node src/server.js",
     "test": "node --test",
-    "migrate": "node src/migrate.js"
+    "migrate": "node src/migrate.js",
+    "prestart": "node src/migrate.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
