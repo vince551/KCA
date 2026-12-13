@@ -49,8 +49,9 @@ export function createOperationsRouter({ pool }) {
   });
   const assignmentSchema = z.object({
     stakeholderId: uuid,
-    organisation: z.string().trim().min(2).max(200)
-  });
+    organisation: z.string().trim().min(2).max(200),
+    dueAt: z.string().datetime()
+  }).strict();
 
   async function audit(client, actor, action, type, id, metadata = {}) {
     await client.query(
@@ -173,7 +174,10 @@ export function createOperationsRouter({ pool }) {
           (SELECT count(*)::int FROM stakeholder_assignments WHERE revoked_at IS NULL) AS active_assignments,
           (SELECT count(*)::int FROM stakeholder_updates) AS updates,
           (SELECT count(*)::int FROM stakeholder_updates WHERE status='done') AS completed_updates,
-          (SELECT count(*)::int FROM stakeholder_updates WHERE publication_status='published') AS published_summaries`)
+          (SELECT count(*)::int FROM stakeholder_updates WHERE publication_status='published') AS published_summaries,
+          (SELECT count(*)::int FROM stakeholder_assignments sa
+            LEFT JOIN LATERAL (SELECT status FROM stakeholder_updates WHERE assignment_id=sa.id ORDER BY created_at DESC LIMIT 1) latest ON true
+            WHERE sa.revoked_at IS NULL AND sa.due_at < now() AND COALESCE(latest.status,'received') <> 'done') AS overdue_assignments`)
       ]);
       return response.json({
         voices: { ...(voiceTotals.rows[0] || {}), byTheme: voiceThemes.rows, byMonth: voiceMonths.rows },
@@ -942,16 +946,16 @@ export function createOperationsRouter({ pool }) {
         return response.status(409).json({ error: "active_stakeholder_account_required" });
       }
       const result = await pool.query(
-        `INSERT INTO stakeholder_assignments (resolution_id,stakeholder_id,organisation,granted_by)
-         SELECT r.id,$2,$3,$4 FROM resolutions r
+        `INSERT INTO stakeholder_assignments (resolution_id,stakeholder_id,organisation,granted_by,due_at)
+         SELECT r.id,$2,$3,$4,$5 FROM resolutions r
          WHERE r.id=$1 AND r.status IN ('approved','sent')
-         RETURNING id,resolution_id,stakeholder_id,organisation,granted_at`,
-        [params.data.resolutionId,body.data.stakeholderId,body.data.organisation,request.auth.user_id]
+         RETURNING id,resolution_id,stakeholder_id,organisation,granted_at,due_at`,
+        [params.data.resolutionId,body.data.stakeholderId,body.data.organisation,request.auth.user_id,body.data.dueAt]
       );
       if(!result.rowCount)return response.status(409).json({error:"approved_resolution_required"});
       await pool.query(
         "INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata) VALUES ($1,'stakeholder_assignment_created','stakeholder_assignment',$2,$3::jsonb)",
-        [request.auth.user_id,result.rows[0].id,JSON.stringify({ organisation:body.data.organisation })]
+        [request.auth.user_id,result.rows[0].id,JSON.stringify({ organisation:body.data.organisation, due_at:body.data.dueAt })]
       );
       await notifyUser(body.data.stakeholderId, "stakeholder", "New resolution assigned", "A resolution has been assigned to your organisation for follow-up.", "Stakeholder Response");
       return response.status(201).json({ assignment: result.rows[0] });
@@ -1004,11 +1008,12 @@ export function createOperationsRouter({ pool }) {
     if (!allowed(request, response, "stakeholder:assignments:read")) return;
     try {
       const result = await pool.query(
-        `SELECT sa.id AS assignment_id,sa.organisation,r.resolution_number,r.result,
+        `SELECT sa.id AS assignment_id,sa.organisation,sa.due_at,r.resolution_number,r.result,
           r.status AS resolution_status,m.title AS motion_title,
           latest.status AS latest_update_status,latest.comment AS latest_update_comment,
           latest.publication_status AS latest_publication_status,latest.public_summary AS latest_public_summary,
-          latest.created_at AS latest_update_at
+          latest.created_at AS latest_update_at,
+          (sa.due_at IS NOT NULL AND sa.due_at < now() AND COALESCE(latest.status,'received') <> 'done') AS is_overdue
          FROM stakeholder_assignments sa
          JOIN resolutions r ON r.id=sa.resolution_id
          JOIN motions m ON m.id=r.motion_id
