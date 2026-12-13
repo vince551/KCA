@@ -133,6 +133,17 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
     }
   });
 
+  app.get("/public/accountability-reports",async(_request,response)=>{
+    if(!pool)return response.status(503).json({error:"public_reports_unavailable"});
+    try{
+      const result=await pool.query(`SELECT id,title,period_from,period_to,foreword,published_at,report_snapshot
+        FROM accountability_report_archive
+        WHERE publication_status='published'
+        ORDER BY published_at DESC NULLS LAST,created_at DESC LIMIT 50`);
+      return response.json({reports:result.rows});
+    }catch{return response.status(503).json({error:"public_reports_unavailable"});}
+  });
+
   app.get("/public/documents/:documentId/download", async (request,response) => {
     const parsed=z.string().uuid().safeParse(request.params.documentId);
     if (!parsed.success) return response.status(400).json({error:"invalid_document_id"});
