@@ -78,8 +78,8 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       // requests cannot bypass the per-hour rate limit.
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [accountLookup.toString("hex")]);
       const limits = await client.query(
-        \`SELECT count(*)::int AS attempts FROM auth_attempts
-         WHERE account_lookup_hash = $1 AND attempted_at > now() - interval '1 hour'\`,
+        `SELECT count(*)::int AS attempts FROM auth_attempts
+         WHERE account_lookup_hash = $1 AND attempted_at > now() - interval '1 hour'`,
         [accountLookup]
       );
       if ((limits.rows[0]?.attempts || 0) >= 3) {
@@ -87,9 +87,9 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         return response.status(429).json({ error: "guest_submission_rate_limited" });
       }
       const created = await client.query(
-        \`INSERT INTO concerns (submitted_by, theme, title, description, is_public)
+        `INSERT INTO concerns (submitted_by, theme, title, description, is_public)
          VALUES (NULL, $1, $2, $3, false)
-         RETURNING id\`,
+         RETURNING id`,
         [parsed.data.theme, parsed.data.title, parsed.data.description]
       );
       await client.query(
@@ -97,8 +97,8 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         [accountLookup, networkFingerprint]
       );
       await client.query(
-        \`INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
-         VALUES (NULL, 'guest_voice_submitted', 'concern', $1, $2::jsonb)\`,
+        `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
+         VALUES (NULL, 'guest_voice_submitted', 'concern', $1, $2::jsonb)`,
         [created.rows[0].id, JSON.stringify({ channel: "pseudonymous_guest", moderation: "required" })]
       );
       await client.query("COMMIT");
