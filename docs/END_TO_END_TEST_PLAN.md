@@ -4,25 +4,16 @@ This plan is for one coordinated end-to-end test after the current main branch h
 
 ## Test environment and accounts
 
-Create or confirm one synthetic account for each role:
-
-- Public child participant
-- Verified Assembly delegate
-- Verified Speaker
-- Assembly Clerk
-- Coordinator
-- Stakeholder
-- Administrator
-
-Use a dedicated test email domain and clearly synthetic names. Keep the administrator account separate from the other role tests. Confirm the API health and database readiness endpoints before starting.
+Reuse the existing synthetic official test account to switch between Clerk, Speaker, Coordinator and Stakeholder roles. Keep the existing Administrator account separate. Use one existing synthetic child account for child/delegate checks; do not create extra accounts merely to test role navigation. Use fictional records only. Confirm API health and database readiness before starting.
 
 ## 1. Public information and participation
 
 - Open the public landing page without signing in.
 - Confirm only published sittings, published agenda items, approved de-identified voices, Clerk-approved stakeholder summaries and published documents appear.
 - Confirm internal stakeholder comments, private voices, pending documents and protection-related concerns do not appear.
-- Register a synthetic child participant with a chosen unique username; verify duplicate usernames are rejected and the username/passphrase sign-in succeeds.
-- Sign in, submit a voice contribution and confirm it appears only in the submitter's own list until reviewed.
+- Confirm public persistent child registration returns `guardian_consent_required` while the guardian-consent enrollment gate is disabled.
+- Submit a low-risk pseudonymous guest contribution. Verify that contribution, rate-limit counter and audit record commit together; verify the three-per-hour per-network limit and restricted review visibility.
+- Confirm no account, Assembly membership or voting rights are created by guest participation.
 
 ## 2. Coordinator review and safeguarding
 
@@ -35,7 +26,7 @@ Use a dedicated test email domain and clearly synthetic names. Keep the administ
 
 ## 3. Delegate verification and account controls
 
-- Verify a synthetic child account as a delegate using a test election/appointment reference.
+- Verify the existing synthetic child account as a delegate using a test election/appointment reference.
 - Confirm the role change is audited and the account gains formal Assembly permissions.
 - Confirm a public child cannot self-assign delegate or Speaker status.
 - Confirm an Administrator can provision official accounts and issue a one-time recovery token.
