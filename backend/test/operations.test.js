@@ -121,6 +121,7 @@ test("only the Clerk can publish archived reports and public endpoint exposes pu
   if(sql.includes("SELECT id,publication_status FROM accountability_report_archive"))return {rows:[{id:archiveId,publication_status:"draft"}]};
   if(sql.includes("UPDATE accountability_report_archive SET")){updateParams=params;return {rows:[{id:archiveId,title:"2026 Annual Report",foreword:params[2],publication_status:params[3],published_at:new Date().toISOString()}]};}
   if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  if(sql.includes("FROM accountability_report_archive")&&sql.includes("publication_status='published'"))return {rows:[{id:archiveId,title:"2026 Annual Report",foreword:"The Secretariat presents this annual account.",report_snapshot:{resolutions:[],implementation:[]}}]};
   throw Error("Unexpected publication query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
@@ -131,7 +132,7 @@ test("only the Clerk can publish archived reports and public endpoint exposes pu
   assert.equal(updateParams[3],"published");
   const publicReports=await fetch(base+"/public/accountability-reports");
   assert.equal(publicReports.status,200);
-  assert.deepEqual(await publicReports.json(),{reports:[]});
+  assert.deepEqual((await publicReports.json()).reports.map(report=>report.id),[archiveId]);
  });
 });
 
