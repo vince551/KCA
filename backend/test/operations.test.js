@@ -603,6 +603,8 @@ test("motion can close debate only from under debate during an active sitting",a
   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
   if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
   if(sql.includes("UPDATE motions SET status")){updated=true;return {rowCount:1,rows:[{id:motionId,status:"committee_review"}]};}
+  if(sql.includes("INSERT INTO assembly_proceedings"))return {rows:[]};
+  if(sql.includes("SELECT count(*) FILTER"))return {rows:[{yes_count:2,no_count:1,abstain_count:0}]};
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
   throw Error("Unexpected query "+sql);
  });
@@ -790,7 +792,7 @@ test("delegate can raise a point of order only during active debate and after ch
  let inserted=false;
  const pool=poolFor("delegate",async(sql,params)=>{
   if(sql.includes("SELECT m.id,m.sitting_id,m.status,s.status AS sitting_status"))return {rows:[{id:motionId,sitting_id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"under_debate",sitting_status:"in_progress"}]};
-  if(sql.includes("FROM sitting_attendance"))return {rows:[{present:1}]};
+  if(sql.includes("FROM sitting_attendance"))return {rowCount:1,rows:[{present:1}]};
   if(sql.includes("INSERT INTO assembly_proceedings")&&sql.includes("point_of_order")){inserted=true;return {rows:[{id:"8f1e2d4c-5b6a-4789-8abc-1234567890ab",entry_type:"point_of_order",status:"pending"}]};}
   if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
   throw Error("Unexpected query "+sql);
@@ -813,8 +815,9 @@ test("only the Speaker can issue a ruling on a pending point of order",async()=>
 test("Speaker timed-turn start rejects a second simultaneous speaker",async()=>{
  const requestId="9f1e2d4c-5b6a-4789-8abc-1234567890ab";
  const pool=poolFor("speaker",async sql=>{
-  if(sql.includes("SELECT dr.id,dr.motion_id,dr.status,dr.speaking_started_at"))return {rows:[{id:requestId,motion_id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"approved",speaking_started_at:null,speaking_ended_at:null,sitting_id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",sitting_status:"in_progress",full_name:"Test delegate"}]};
-  if(sql.includes("SELECT 1 FROM debate_requests WHERE motion_id"))return {rows:[{active:1}]};
+  if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("SELECT dr.id,dr.motion_id,dr.status,dr.speaking_started_at"))return {rowCount:1,rows:[{id:requestId,motion_id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"approved",speaking_started_at:null,speaking_ended_at:null,sitting_id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",sitting_status:"in_progress",full_name:"Test delegate"}]};
+  if(sql.includes("SELECT 1 FROM debate_requests WHERE motion_id"))return {rowCount:1,rows:[{active:1}]};
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
