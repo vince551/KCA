@@ -516,9 +516,9 @@ export function createOperationsRouter({ pool }) {
       client = await pool.connect();
       await client.query("BEGIN");
       const sitting = await client.query("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE",[params.data.sittingId]);
-      if (!sitting.rowCount || ["concluded","cancelled"].includes(sitting.rows[0].status)) {
+      if (!sitting.rowCount || !["draft","published"].includes(sitting.rows[0].status)) {
         await client.query("ROLLBACK");
-        return response.status(409).json({ error: "sitting_unavailable_for_agenda" });
+        return response.status(409).json({ error: "sitting_agenda_locked" });
       }
       if (body.data.motionId) {
         const linked = await client.query("SELECT id FROM motions WHERE id=$1 AND sitting_id=$2",[body.data.motionId,params.data.sittingId]);
@@ -565,7 +565,7 @@ export function createOperationsRouter({ pool }) {
         return response.status(404).json({ error: "agenda_item_not_found" });
       }
       const sittingId=existing.rows[0].sitting_id;
-      if (["concluded","cancelled"].includes(existing.rows[0].sitting_status)) {
+      if (!["draft","published"].includes(existing.rows[0].sitting_status)) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "sitting_agenda_locked" });
       }
