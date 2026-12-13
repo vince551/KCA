@@ -628,7 +628,7 @@ test("motion can close debate only from under debate during an active sitting",a
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,audited=false;
  const pool=poolFor("clerk",async(sql)=>{
   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
-  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
   if(sql.includes("FROM motion_amendments"))return {rows:[{pending_count:0}]};
   if(sql.includes("UPDATE motions SET status")){updated=true;return {rowCount:1,rows:[{id:motionId,status:"committee_review"}]};}
   if(sql.includes("INSERT INTO assembly_proceedings"))return {rows:[]};
@@ -647,7 +647,7 @@ test("resolution cannot be recorded before the motion reaches committee review",
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let tallyRead=false,inserted=false;
  const pool=poolFor("clerk",async(sql)=>{
   if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
-  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
   if(sql.includes("FROM votes WHERE motion_id")){tallyRead=true;return {rows:[{votes_cast:3,yes_count:2,no_count:1,abstain_count:0}]};}
   if(sql.includes("INSERT INTO resolutions")){inserted=true;return {rows:[]};}
   throw Error("Unexpected query "+sql);
@@ -697,7 +697,7 @@ test("delegate cannot vote without checking in to the active sitting",async()=>{
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let voteInserted=false;
  const pool=poolFor("delegate",async(sql)=>{
   if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
-  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
   if(sql.includes("FROM sitting_attendance"))return {rowCount:0,rows:[]};
   if(sql.includes("INSERT INTO votes")){voteInserted=true;return {rows:[]};}
   throw Error("Unexpected query "+sql);
@@ -713,7 +713,7 @@ test("checked-in delegate can cast one vote on an active motion",async()=>{
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false,audited=false;
  const pool=poolFor("delegate",async(sql,params)=>{
   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
-  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
   if(sql.includes("FROM sitting_attendance")){assert.deepEqual(params,[motionId,userId]);return {rowCount:1,rows:[{ "?column?":1 }]};}
   if(sql.includes("FROM votes WHERE motion_id"))return {rowCount:0,rows:[]};
   if(sql.includes("INSERT INTO votes")){inserted=true;assert.deepEqual(params,[motionId,userId,"yes"]);return {rowCount:1,rows:[]};}
@@ -731,7 +731,7 @@ test("concurrent duplicate vote is reported as already cast",async()=>{
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
  const pool=poolFor("delegate",async(sql)=>{
   if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
-  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
   if(sql.includes("FROM sitting_attendance"))return {rowCount:1,rows:[{ "?column?":1 }]};
   if(sql.includes("FROM votes WHERE motion_id"))return {rowCount:0,rows:[]};
   if(sql.includes("INSERT INTO votes")){const error=new Error("duplicate vote");error.code="23505";throw error;}
@@ -819,7 +819,7 @@ test("delegate can raise a point of order only during active debate and after ch
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
  let inserted=false;
  const pool=poolFor("delegate",async(sql,params)=>{
-  if(sql.includes("SELECT m.id,m.sitting_id,m.status,s.status AS sitting_status"))return {rowCount:1,rows:[{id:motionId,sitting_id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("SELECT m.id,m.sitting_id,m.status,s.status AS sitting_status"))return {rowCount:1,rows:[{id:motionId,sitting_id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
   if(sql.includes("FROM sitting_attendance"))return {rowCount:1,rows:[{present:1}]};
   if(sql.includes("INSERT INTO assembly_proceedings")&&sql.includes("point_of_order")){inserted=true;return {rows:[{id:"8f1e2d4c-5b6a-4789-8abc-1234567890ab",entry_type:"point_of_order",status:"pending"}]};}
   if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
@@ -872,7 +872,7 @@ test("Speaker admissibility ruling is reasoned and entered in proceedings",async
  const writes=[];
  const pool=poolFor("speaker",async(sql,params)=>{
   writes.push(sql);
-  if(sql.includes("SELECT ma.id,ma.motion_id,ma.body,ma.status,ma.admissibility_status"))return {rows:[{id:amendmentId,motion_id:motionId,body:"Add an annual progress report.",status:"proposed",admissibility_status:"pending",sitting_id:sittingId,motion_status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("SELECT ma.id,ma.motion_id,ma.body,ma.status,ma.admissibility_status"))return {rows:[{id:amendmentId,motion_id:motionId,body:"Add an annual progress report.",status:"proposed",admissibility_status:"pending",sitting_id:sittingId,motion_status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
   if(sql.includes("UPDATE motion_amendments SET admissibility_status"))return {rows:[{id:amendmentId,motion_id:motionId,body:"Add an annual progress report.",status:"proposed",admissibility_status:"admitted",admissibility_reason:"The text is relevant to the motion.",ruled_at:new Date().toISOString()}]};
   return {rows:[]};
  });
@@ -888,7 +888,7 @@ test("admitted amendment vote requires check-in and records one ballot",async()=
  const writes=[];
  const pool=poolFor("delegate",async(sql,params)=>{
   writes.push(sql);
-  if(sql.includes("SELECT ma.id,ma.motion_id,ma.status,ma.admissibility_status"))return {rows:[{id:amendmentId,motion_id:motionId,status:"proposed",admissibility_status:"admitted",vote_opened_at:new Date().toISOString(),vote_closed_at:null,sitting_id:sittingId,motion_status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("SELECT ma.id,ma.motion_id,ma.status,ma.admissibility_status"))return {rows:[{id:amendmentId,motion_id:motionId,status:"proposed",admissibility_status:"admitted",vote_opened_at:new Date().toISOString(),vote_closed_at:null,sitting_id:sittingId,motion_status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
   if(sql.includes("SELECT 1 FROM sitting_attendance"))return {rows:[{ok:1}],rowCount:1};
   if(sql.includes("INSERT INTO amendment_votes"))return {rows:[]};
   return {rows:[]};
@@ -903,7 +903,7 @@ test("admitted amendment vote requires check-in and records one ballot",async()=
 
 test("duplicate amendment ballot is rejected by the database uniqueness constraint",async()=>{
  const pool=poolFor("delegate",async sql=>{
-  if(sql.includes("SELECT ma.id,ma.motion_id,ma.status,ma.admissibility_status"))return {rows:[{id:amendmentId,motion_id:motionId,status:"proposed",admissibility_status:"admitted",vote_opened_at:new Date().toISOString(),vote_closed_at:null,sitting_id:sittingId,motion_status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("SELECT ma.id,ma.motion_id,ma.status,ma.admissibility_status"))return {rows:[{id:amendmentId,motion_id:motionId,status:"proposed",admissibility_status:"admitted",vote_opened_at:new Date().toISOString(),vote_closed_at:null,sitting_id:sittingId,motion_status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
   if(sql.includes("SELECT 1 FROM sitting_attendance"))return {rows:[{ok:1}],rowCount:1};
   if(sql.includes("INSERT INTO amendment_votes"))throw Object.assign(new Error("duplicate"),{code:"23505"});
   return {rows:[]};
@@ -920,7 +920,7 @@ test("motion cannot close debate while amendments still need a ruling or House v
  const pool=poolFor("clerk",async(sql)=>{
   if(sql==="BEGIN")return {rows:[]};
   if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
-  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
   if(sql.includes("FROM motion_amendments"))return {rows:[{pending_count:1}]};
   if(sql.includes("UPDATE motions SET status")){updated=true;return {rows:[]};}
   throw Error("Unexpected query "+sql);
