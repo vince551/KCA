@@ -160,7 +160,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       let valid = false;
       const roleMatches = !parsed.data.accountType || (parsed.data.accountType === "child"
         ? ["public_child", "delegate"].includes(user?.role)
-        : ["speaker", "clerk", "coordinator", "stakeholder", "admin"].includes(user?.role));
+        : ["speaker", "clerk", "coordinator", "stakeholder", "admin", "secretariat"].includes(user?.role));
       if (user && user.status === "active" && roleMatches) {
         const storedHash = ["public_child", "delegate"].includes(user.role)
           ? user.passphrase_hash
@@ -468,7 +468,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
   });
 
   const accountFiltersSchema = z.object({
-    role: z.enum(["public_child", "delegate", "speaker", "clerk", "coordinator", "stakeholder", "admin"]).optional(),
+    role: z.enum(["public_child", "delegate", "speaker", "clerk", "coordinator", "stakeholder", "admin", "secretariat"]).optional(),
     status: z.enum(["pending", "active", "suspended", "archived"]).optional(),
     q: z.string().trim().max(100).optional().default("")
   });
@@ -566,7 +566,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
   const officialAccountSchema = z.object({
     fullName:z.string().trim().min(2).max(160),
     email:z.string().trim().email().max(200),
-    role:z.enum(["clerk","coordinator","stakeholder","admin"]),
+    role:z.enum(["clerk","coordinator","stakeholder","admin","secretariat"]),
     organisation:z.string().trim().max(200).optional().default(""),
     reason:z.string().trim().min(10).max(500)
   }).strict();
@@ -646,7 +646,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
 
   const accountStatusSchema = z.object({ status: z.enum(["active", "suspended"]) });
   const accountRoleSchema = z.object({
-    role: z.enum(["public_child", "delegate", "speaker", "clerk", "coordinator", "stakeholder", "admin"]),
+    role: z.enum(["public_child", "delegate", "speaker", "clerk", "coordinator", "stakeholder", "admin", "secretariat"]),
     reason: z.string().trim().min(3).max(500)
   });
 
