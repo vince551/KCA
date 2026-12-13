@@ -1063,8 +1063,8 @@ export function createOperationsRouter({ pool }) {
   });
 
   router.get("/implementation/assignments", async (request, response) => {
-    await issueStakeholderDeadlineReminders();
     if (!allowed(request, response, "assignments:manage")) return;
+    await issueStakeholderDeadlineReminders();
     try {
       const result = await pool.query(
         `SELECT sa.id AS assignment_id,sa.organisation,sa.granted_at,sa.due_at,
@@ -1178,8 +1178,8 @@ export function createOperationsRouter({ pool }) {
   });
 
   router.get("/stakeholder/assignments", async (request, response) => {
-    await issueStakeholderDeadlineReminders();
     if (!allowed(request, response, "stakeholder:assignments:read")) return;
+    await issueStakeholderDeadlineReminders();
     try {
       const result = await pool.query(
         `SELECT sa.id AS assignment_id,sa.organisation,sa.due_at,r.resolution_number,r.result,
