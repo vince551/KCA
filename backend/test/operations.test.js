@@ -702,3 +702,36 @@ test("concurrent duplicate vote is reported as already cast",async()=>{
   assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"vote_already_cast"});
  });
 });
+
+
+test("agenda items cannot be added after a sitting opens",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false,rolledBack=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
+  if(sql.includes("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("INSERT INTO agenda_items")){inserted=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/agenda",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({title:"New business after opening"})});
+  assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"sitting_agenda_locked"});
+  assert.equal(rolledBack,true);assert.equal(inserted,false);
+ });
+});
+
+test("agenda items cannot be edited after a sitting opens",async()=>{
+ const itemId="7f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,rolledBack=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
+  if(sql.includes("FROM agenda_items ai JOIN sittings s"))return {rowCount:1,rows:[{id:itemId,sitting_id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",sitting_status:"in_progress"}]};
+  if(sql.includes("UPDATE agenda_items")){updated=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/agenda/"+itemId,{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({title:"Changed order paper"})});
+  assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"sitting_agenda_locked"});
+  assert.equal(rolledBack,true);assert.equal(updated,false);
+ });
+});
