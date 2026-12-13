@@ -495,3 +495,37 @@ test("coordinator cannot approve stakeholder public-summary publication",async()
   assert.deepEqual(await response.json(),{error:"permission_denied"});
  });
 });
+
+
+test("clerk can link only an approved public voice summary to a motion",async()=>{
+ const seen=[];
+ const pool=poolFor("clerk",async(sql,params)=>{
+  seen.push({sql,params});
+  if(sql.includes("SELECT id FROM motions"))return {rows:[{id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab"}],rowCount:1};
+  if(sql.includes("SELECT id, public_summary FROM concerns"))return {rows:[{id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",public_summary:"Children need safer crossings."}],rowCount:1};
+  if(sql.includes("INSERT INTO motion_voice_links"))return {rows:[{id:"8f1e2d4c-5b6a-4789-8abc-1234567890ab",motion_id:params[0],concern_id:params[1],created_at:new Date()}],rowCount:1};
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[],rowCount:1};
+  return {rows:[],rowCount:1};
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/6f1e2d4c-5b6a-4789-8abc-1234567890ab/voices",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({voiceId:"7f1e2d4c-5b6a-4789-8abc-1234567890ab"})});
+  assert.equal(res.status,201);
+  const body=await res.json();
+  assert.equal(body.link.public_summary,"Children need safer crossings.");
+  assert.ok(seen.some(x=>x.sql.includes("is_public=true")&&x.sql.includes("public_summary IS NOT NULL")&&x.sql.includes("theme <> 'protection'")));
+  assert.ok(seen.some(x=>x.sql.includes("public_voice_linked_to_motion")));
+ });
+});
+
+test("clerk cannot link an unpublished or safeguarding-restricted voice",async()=>{
+ const pool=poolFor("clerk",async sql=>{
+  if(sql.includes("SELECT id FROM motions"))return {rows:[{id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab"}],rowCount:1};
+  if(sql.includes("SELECT id, public_summary FROM concerns"))return {rows:[],rowCount:0};
+  return {rows:[],rowCount:1};
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/6f1e2d4c-5b6a-4789-8abc-1234567890ab/voices",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({voiceId:"7f1e2d4c-5b6a-4789-8abc-1234567890ab"})});
+  assert.equal(res.status,409);
+  assert.deepEqual(await res.json(),{error:"approved_public_voice_required"});
+ });
+});
