@@ -1,0 +1,48 @@
+# Sauti Yetu — Security, privacy and operational readiness review
+
+**Review basis:** source inspection of the current `main` branch and deployment/migration checks performed on 13 December 2026. This is an engineering review, not an independent penetration test, legal opinion, safeguarding approval or certification.
+
+## Controls verified in source
+
+- Express disables the `X-Powered-By` header, uses Helmet, applies an explicit browser-origin allowlist with credentialed CORS, and caps JSON request bodies at 100 KB.
+- Authentication uses Argon2id password/passphrase verification, opaque random session tokens stored as SHA-256 digests, HTTP-only cookies, CSRF tokens, idle and absolute session expiry, and server-side permission checks.
+- Login attempts are counted by keyed account and network fingerprints; the current thresholds are eight account attempts or 30 network attempts per 15 minutes.
+- Guest participation accepts only a strict allowlist of low-risk fields, creates private-by-default records, applies a three-per-hour per-network limit, and now commits the concern, rate-limit record and audit event in one transaction under a per-network advisory lock.
+- Persistent public child registration returns `guardian_consent_required`. The separate in-person paper-consent enrollment feature is disabled by default and must remain disabled until the institution approves the form, privacy notice, verification procedure and retention process.
+- Safeguarding-related concerns are separated from routine public voice publication; public information is built from approved projections rather than unrestricted private narratives.
+- Role changes, credential recovery, formal Assembly actions and guest contributions create audit events in the relevant workflows.
+- Database migrations through `0021_formal_amendment_divisions.sql` are present in the live migration ledger; the amendment ballot table is present.
+
+## Outstanding engineering verification
+
+These are not recorded as passed merely because the source contains a control.
+
+1. **Concurrent login throttling:** the login route checks and records attempts as separate pool queries. Parallel requests may race the threshold. Move the check/record operation under a short transaction-scoped advisory lock and add a concurrency regression test before claiming brute-force throttling is race-safe.
+2. **Authentication abuse controls:** confirm rate-limit retention/cleanup, alerting, and operational response. The current per-network controls are not a substitute for edge-level abuse protection.
+3. **Guest privacy:** an IP-derived keyed fingerprint is pseudonymous, not anonymous. Publish a clear notice covering purpose, retention, abuse prevention and contact route; implement and verify a retention/deletion schedule for fingerprints and raw guest narratives.
+4. **Free-text minimisation:** users may still disclose names or sensitive details in free text despite warnings. Confirm reviewer redaction, restricted access, deletion/escalation rules and staff training before public release.
+5. **File security:** verify server-side MIME/signature validation, strict size limits, private bucket policy, signed URL expiry, malware scanning/quarantine and upload/download authorisation. Do not treat extension checks alone as malware protection.
+6. **Database resilience:** verify automated backups, retention, point-in-time recovery availability and a successful restore exercise. No restore test is evidenced by this source review.
+7. **Operational monitoring:** verify alerting for repeated login failures, unusual guest submissions, safeguarding referrals, failed migrations, storage errors and service downtime. Define incident ownership and escalation.
+8. **Cross-origin cookie deployment:** verify production CORS origins, secure cookie attributes, CSRF behavior and session restoration in supported browsers. The API source sets `SameSite=None; Secure` in production; the deployed frontend/API combination must be exercised end to end.
+9. **Independent security testing:** perform dependency vulnerability review, secret scanning, authenticated/unauthenticated API authorization testing, IDOR testing, and a scoped penetration test before handling real children's records.
+10. **Accessibility and device testing:** complete keyboard-only, screen-reader, reduced-motion, contrast and narrow-screen testing across public participation, coordinator review and Assembly operations.
+
+## Institutional approvals required before real child onboarding
+
+- Approved guardian-consent form and verification procedure, including the institution's determination of the appropriate lawful basis and assent requirements.
+- Published child-friendly privacy notice and retention/deletion schedule.
+- Approved safeguarding protocol, named safeguarding lead, escalation process and verified referral directory.
+- Approved Assembly standing orders defining quorum, voting eligibility, Speaker participation in divisions, tie handling, committee powers and records publication.
+- Documented staff responsibilities, training, incident response and data access review.
+
+## Release status
+
+- Backend and database have been verified live on Render; the migration ledger includes the formal amendment division migration.
+- The latest frontend source and build checks are on `main`, but Vercel production auto-deployment is blocked by the account's build-rate limit. The current production frontend is therefore not confirmed to match the latest backend/source revision.
+- Do not run the final full-system acceptance test until the frontend deployment is aligned with the approved backend revision.
+- Do not enable persistent child enrollment or use real child records until the institutional approvals above are complete.
+
+## Acceptance evidence still to collect
+
+Maintain a dated pass/fail record for each section of `END_TO_END_TEST_PLAN.md`, including test account role, synthetic record reference, expected result, observed result, defect link and retest outcome. Never include passwords, recovery tokens, raw child narratives or safeguarding case details in the test evidence.
