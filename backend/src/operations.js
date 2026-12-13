@@ -776,7 +776,7 @@ export function createOperationsRouter({ pool }) {
       client = await pool.connect();
       await client.query("BEGIN");
       const current = await client.query(
-        `SELECT m.id,m.status,s.status AS sitting_status
+        `SELECT m.id,m.status,m.vote_opened_at,m.vote_closed_at,s.status AS sitting_status
          FROM motions m JOIN sittings s ON s.id=m.sitting_id
          WHERE m.id=$1 FOR UPDATE OF m,s`,
         [params.data.motionId]
@@ -811,6 +811,15 @@ export function createOperationsRouter({ pool }) {
           await client.query("ROLLBACK");
           return response.status(409).json({ error: "amendments_require_disposition", pendingAmendments: pendingCount });
         }
+        if (!current.rows[0].vote_opened_at || !current.rows[0].vote_closed_at) {
+          await client.query("ROLLBACK");
+          return response.status(409).json({ error: "division_must_be_closed" });
+        }
+        const recordedVotes = await client.query("SELECT count(*)::int AS votes_cast FROM votes WHERE motion_id=$1", [params.data.motionId]);
+        if (Number(recordedVotes.rows[0]?.votes_cast || 0) < 1) {
+          await client.query("ROLLBACK");
+          return response.status(409).json({ error: "recorded_vote_required" });
+        }
       }
       const result = await client.query(
         "UPDATE motions SET status=$1,closed_at=CASE WHEN $1='withdrawn' THEN now() ELSE closed_at END,updated_at=now() WHERE id=$2 RETURNING id,status",
@@ -820,14 +829,6 @@ export function createOperationsRouter({ pool }) {
         "INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ((SELECT sitting_id FROM motions WHERE id=$1),$1,$2,'motion_status',$3,'recorded')",
         [params.data.motionId,request.auth.user_id,"Motion status changed from "+from.replaceAll("_"," ")+" to "+to.replaceAll("_"," ")+ "."]
       );
-      if(to==="committee_review"){
-        const tally=await client.query("SELECT count(*) FILTER (WHERE choice='yes')::int AS yes_count,count(*) FILTER (WHERE choice='no')::int AS no_count,count(*) FILTER (WHERE choice='abstain')::int AS abstain_count FROM votes WHERE motion_id=$1",[params.data.motionId]);
-        const t=tally.rows[0]||{yes_count:0,no_count:0,abstain_count:0};
-        await client.query(
-          "INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ((SELECT sitting_id FROM motions WHERE id=$1),$1,$2,'vote_result',$3,'recorded')",
-          [params.data.motionId,request.auth.user_id,"Division result: "+t.yes_count+" in favour, "+t.no_count+" against, "+t.abstain_count+" abstentions."]
-        );
-      }
       await audit(client,request.auth.user_id,"assembly_motion_status_changed","motion",params.data.motionId,{from_status:from,to_status:to,sitting_status:sittingStatus});
       await client.query("COMMIT");
       return response.json({ motion: result.rows[0] });
@@ -933,7 +934,7 @@ export function createOperationsRouter({ pool }) {
       client = await pool.connect();
       await client.query("BEGIN");
       const motion = await client.query(
-        `SELECT m.id,m.status,s.status AS sitting_status
+        `SELECT m.id,m.status,m.vote_opened_at,m.vote_closed_at,s.status AS sitting_status
          FROM motions m JOIN sittings s ON s.id=m.sitting_id
          WHERE m.id=$1 FOR UPDATE OF m,s`,
         [params.data.motionId]
@@ -945,6 +946,10 @@ export function createOperationsRouter({ pool }) {
       if (motion.rows[0].status !== "committee_review" || !["in_progress","concluded"].includes(motion.rows[0].sitting_status)) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "motion_not_ready_for_resolution" });
+      }
+      if (!motion.rows[0].vote_opened_at || !motion.rows[0].vote_closed_at) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "division_must_be_closed" });
       }
       const tally = await client.query(
         `SELECT count(*)::int AS votes_cast,
@@ -972,6 +977,10 @@ export function createOperationsRouter({ pool }) {
       );
       await client.query("UPDATE motions SET status=$1,closed_at=now(),updated_at=now() WHERE id=$2",
         [calculatedResult === "passed" ? "adopted" : "rejected", params.data.motionId]);
+      await client.query(
+        "INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ((SELECT sitting_id FROM motions WHERE id=$1),$1,$2,'resolution_approved',$3,'recorded')",
+        [params.data.motionId,request.auth.user_id,"Resolution "+body.data.resolutionNumber+" recorded as "+calculatedResult.replaceAll("_"," ")+". House division: "+counts.yes_count+" in favour, "+counts.no_count+" against, "+counts.abstain_count+" abstentions."]
+      );
       await audit(client,request.auth.user_id,"assembly_resolution_approved","resolution",created.rows[0].id,
         {motion_id:params.data.motionId,result:calculatedResult,votes_cast:counts.votes_cast,yes_count:counts.yes_count,no_count:counts.no_count,abstain_count:counts.abstain_count});
       await client.query("COMMIT");
