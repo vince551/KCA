@@ -612,6 +612,48 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+  router.post("/motions/:motionId/voices", async (request, response) => {
+    if (!allowed(request, response, "motions:manage")) return;
+    const params = z.object({ motionId: uuid }).safeParse(request.params);
+    const body = z.object({ voiceId: uuid }).strict().safeParse(request.body);
+    if (!params.success || !body.success) return response.status(400).json({ error: "invalid_motion_voice_link" });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const motion = await client.query("SELECT id FROM motions WHERE id=$1 FOR UPDATE", [params.data.motionId]);
+      if (!motion.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(404).json({ error: "motion_not_found" });
+      }
+      const voice = await client.query(
+        `SELECT id, public_summary FROM concerns
+         WHERE id=$1 AND is_public=true AND public_summary IS NOT NULL
+           AND status <> 'referred_to_safeguarding' AND theme <> 'protection'
+         FOR SHARE`,
+        [body.data.voiceId]
+      );
+      if (!voice.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "approved_public_voice_required" });
+      }
+      const linked = await client.query(
+        `INSERT INTO motion_voice_links (motion_id,concern_id,linked_by)
+         VALUES ($1,$2,$3)
+         RETURNING id,motion_id,concern_id,created_at`,
+        [params.data.motionId, body.data.voiceId, request.auth.user_id]
+      );
+      await audit(client, request.auth.user_id, "public_voice_linked_to_motion", "motion_voice_link", linked.rows[0].id,
+        { motion_id: params.data.motionId, concern_id: body.data.voiceId });
+      await client.query("COMMIT");
+      return response.status(201).json({ link: { ...linked.rows[0], public_summary: voice.rows[0].public_summary } });
+    } catch (error) {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      if (error?.code === "23505") return response.status(409).json({ error: "voice_already_linked_to_motion" });
+      return response.status(503).json({ error: "motion_voice_link_unavailable" });
+    } finally { client?.release(); }
+  });
+
   router.patch("/motions/:motionId/status", async (request, response) => {
     if (!allowed(request, response, "motions:manage")) return;
     const params = z.object({ motionId: uuid }).safeParse(request.params);
