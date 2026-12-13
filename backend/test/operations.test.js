@@ -529,3 +529,43 @@ test("clerk cannot link an unpublished or safeguarding-restricted voice",async()
   assert.deepEqual(await res.json(),{error:"approved_public_voice_required"});
  });
 });
+
+
+test("sitting lifecycle rejects skipping from draft directly to concluded",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ let rolledBack=false,updated=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
+  if(sql.includes("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE"))return {rowCount:1,rows:[{id:sittingId,status:"draft"}]};
+  if(sql.includes("UPDATE sittings SET status")){updated=true;return {rowCount:1,rows:[{id:sittingId,status:"concluded"}]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"concluded"})});
+  assert.equal(res.status,409);
+  assert.equal((await res.json()).error,"invalid_sitting_transition");
+  assert.equal(rolledBack,true);
+  assert.equal(updated,false);
+ });
+});
+
+test("sitting cannot open until at least one agenda item is published",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ let rolledBack=false,updated=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
+  if(sql.includes("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE"))return {rowCount:1,rows:[{id:sittingId,status:"published"}]};
+  if(sql.includes("SELECT count(*)::int AS count FROM agenda_items"))return {rows:[{count:0}]};
+  if(sql.includes("UPDATE sittings SET status")){updated=true;return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"in_progress"})});
+  assert.equal(res.status,409);
+  assert.equal((await res.json()).error,"published_agenda_required");
+  assert.equal(rolledBack,true);
+  assert.equal(updated,false);
+ });
+});
