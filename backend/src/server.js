@@ -61,7 +61,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
   app.get("/public/information", async (_request,response) => {
     if (!pool) return response.status(503).json({error:"public_information_unavailable"});
     try {
-      const [sittings,agenda,voices,documents,stakeholderUpdates]=await Promise.all([
+      const [sittings,agenda,voices,documents,stakeholderUpdates,resolutions]=await Promise.all([
         pool.query(
           `SELECT id,title,session_number,scheduled_at,venue,status
            FROM sittings
@@ -97,9 +97,37 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
            JOIN motions m ON m.id=r.motion_id
            WHERE su.publication_status='published'
            ORDER BY su.reviewed_at DESC NULLS LAST,su.created_at DESC LIMIT 10`
+        ),
+        pool.query(
+          `SELECT r.resolution_number,r.result,r.approved_at,
+                  m.title AS motion_title,s.title AS sitting_title,
+                  count(DISTINCT sa.id)::int AS assigned_actions,
+                  count(DISTINCT sa.id) FILTER (WHERE latest.status='done')::int AS completed_actions,
+                  count(DISTINCT sa.id) FILTER (
+                    WHERE sa.due_at IS NOT NULL AND sa.due_at < now()
+                      AND COALESCE(latest.status,'received') <> 'done'
+                  )::int AS overdue_actions,
+                  count(DISTINCT sa.id) FILTER (WHERE published.public_summary IS NOT NULL)::int AS published_updates
+           FROM resolutions r
+           JOIN motions m ON m.id=r.motion_id
+           JOIN sittings s ON s.id=m.sitting_id
+           LEFT JOIN stakeholder_assignments sa ON sa.resolution_id=r.id AND sa.revoked_at IS NULL
+           LEFT JOIN LATERAL (
+             SELECT status FROM stakeholder_updates
+             WHERE assignment_id=sa.id ORDER BY created_at DESC LIMIT 1
+           ) latest ON true
+           LEFT JOIN LATERAL (
+             SELECT public_summary FROM stakeholder_updates
+             WHERE assignment_id=sa.id AND publication_status='published'
+               AND public_summary IS NOT NULL
+             ORDER BY reviewed_at DESC NULLS LAST,created_at DESC LIMIT 1
+           ) published ON true
+           WHERE r.status='sent' AND s.status IN ('published','in_progress','concluded')
+           GROUP BY r.id,m.id,s.id
+           ORDER BY r.approved_at DESC NULLS LAST,r.created_at DESC LIMIT 20`
         )
       ]);
-      return response.json({sittings:sittings.rows,agenda:agenda.rows,voices:voices.rows,documents:documents.rows,stakeholderUpdates:stakeholderUpdates.rows});
+      return response.json({sittings:sittings.rows,agenda:agenda.rows,voices:voices.rows,documents:documents.rows,stakeholderUpdates:stakeholderUpdates.rows,resolutions:resolutions.rows});
     } catch {
       return response.status(503).json({error:"public_information_unavailable"});
     }
