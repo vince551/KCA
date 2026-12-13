@@ -399,7 +399,7 @@ export function createOperationsRouter({ pool }) {
       return response.status(400).json({error:"secretariat_foreword_required"});
     try{
       const current=await pool.query("SELECT id,publication_status FROM accountability_report_archive WHERE id=$1",[params.data.reportId]);
-      if(!current.rowCount)return response.status(404).json({error:"archived_report_not_found"});
+      if(!current.rows[0])return response.status(404).json({error:"archived_report_not_found"});
       const action=body.data.action;
       const status=action==="publish"?"published":action==="withdraw"?"withdrawn":"draft";
       const result=await pool.query(
