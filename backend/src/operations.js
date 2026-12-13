@@ -1489,6 +1489,7 @@ export function createOperationsRouter({ pool }) {
     if (!allowed(request,response,"documents:manage")) return;
     const params=z.object({documentId:uuid}).safeParse(request.params);
     if (!params.success) return response.status(400).json({error:"invalid_document_id"});
+    let client;
     try {
       const found=await pool.query(
         "SELECT id,object_key,content_type,byte_size,status FROM official_documents WHERE id=$1",
@@ -1510,19 +1511,36 @@ export function createOperationsRouter({ pool }) {
       if (!probe.ok) return response.status(409).json({error:"document_content_verification_failed"});
       const signature=String.fromCharCode(...new Uint8Array(await probe.arrayBuffer()).slice(0,5));
       if (signature!=="%PDF-") return response.status(400).json({error:"uploaded_file_is_not_a_valid_pdf"});
-      const updated=await pool.query(
+
+      // Storage I/O stays outside the database transaction. Re-lock and recheck
+      // the row before making it visible; status change and audit must commit together.
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const locked=await client.query(
+        "SELECT id,status FROM official_documents WHERE id=$1 FOR UPDATE",
+        [params.data.documentId]
+      );
+      if (!locked.rowCount || locked.rows[0].status!=="pending_upload") {
+        await client.query("ROLLBACK");
+        return response.status(409).json({error:"document_already_confirmed"});
+      }
+      const updated=await client.query(
         "UPDATE official_documents SET status='available',byte_size=$1,uploaded_at=now() WHERE id=$2 AND status='pending_upload' RETURNING id,status,byte_size,uploaded_at",
         [actualSize,params.data.documentId]
       );
-      if (!updated.rowCount) return response.status(409).json({error:"document_already_confirmed"});
-      await pool.query(
-        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'official_document_uploaded','official_document',$2,$3::jsonb)",
-        [request.auth.user_id,params.data.documentId,JSON.stringify({byte_size:actualSize})]
-      );
+      if (!updated.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({error:"document_already_confirmed"});
+      }
+      await audit(client,request.auth.user_id,"official_document_uploaded","official_document",params.data.documentId,{byte_size:actualSize});
+      await client.query("COMMIT");
       return response.json({document:updated.rows[0]});
     } catch(error) {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
       if (error?.message==="storage_not_configured") return response.status(503).json({error:"document_storage_not_configured"});
       return response.status(503).json({error:"document_upload_confirmation_unavailable"});
+    } finally {
+      client?.release();
     }
   });
 
