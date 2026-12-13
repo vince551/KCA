@@ -1,43 +1,37 @@
 import React, { useState } from 'react';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-api.onrender.com').replace(/\\/$/, '');
 
 export default function ChildRegistration({ onClose, notify }) {
-  const [form, setForm] = useState({
-    childName: '', username: '', age: '', school: '', subCounty: '', ward: '', gender: '', passphrase: ''
-  });
+  const [form, setForm] = useState({ theme: 'education', title: '', description: '' });
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
-  const [showPassphrase, setShowPassphrase] = useState(false);
 
-  const update = event => {
-    const { name, value } = event.target;
-    setForm(current => ({ ...current, [name]: value }));
-  };
+  const update = event => setForm(current => ({ ...current, [event.target.name]: event.target.value }));
 
   const submit = async event => {
     event.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const response = await fetch(`${API_BASE}/auth/register/child`, {
+      const response = await fetch(`${API_BASE}/auth/guest/voices`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...form, age: Number(form.age) })
+        body: JSON.stringify(form)
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         const messages = {
-          invalid_registration: 'Some details are missing or invalid. Check your name, username, age (5–17), school, sub-county, ward and passphrase (at least 8 characters).',
-          username_unavailable: 'That username is already taken. Choose another one.',
-          registration_rate_limited: 'Too many attempts. Please try again later.'
+          invalid_guest_contribution: 'Check your topic, title and contribution. Do not include personal details.',
+          guest_submission_rate_limited: 'There have been several submissions from this connection. Please try again later.',
+          guest_participation_unavailable: 'Guest participation is temporarily unavailable. Please try again later.'
         };
-        throw new Error(messages[data.error] || 'Account registration is unavailable. Please try again later.');
+        throw new Error(messages[data.error] || 'Your contribution could not be submitted. Please try again later.');
       }
       setResult(data);
     } catch (err) {
-      setError(err.message || 'Could not create your account.');
+      setError(err.message || 'Could not submit your contribution.');
     } finally {
       setBusy(false);
     }
@@ -47,12 +41,12 @@ export default function ChildRegistration({ onClose, notify }) {
     <div className="modal" onMouseDown={event => event.stopPropagation()}>
       <button className="modal-x" onClick={onClose}>×</button>
       <div className="modal-symbol">✓</div>
-      <div className="eyebrow">ACCOUNT CREATED</div>
-      <h2>Your Sauti Yetu account is ready.</h2>
-      <p className="muted">You can now sign in and take part in open child participation. This account does not make you an elected or verified Assembly delegate.</p>
-      <div className="form-note"><b>Your username</b><br/><strong>{result.username}</strong><br/>Use this username and your private passphrase whenever you sign in.</div>
-      <p className="footnote">Do not share your passphrase or post personal information in public forums.</p>
-      <button className="button button-primary full" onClick={() => { notify('Your participation account has been created.'); onClose(); }}>Close</button>
+      <div className="eyebrow">CONTRIBUTION RECEIVED</div>
+      <h2>Your voice has been received.</h2>
+      <p className="muted">Your contribution is in a restricted review queue. It will not appear publicly unless authorised reviewers approve a safe, de-identified summary.</p>
+      <div className="form-note"><b>Reference</b><br/>{result.contribution?.id || 'Received'}</div>
+      <p className="footnote">This guest route does not create an account or provide a way to track a response. Do not share the reference publicly.</p>
+      <button className="button button-primary full" onClick={() => { notify('Your contribution has been received for review.'); onClose(); }}>Close</button>
     </div>
   </div>;
 
@@ -60,28 +54,28 @@ export default function ChildRegistration({ onClose, notify }) {
     <div className="modal" onMouseDown={event => event.stopPropagation()}>
       <button className="modal-x" onClick={onClose}>×</button>
       <div className="modal-symbol">♧</div>
-      <div className="eyebrow">OPEN CHILD PARTICIPATION</div>
-      <h2>Create your Sauti Yetu account</h2>
-      <p className="muted">You do not need guardian approval to explore public Assembly information or share a voice. Only provide the details needed to create your participation account.</p>
+      <div className="eyebrow">PSEUDONYMOUS GUEST PARTICIPATION</div>
+      <h2>Share an idea without creating an account</h2>
+      <p className="muted">You do not need to give your name, age, school, ward, phone number or login details to submit a low-risk contribution.</p>
       <form onSubmit={submit}>
-        <label>Your name or chosen display name</label>
-        <input name="childName" value={form.childName} onChange={update} minLength="2" maxLength="160" required />
-        <label>Choose a username</label><input name="username" value={form.username} onChange={update} minLength="3" maxLength="24" pattern="[a-zA-Z][a-zA-Z0-9_.]*" autoComplete="username" required/><p className="footnote">3–24 characters. Start with a letter; use letters, numbers, dots or underscores.</p>
-        <div className="register-grid">
-          <div><label>Age</label><input name="age" type="number" min="5" max="17" value={form.age} onChange={update} required /></div>
-          <div><label>Gender (optional)</label><select name="gender" value={form.gender} onChange={update}><option value="">Prefer not to say</option><option>Female</option><option>Male</option><option>Other</option></select></div>
-        </div>
-        <label>School</label><input name="school" value={form.school} onChange={update} required />
-        <div className="register-grid">
-          <div><label>Sub-county</label><input name="subCounty" value={form.subCounty} onChange={update} required /></div>
-          <div><label>Ward</label><input name="ward" value={form.ward} onChange={update} required /></div>
-        </div>
-        <label>Create a private passphrase (at least 8 characters)</label><div className="password-field"><input name="passphrase" type={showPassphrase ? "text" : "password"} autoComplete="new-password" value={form.passphrase} onChange={update} minLength="8" maxLength="128" required /><button className="register-link" type="button" onClick={() => setShowPassphrase(value => !value)} aria-pressed={showPassphrase}>{showPassphrase ? "Hide passphrase" : "Show passphrase"}</button></div>
+        <label>What is your idea about?</label>
+        <select name="theme" value={form.theme} onChange={update} required>
+          <option value="education">Education</option>
+          <option value="health">Health</option>
+          <option value="safety">Community safety</option>
+          <option value="environment">Environment</option>
+          <option value="inclusion">Inclusion and accessibility</option>
+          <option value="other">Another community issue</option>
+        </select>
+        <label>Give your idea a title</label>
+        <input name="title" value={form.title} onChange={update} minLength="5" maxLength="200" placeholder="What should the Assembly hear?" required/>
+        <label>Your contribution</label>
+        <textarea name="description" value={form.description} onChange={update} minLength="10" maxLength="3000" rows="5" placeholder="Describe the issue or idea without identifying anyone..." required/>
+        <div className="form-note">Do not include names, phone numbers, email addresses, home addresses, school identifiers, passwords or details that could identify you or another child. This form is not for emergencies or safeguarding disclosures.</div>
         {error && <p role="alert" className="form-note">{error}</p>}
-        <div className="form-note">Use a display name if you prefer not to share your full name. Do not enter phone numbers, home addresses or safeguarding disclosures. This development service is not approved for real child records yet.</div>
-        <button className="button button-primary full" type="submit" disabled={busy}>{busy ? 'Creating account…' : 'Create participation account'} <span>→</span></button>
+        <button className="button button-primary full" type="submit" disabled={busy}>{busy ? 'Submitting securely…' : 'Submit for review'} <span>→</span></button>
       </form>
-      <p className="footnote">Participation accounts do not grant delegate, speaker or voting privileges. Formal delegate status requires a separate authorised verification process.</p>
+      <p className="footnote">Contributions are private by default, reviewed before publication, and do not create an account, Assembly membership or voting rights.</p>
     </div>
   </div>;
 }
