@@ -379,10 +379,44 @@ export function createOperationsRouter({ pool }) {
     if(!allowed(request,response,"impact:read"))return;
     if(request.auth.role!=="clerk")return response.status(403).json({error:"permission_denied"});
     try{
-      const result=await pool.query(`SELECT id,title,period_from,period_to,created_at
+      const result=await pool.query(`SELECT id,title,period_from,period_to,created_at,publication_status,published_at
         FROM accountability_report_archive ORDER BY created_at DESC LIMIT 100`);
       return response.json({reports:result.rows});
     }catch{return response.status(503).json({error:"accountability_archive_unavailable"});}
+  });
+
+  router.patch("/impact/accountability-archive/:reportId/publication",async(request,response)=>{
+    if(!allowed(request,response,"impact:read"))return;
+    if(request.auth.role!=="clerk")return response.status(403).json({error:"permission_denied"});
+    const params=z.object({reportId:uuid}).safeParse(request.params);
+    const body=z.object({
+      action:z.enum(["save_draft","publish","withdraw"]),
+      foreword:z.string().trim().max(5000).optional().default("")
+    }).strict().safeParse(request.body);
+    if(!params.success)return response.status(400).json({error:"invalid_report_id"});
+    if(!body.success)return response.status(400).json({error:"invalid_publication_request"});
+    if(body.data.action==="publish"&&body.data.foreword.length<20)
+      return response.status(400).json({error:"secretariat_foreword_required"});
+    try{
+      const current=await pool.query("SELECT id,publication_status FROM accountability_report_archive WHERE id=$1",[params.data.reportId]);
+      if(!current.rowCount)return response.status(404).json({error:"archived_report_not_found"});
+      const action=body.data.action;
+      const status=action==="publish"?"published":action==="withdraw"?"withdrawn":"draft";
+      const result=await pool.query(
+        `UPDATE accountability_report_archive SET
+          foreword=CASE WHEN $2='withdraw' THEN foreword ELSE $3 END,
+          publication_status=$4,
+          published_at=CASE WHEN $4='published' THEN COALESCE(published_at,now()) ELSE published_at END,
+          published_by=CASE WHEN $4='published' THEN $5 ELSE published_by END,
+          withdrawn_at=CASE WHEN $4='withdrawn' THEN now() ELSE NULL END
+         WHERE id=$1 RETURNING id,title,period_from,period_to,created_at,foreword,publication_status,published_at,withdrawn_at`,
+        [params.data.reportId,action,body.data.foreword,status,request.auth.user_id]
+      );
+      await audit(pool,request.auth.user_id,
+        action==="publish"?"accountability_report_published":action==="withdraw"?"accountability_report_withdrawn":"accountability_report_publication_draft_saved",
+        "accountability_report",params.data.reportId,{publication_status:status});
+      return response.json({report:result.rows[0]});
+    }catch{return response.status(503).json({error:"accountability_publication_unavailable"});}
   });
 
   router.get("/impact/accountability-archive/:reportId",async(request,response)=>{
@@ -391,7 +425,7 @@ export function createOperationsRouter({ pool }) {
     const params=z.object({reportId:uuid}).safeParse(request.params);
     if(!params.success)return response.status(400).json({error:"invalid_report_id"});
     try{
-      const result=await pool.query(`SELECT id,title,period_from,period_to,created_at,report_snapshot
+      const result=await pool.query(`SELECT id,title,period_from,period_to,created_at,report_snapshot,foreword,publication_status,published_at,withdrawn_at
         FROM accountability_report_archive WHERE id=$1`,[params.data.reportId]);
       if(!result.rows[0])return response.status(404).json({error:"archived_report_not_found"});
       return response.json({report:result.rows[0]});
