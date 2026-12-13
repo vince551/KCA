@@ -5,6 +5,23 @@ import argon2 from "argon2";
 import { createServer } from "node:http";
 import { createApp } from "../src/server.js";
 
+
+function transactionCapablePool(pool) {
+  if (pool.connect) return pool;
+  return {
+    ...pool,
+    async connect() {
+      return {
+        async query(sql, params = []) {
+          if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock")) return { rows: [] };
+          return pool.query(sql, params);
+        },
+        release() {}
+      };
+    }
+  };
+}
+
 async function withServer(app, run) {
   const server = createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -67,7 +84,7 @@ test("login creates an opaque session and logout requires the session CSRF token
   };
 
   await withServer(createApp({
-    pool,
+    pool: transactionCapablePool(pool),
     production: true,
     fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough"
   }), async (baseUrl) => {
@@ -117,7 +134,7 @@ test("login creates an opaque session and logout requires the session CSRF token
 
 test("authentication stays unavailable until the fingerprint secret is configured", async () => {
   const pool = { query: async () => ({ rows: [] }) };
-  await withServer(createApp({ pool, fingerprintSecret: "too-short" }), async (baseUrl) => {
+  await withServer(createApp({ pool: transactionCapablePool(pool), fingerprintSecret: "too-short" }), async (baseUrl) => {
     const response = await fetch(`${baseUrl}/auth/login`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -278,7 +295,7 @@ test("child can sign in with a chosen username and passphrase", async () => {
       throw new Error("Unexpected username login query: " + sql);
     }
   };
-  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+  await withServer(createApp({ pool: transactionCapablePool(pool), fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
     const response = await fetch(baseUrl + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ identifier: "Sample.Child", secret: "a private child passphrase", accountType: "child" }) });
     assert.equal(response.status, 200);
     const body = await response.json();
@@ -331,7 +348,7 @@ test("administrator can promote a Clerk account to Speaker without changing offi
       };
     }
   };
-  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+  await withServer(createApp({ pool: transactionCapablePool(pool), fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
     const response = await fetch(baseUrl + "/auth/admin/accounts/" + clerkId + "/role", {
       method: "PATCH",
       headers: {
@@ -370,7 +387,7 @@ test("Speaker accounts authenticate with official passwords", async () => {
       throw new Error("Unexpected Speaker login query: " + sql);
     }
   };
-  await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
+  await withServer(createApp({ pool: transactionCapablePool(pool), fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
     const response = await fetch(baseUrl + "/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
