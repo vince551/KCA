@@ -713,20 +713,44 @@ export function createOperationsRouter({ pool }) {
   router.patch("/motions/:motionId/status", async (request, response) => {
     if (!allowed(request, response, "motions:manage")) return;
     const params = z.object({ motionId: uuid }).safeParse(request.params);
-    const body = z.object({ status: z.enum(["under_debate","committee_review","withdrawn"]) }).safeParse(request.body);
+    const body = z.object({ status: z.enum(["under_debate","committee_review","withdrawn"]) }).strict().safeParse(request.body);
     if (!params.success || !body.success) return response.status(400).json({ error: "invalid_motion_status" });
+    let client;
     try {
-      const result = await pool.query("UPDATE motions SET status=$1,updated_at=now() WHERE id=$2 RETURNING id,status",
-        [body.data.status, params.data.motionId]);
-      if (!result.rowCount) return response.status(404).json({ error: "motion_not_found" });
-      await pool.query(
-        "INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata) VALUES ($1,'assembly_motion_status_changed','motion',$2,$3::jsonb)",
-        [request.auth.user_id, params.data.motionId, JSON.stringify({ status: body.data.status })]
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const current = await client.query(
+        `SELECT m.id,m.status,s.status AS sitting_status
+         FROM motions m JOIN sittings s ON s.id=m.sitting_id
+         WHERE m.id=$1 FOR UPDATE OF m,s`,
+        [params.data.motionId]
       );
+      if (!current.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(404).json({ error: "motion_not_found" });
+      }
+      const from = current.rows[0].status;
+      const sittingStatus = current.rows[0].sitting_status;
+      const to = body.data.status;
+      const valid =
+        (from === "submitted" && to === "under_debate" && sittingStatus === "in_progress") ||
+        (from === "under_debate" && to === "committee_review" && sittingStatus === "in_progress") ||
+        (["submitted","under_debate","committee_review"].includes(from) && to === "withdrawn" && !["concluded","cancelled"].includes(sittingStatus));
+      if (!valid) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "invalid_motion_transition", currentStatus: from, sittingStatus });
+      }
+      const result = await client.query(
+        "UPDATE motions SET status=$1,closed_at=CASE WHEN $1='withdrawn' THEN now() ELSE closed_at END,updated_at=now() WHERE id=$2 RETURNING id,status",
+        [to, params.data.motionId]
+      );
+      await audit(client,request.auth.user_id,"assembly_motion_status_changed","motion",params.data.motionId,{from_status:from,to_status:to,sitting_status:sittingStatus});
+      await client.query("COMMIT");
       return response.json({ motion: result.rows[0] });
     } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
       return response.status(503).json({ error: "motion_update_unavailable" });
-    }
+    } finally { client?.release(); }
   });
 
   router.post("/motions/:motionId/votes", async (request, response) => {
@@ -772,26 +796,61 @@ export function createOperationsRouter({ pool }) {
       resolutionNumber: z.string().trim().min(3).max(80),
       result: z.enum(["passed","not_passed"]),
       minutesSummary: z.string().trim().max(5000).optional().default("")
-    }).safeParse(request.body);
+    }).strict().safeParse(request.body);
     if (!params.success || !body.success) return response.status(400).json({ error: "invalid_resolution" });
+    let client;
     try {
-      const result = await pool.query(
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const motion = await client.query(
+        `SELECT m.id,m.status,s.status AS sitting_status
+         FROM motions m JOIN sittings s ON s.id=m.sitting_id
+         WHERE m.id=$1 FOR UPDATE OF m,s`,
+        [params.data.motionId]
+      );
+      if (!motion.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(404).json({ error: "motion_not_found" });
+      }
+      if (motion.rows[0].status !== "committee_review" || !["in_progress","concluded"].includes(motion.rows[0].sitting_status)) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "motion_not_ready_for_resolution" });
+      }
+      const tally = await client.query(
+        `SELECT count(*)::int AS votes_cast,
+          count(*) FILTER (WHERE choice='yes')::int AS yes_count,
+          count(*) FILTER (WHERE choice='no')::int AS no_count,
+          count(*) FILTER (WHERE choice='abstain')::int AS abstain_count
+         FROM votes WHERE motion_id=$1`,
+        [params.data.motionId]
+      );
+      const counts = tally.rows[0];
+      if (Number(counts.votes_cast) < 1) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "recorded_vote_required" });
+      }
+      const calculatedResult = Number(counts.yes_count) > Number(counts.no_count) ? "passed" : "not_passed";
+      if (body.data.result !== calculatedResult) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "resolution_result_must_match_vote_tally", calculatedResult, tally: counts });
+      }
+      const created = await client.query(
         `INSERT INTO resolutions (motion_id,resolution_number,result,status,minutes_summary,approved_by,approved_at)
          VALUES ($1,$2,$3,'approved',NULLIF($4,''),$5,now())
          RETURNING id,motion_id,resolution_number,result,status,created_at`,
-        [params.data.motionId,body.data.resolutionNumber,body.data.result,body.data.minutesSummary,request.auth.user_id]
+        [params.data.motionId,body.data.resolutionNumber,calculatedResult,body.data.minutesSummary,request.auth.user_id]
       );
-      await pool.query("UPDATE motions SET status=$1,closed_at=now(),updated_at=now() WHERE id=$2",
-        [body.data.result === "passed" ? "adopted" : "rejected", params.data.motionId]);
-      await pool.query(
-        "INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata) VALUES ($1,'assembly_resolution_approved','resolution',$2,$3::jsonb)",
-        [request.auth.user_id,result.rows[0].id,JSON.stringify({ motion_id:params.data.motionId,result:body.data.result })]
-      );
-      return response.status(201).json({ resolution: result.rows[0] });
+      await client.query("UPDATE motions SET status=$1,closed_at=now(),updated_at=now() WHERE id=$2",
+        [calculatedResult === "passed" ? "adopted" : "rejected", params.data.motionId]);
+      await audit(client,request.auth.user_id,"assembly_resolution_approved","resolution",created.rows[0].id,
+        {motion_id:params.data.motionId,result:calculatedResult,votes_cast:counts.votes_cast,yes_count:counts.yes_count,no_count:counts.no_count,abstain_count:counts.abstain_count});
+      await client.query("COMMIT");
+      return response.status(201).json({ resolution: created.rows[0], tally: counts });
     } catch (error) {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
       if (error?.code === "23505") return response.status(409).json({ error: "resolution_already_exists_or_number_used" });
       return response.status(503).json({ error: "resolution_creation_unavailable" });
-    }
+    } finally { client?.release(); }
   });
 
   router.get("/resolutions", async (request, response) => {
