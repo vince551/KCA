@@ -756,7 +756,7 @@ export function createOperationsRouter({ pool }) {
   router.post("/motions/:motionId/votes", async (request, response) => {
     if (!allowed(request, response, "votes:cast")) return;
     const params = z.object({ motionId: uuid }).safeParse(request.params);
-    const body = z.object({ choice: z.enum(["yes","no","abstain"]) }).safeParse(request.body);
+    const body = z.object({ choice: z.enum(["yes","no","abstain"]) }).strict().safeParse(request.body);
     if (!params.success || !body.success) return response.status(400).json({ error: "invalid_vote" });
     let client;
     try {
@@ -771,6 +771,16 @@ export function createOperationsRouter({ pool }) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "motion_not_open_for_voting" });
       }
+      const attendance = await client.query(
+        `SELECT 1 FROM sitting_attendance
+         WHERE sitting_id=(SELECT sitting_id FROM motions WHERE id=$1)
+           AND user_id=$2 AND left_at IS NULL`,
+        [params.data.motionId, request.auth.user_id]
+      );
+      if (!attendance.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "sitting_check_in_required" });
+      }
       const existing = await client.query("SELECT 1 FROM votes WHERE motion_id=$1 AND user_id=$2",
         [params.data.motionId, request.auth.user_id]);
       if (existing.rowCount) {
@@ -783,8 +793,9 @@ export function createOperationsRouter({ pool }) {
         { choice: body.data.choice });
       await client.query("COMMIT");
       return response.status(201).json({ vote: { motionId: params.data.motionId, choice: body.data.choice } });
-    } catch {
+    } catch (error) {
       if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      if (error?.code === "23505") return response.status(409).json({ error: "vote_already_cast" });
       return response.status(503).json({ error: "vote_submission_unavailable" });
     } finally { client?.release(); }
   });
