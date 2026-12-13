@@ -905,7 +905,11 @@ input,textarea,select{accent-color:#0757ad}
 .speaker-chair{width:76px;height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:1px solid rgba(240,199,91,.45);border-radius:13px;background:linear-gradient(145deg,#243a59,#12253f);color:#f6d879;box-shadow:0 8px 22px rgba(0,0,0,.22)}
 .speaker-chair b{font-size:18px;line-height:1}
 .speaker-chair small{font-size:9px;color:#d6c48e}
-.seat-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:9px;max-width:620px;margin:0 auto;justify-items:center;min-height:42px}
+.seat-grid{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:680px;margin:0 auto;min-height:42px;padding:4px 0 8px}
+.seat-row{display:flex;justify-content:center;align-items:center;gap:clamp(6px,1.35vw,12px);width:100%}
+.seat-row:nth-child(1){transform:translateY(2px)}
+.seat-row:nth-child(2){transform:translateY(1px)}
+.seat-row:nth-child(n+4){margin-top:-1px}
 .delegate-seat{width:clamp(27px,4vw,39px);height:clamp(27px,4vw,39px);position:relative;display:grid;place-items:center;border-radius:50%;border:2px solid #39a9df;background:radial-gradient(circle at 35% 28%,#42b6ec,#087bb9 70%);color:#eaf8ff;box-shadow:0 2px 7px rgba(0,0,0,.22);transition:background .2s,border-color .2s,transform .2s}
 .delegate-seat .seat-number{font-size:9px;font-weight:800}
 .delegate-seat.is-speaking{width:clamp(32px,4.5vw,44px);height:clamp(32px,4.5vw,44px);border:3px solid #b9f6d5;background:radial-gradient(circle at 35% 28%,#7af0b2,#0b9a5c 72%);color:#052f1d;box-shadow:0 0 0 5px rgba(45,210,132,.16),0 0 22px rgba(40,220,132,.34);transform:scale(1.08);z-index:1}
@@ -915,7 +919,7 @@ input,textarea,select{accent-color:#0757ad}
 .seat-legend span{display:inline-flex;align-items:center;gap:6px}
 .legend-seat{width:11px;height:11px;border-radius:50%;background:#168cc7;border:1px solid #55b8e8}
 .legend-seat.active{background:#18a565;border:1px solid #8af0bb}
-@media(max-width:520px){.assembly-seating{padding:13px}.seat-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}}
+@media(max-width:520px){.assembly-seating{padding:13px}.seat-row{gap:clamp(4px,1.5vw,8px)}.delegate-seat{width:clamp(23px,6vw,32px);height:clamp(23px,6vw,32px)}.delegate-seat.is-speaking{width:clamp(29px,7vw,37px);height:clamp(29px,7vw,37px)}}
 
 
 .delegate-seat.is-own:not(.is-speaking){outline:3px solid rgba(255,255,255,.72);outline-offset:3px}
