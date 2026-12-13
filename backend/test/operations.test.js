@@ -82,7 +82,7 @@ test("accountability report exposes voting totals and published summaries withou
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
-  const res=await fetch(base+"/auth/operations/impact/accountability-report",{headers:{cookie}});
+  const res=await fetch(base+"/auth/operations/impact/accountability-report?from=2026-01-01&to=2026-12-31",{headers:{cookie}});
   assert.equal(res.status,200);
   const body=await res.json();
   assert.equal(body.resolutions[0].votes_in_favour,9);
