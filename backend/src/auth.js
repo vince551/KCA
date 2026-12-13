@@ -73,8 +73,8 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     try {
       const limits = await pool.query(
         `SELECT count(*)::int AS attempts FROM auth_attempts
-         WHERE network_fingerprint = $1 AND attempted_at > now() - interval '1 hour'`,
-        [networkFingerprint]
+         WHERE account_lookup_hash = $1 AND attempted_at > now() - interval '1 hour'`,
+        [accountLookup]
       );
       if ((limits.rows[0]?.attempts || 0) >= 3) {
         return response.status(429).json({ error: "guest_submission_rate_limited" });
