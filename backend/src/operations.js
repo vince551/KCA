@@ -1206,10 +1206,12 @@ export function createOperationsRouter({ pool }) {
     if (!params.success) return response.status(400).json({ error: "invalid_motion_id" });
     try {
       const result = await pool.query(
-        `SELECT ma.id,ma.motion_id,ma.body,ma.status,ma.created_at,
-                CASE WHEN $2::boolean THEN u.full_name ELSE NULL END AS proposer_name
-         FROM motion_amendments ma JOIN users u ON u.id=ma.proposed_by
-         WHERE ma.motion_id=$1 ORDER BY ma.created_at`,
+        `SELECT ma.id,ma.motion_id,ma.body,ma.status,ma.created_at,ma.admissibility_status,ma.admissibility_reason,ma.ruled_at,ma.vote_opened_at,ma.vote_closed_at,ma.vote_result,
+                CASE WHEN $2::boolean THEN u.full_name ELSE NULL END AS proposer_name,
+                count(av.id)::int AS votes_cast,count(av.id) FILTER (WHERE av.choice='yes')::int AS yes_count,
+                count(av.id) FILTER (WHERE av.choice='no')::int AS no_count,count(av.id) FILTER (WHERE av.choice='abstain')::int AS abstain_count
+         FROM motion_amendments ma JOIN users u ON u.id=ma.proposed_by LEFT JOIN amendment_votes av ON av.amendment_id=ma.id
+         WHERE ma.motion_id=$1 GROUP BY ma.id,u.full_name ORDER BY ma.created_at`,
         [params.data.motionId, hasPermission(request.auth.role, "motions:manage") || hasPermission(request.auth.role, "motions:preside")]
       );
       return response.json({ amendments: result.rows });
@@ -1242,35 +1244,73 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
-  router.patch("/amendments/:amendmentId/status", async (request, response) => {
-    if (!hasPermission(request.auth?.role, "motions:manage") && !hasPermission(request.auth?.role, "motions:preside")) return response.status(403).json({ error: "permission_denied" });
-    const params = z.object({ amendmentId: uuid }).safeParse(request.params);
-    const body = z.object({ status: z.enum(["accepted","rejected","withdrawn"]) }).safeParse(request.body);
-    if (!params.success || !body.success) return response.status(400).json({ error: "invalid_amendment_status" });
-    try {
-      const result = await pool.query(
-        `UPDATE motion_amendments ma SET status=$1,reviewed_by=$2
-         FROM motions m JOIN sittings s ON s.id=m.sitting_id
-         WHERE ma.id=$3 AND ma.motion_id=m.id AND ma.status='proposed'
-           AND m.status='under_debate' AND s.status='in_progress'
-         RETURNING ma.id,ma.motion_id,ma.status,m.sitting_id,ma.body`,
-        [body.data.status, request.auth.user_id, params.data.amendmentId]
-      );
-      if (!result.rowCount) return response.status(409).json({ error: "amendment_not_decidable_during_active_debate" });
-      await pool.query(
-        "INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ($1,$2,$3,'amendment_decision',$4,'recorded')",
-        [result.rows[0].sitting_id,result.rows[0].motion_id,request.auth.user_id,"Amendment decision: "+body.data.status+" — "+result.rows[0].body]
-      );
-      await pool.query(
-        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'assembly_amendment_decided','motion',$2,$3::jsonb)",
-        [request.auth.user_id, result.rows[0].motion_id, JSON.stringify({ amendment_id: params.data.amendmentId, status: body.data.status })]
-      );
-      return response.json({ amendment: result.rows[0] });
-    } catch {
-      return response.status(503).json({ error: "amendment_decision_unavailable" });
-    }
+  // Speaker decides admissibility; the Assembly decides substance by recorded vote.
+  router.patch("/amendments/:amendmentId/admissibility",async(request,response)=>{
+    if(!allowed(request,response,"motions:preside"))return;
+    const p=z.object({amendmentId:uuid}).safeParse(request.params);
+    const b=z.object({decision:z.enum(["admit","out_of_order"]),reason:z.string().trim().min(10).max(1500)}).strict().safeParse(request.body);
+    if(!p.success||!b.success)return response.status(400).json({error:"invalid_amendment_ruling"});
+    let c;
+    try{
+      c=await pool.connect();await c.query("BEGIN");
+      const q=await c.query("SELECT ma.id,ma.motion_id,ma.body,ma.status,ma.admissibility_status,m.sitting_id,m.status AS motion_status,s.status AS sitting_status FROM motion_amendments ma JOIN motions m ON m.id=ma.motion_id JOIN sittings s ON s.id=m.sitting_id WHERE ma.id=$1 FOR UPDATE OF ma,m,s",[p.data.amendmentId]);
+      const a=q.rows[0];
+      if(!a||a.status!=="proposed"||a.admissibility_status!=="pending"||a.motion_status!=="under_debate"||a.sitting_status!=="in_progress"){await c.query("ROLLBACK");return response.status(409).json({error:"amendment_not_open_for_speaker_ruling"});}
+      const status=b.data.decision==="admit"?"admitted":"out_of_order";
+      const u=await c.query("UPDATE motion_amendments SET admissibility_status=$1,admissibility_reason=$2,ruled_by=$3,ruled_at=now() WHERE id=$4 RETURNING id,motion_id,body,status,admissibility_status,admissibility_reason,ruled_at",[status,b.data.reason,request.auth.user_id,a.id]);
+      await c.query("INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ($1,$2,$3,'amendment_decision',$4,'recorded')",[a.sitting_id,a.motion_id,request.auth.user_id,"Speaker ruling: amendment "+status+". Reason: "+b.data.reason+" Amendment: "+a.body]);
+      await audit(c,request.auth.user_id,"assembly_amendment_admissibility_ruled","motion",a.motion_id,{amendment_id:a.id,decision:b.data.decision,reason:b.data.reason});
+      await c.query("COMMIT");return response.json({amendment:u.rows[0]});
+    }catch{if(c){try{await c.query("ROLLBACK");}catch{}}return response.status(503).json({error:"amendment_ruling_unavailable"});}finally{c?.release();}
   });
 
+  router.patch("/amendments/:amendmentId/vote",async(request,response)=>{
+    if(!allowed(request,response,"motions:preside"))return;
+    const p=z.object({amendmentId:uuid}).safeParse(request.params);
+    const b=z.object({action:z.enum(["open","close"])}).strict().safeParse(request.body);
+    if(!p.success||!b.success)return response.status(400).json({error:"invalid_amendment_vote_action"});
+    let c;
+    try{
+      c=await pool.connect();await c.query("BEGIN");
+      const q=await c.query("SELECT ma.id,ma.motion_id,ma.body,ma.status,ma.admissibility_status,ma.vote_opened_at,ma.vote_closed_at,m.sitting_id,m.status AS motion_status,s.status AS sitting_status FROM motion_amendments ma JOIN motions m ON m.id=ma.motion_id JOIN sittings s ON s.id=m.sitting_id WHERE ma.id=$1 FOR UPDATE OF ma,m,s",[p.data.amendmentId]);
+      const a=q.rows[0];
+      if(!a||a.admissibility_status!=="admitted"||a.status!=="proposed"||a.motion_status!=="under_debate"||a.sitting_status!=="in_progress"){await c.query("ROLLBACK");return response.status(409).json({error:"amendment_not_ready_for_house_vote"});}
+      if(b.data.action==="open"){
+        if(a.vote_opened_at||a.vote_closed_at){await c.query("ROLLBACK");return response.status(409).json({error:"amendment_vote_already_started"});}
+        await c.query("UPDATE motion_amendments SET vote_opened_at=now() WHERE id=$1",[a.id]);
+        await c.query("INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ($1,$2,$3,'amendment_decision',$4,'recorded')",[a.sitting_id,a.motion_id,request.auth.user_id,"House vote opened on admitted amendment: "+a.body]);
+        await audit(c,request.auth.user_id,"assembly_amendment_vote_opened","motion",a.motion_id,{amendment_id:a.id});
+        await c.query("COMMIT");return response.json({amendment:{id:a.id,vote_opened:true}});
+      }
+      if(!a.vote_opened_at||a.vote_closed_at){await c.query("ROLLBACK");return response.status(409).json({error:"amendment_vote_not_open"});}
+      const t=(await c.query("SELECT count(*)::int AS votes_cast,count(*) FILTER (WHERE choice='yes')::int AS yes_count,count(*) FILTER (WHERE choice='no')::int AS no_count,count(*) FILTER (WHERE choice='abstain')::int AS abstain_count FROM amendment_votes WHERE amendment_id=$1",[a.id])).rows[0];
+      if(!t||!t.votes_cast){await c.query("ROLLBACK");return response.status(409).json({error:"amendment_house_vote_requires_votes"});}
+      const outcome=Number(t.yes_count)>Number(t.no_count)?"accepted":"rejected";
+      const u=await c.query("UPDATE motion_amendments SET status=$1,reviewed_by=$2,vote_closed_at=now(),vote_result=$3 WHERE id=$4 RETURNING id,motion_id,status,vote_result,vote_closed_at",[outcome,request.auth.user_id,outcome,a.id]);
+      await c.query("INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ($1,$2,$3,'amendment_decision',$4,'recorded')",[a.sitting_id,a.motion_id,request.auth.user_id,"House division: "+t.yes_count+" in favour, "+t.no_count+" against, "+t.abstain_count+" abstentions. Amendment "+outcome+"."]);
+      await audit(c,request.auth.user_id,"assembly_amendment_vote_closed","motion",a.motion_id,{amendment_id:a.id,...t,outcome});
+      await c.query("COMMIT");return response.json({amendment:u.rows[0],tally:t});
+    }catch{if(c){try{await c.query("ROLLBACK");}catch{}}return response.status(503).json({error:"amendment_vote_unavailable"});}finally{c?.release();}
+  });
+
+  router.post("/amendments/:amendmentId/votes",async(request,response)=>{
+    if(!allowed(request,response,"votes:cast"))return;
+    const p=z.object({amendmentId:uuid}).safeParse(request.params);
+    const b=z.object({choice:z.enum(["yes","no","abstain"])}).strict().safeParse(request.body);
+    if(!p.success||!b.success)return response.status(400).json({error:"invalid_amendment_vote"});
+    let c;
+    try{
+      c=await pool.connect();await c.query("BEGIN");
+      const q=await c.query("SELECT ma.id,ma.motion_id,ma.status,ma.admissibility_status,ma.vote_opened_at,ma.vote_closed_at,m.sitting_id,m.status AS motion_status,s.status AS sitting_status FROM motion_amendments ma JOIN motions m ON m.id=ma.motion_id JOIN sittings s ON s.id=m.sitting_id WHERE ma.id=$1 FOR UPDATE OF ma,m,s",[p.data.amendmentId]);
+      const a=q.rows[0];
+      if(!a||a.admissibility_status!=="admitted"||!a.vote_opened_at||a.vote_closed_at||a.status!=="proposed"||a.motion_status!=="under_debate"||a.sitting_status!=="in_progress"){await c.query("ROLLBACK");return response.status(409).json({error:"amendment_vote_not_open"});}
+      const attendance=await c.query("SELECT 1 FROM sitting_attendance WHERE sitting_id=$1 AND user_id=$2 AND left_at IS NULL",[a.sitting_id,request.auth.user_id]);
+      if(!attendance.rowCount){await c.query("ROLLBACK");return response.status(409).json({error:"sitting_check_in_required"});}
+      await c.query("INSERT INTO amendment_votes (amendment_id,user_id,choice) VALUES ($1,$2,$3)",[a.id,request.auth.user_id,b.data.choice]);
+      await audit(c,request.auth.user_id,"assembly_amendment_vote_cast","motion",a.motion_id,{amendment_id:a.id,choice:b.data.choice});
+      await c.query("COMMIT");return response.status(201).json({vote:{amendmentId:a.id,choice:b.data.choice}});
+    }catch(e){if(c){try{await c.query("ROLLBACK");}catch{}}if(e?.code==="23505")return response.status(409).json({error:"amendment_vote_already_cast"});return response.status(503).json({error:"amendment_vote_unavailable"});}finally{c?.release();}
+  });
 
   // Official parliamentary proceedings: points of order, rulings and Hansard-style event record.
   router.get("/sittings/:sittingId/proceedings", async (request, response) => {
