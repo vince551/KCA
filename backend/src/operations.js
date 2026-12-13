@@ -883,7 +883,7 @@ export function createOperationsRouter({ pool }) {
       client = await pool.connect();
       await client.query("BEGIN");
       const motion = await client.query(
-        `SELECT m.id,m.status,s.status AS sitting_status
+        `SELECT m.id,m.status,m.vote_opened_at,m.vote_closed_at,s.status AS sitting_status
          FROM motions m JOIN sittings s ON s.id=m.sitting_id
          WHERE m.id=$1 FOR UPDATE OF m,s`, [params.data.motionId]
       );
