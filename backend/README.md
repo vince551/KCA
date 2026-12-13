@@ -36,7 +36,7 @@ This is software implementation, not institutional approval or legal certificati
 
 The platform does not currently provide an emergency response service or automated safeguarding referrals to external agencies. Stakeholder progress comments remain private by default; only a separate summary approved by a Clerk is included in the public accountability feed. Do not submit real children's personal information or safeguarding disclosures during development/testing. The current safeguarding queue is a restricted software workflow, not a substitute for trained personnel and an approved protocol.
 
-Child registration does not require a guardian-consent workflow as a platform-wide gatekeeper. This product decision is not a determination that consent or another legal basis is unnecessary in every context; the institution must complete its privacy and safeguarding review before real-world onboarding.
+Public persistent child registration is deliberately disabled (`POST /auth/register/child` returns `guardian_consent_required`). Low-risk pseudonymous guest contributions remain available. The coordinator's in-person paper-consent enrollment endpoint is separately feature-gated and defaults to disabled; do not enable it until the consent form, privacy notice, safeguarding procedure and retention process are formally approved. This is an operational safeguard, not a legal determination that one consent model is universally sufficient.
 
 ## Architecture
 
