@@ -782,6 +782,22 @@ export function createOperationsRouter({ pool }) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "invalid_motion_transition", currentStatus: from, sittingStatus });
       }
+      if (to === "committee_review") {
+        const pendingAmendments = await client.query(
+          `SELECT count(*)::int AS pending_count FROM motion_amendments
+           WHERE motion_id=$1 AND (
+             admissibility_status='pending'
+             OR (admissibility_status='admitted' AND status='proposed')
+             OR (vote_opened_at IS NOT NULL AND vote_closed_at IS NULL)
+           )`,
+          [params.data.motionId]
+        );
+        const pendingCount = Number(pendingAmendments.rows[0]?.pending_count || 0);
+        if (pendingCount > 0) {
+          await client.query("ROLLBACK");
+          return response.status(409).json({ error: "amendments_require_disposition", pendingAmendments: pendingCount });
+        }
+      }
       const result = await client.query(
         "UPDATE motions SET status=$1,closed_at=CASE WHEN $1='withdrawn' THEN now() ELSE closed_at END,updated_at=now() WHERE id=$2 RETURNING id,status",
         [to, params.data.motionId]
