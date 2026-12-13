@@ -17,14 +17,16 @@ test("public information endpoint exposes only published sitting and document fi
   if(sql.includes("FROM public_concern_summary"))return {rows:[{id:"44444444-4444-4444-8444-444444444444",theme:"education",title:"Improve school facilities",county:"Mombasa"}]};
   if(sql.includes("FROM official_documents")){assert.match(sql,/visibility='published'/);return {rows:[{id:"22222222-2222-4222-8222-222222222222",title:"Published minutes"}]};}
   if(sql.includes("FROM stakeholder_updates su")){assert.match(sql,/publication_status='published'/);return {rows:[{id:"55555555-5555-4555-8555-555555555555",public_summary:"The county confirmed a school water assessment.",status:"in_progress"}]};}
+  if(sql.includes("FROM resolutions r")){assert.match(sql,/r.status='sent'/);assert.match(sql,/publication_status='published'/);return {rows:[{resolution_number:"MCC/RES/001",result:"passed",motion_title:"Improve school water access",sitting_title:"First sitting",assigned_actions:2,completed_actions:1,overdue_actions:0,published_updates:1}]};}
   throw Error("Unexpected query "+sql);
  }};
  await serve(createApp({pool}),async base=>{
   const response=await fetch(base+"/public/information");
   assert.equal(response.status,200);
   const data=await response.json();
-  assert.equal(data.sittings.length,1);assert.equal(data.agenda.length,1);assert.equal(data.voices.length,1);assert.equal(data.documents.length,1);assert.equal(data.stakeholderUpdates.length,1);
+  assert.equal(data.sittings.length,1);assert.equal(data.agenda.length,1);assert.equal(data.voices.length,1);assert.equal(data.documents.length,1);assert.equal(data.stakeholderUpdates.length,1);assert.equal(data.resolutions.length,1);
   assert.equal(data.documents[0].title,"Published minutes");assert.equal(data.stakeholderUpdates[0].public_summary,"The county confirmed a school water assessment.");
+  assert.equal(data.resolutions[0].resolution_number,"MCC/RES/001");assert.equal(data.resolutions[0].completed_actions,1);assert.equal(data.resolutions[0].overdue_actions,0);
  });
 });
 
