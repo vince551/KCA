@@ -280,6 +280,53 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+  router.get("/impact/accountability-report", async (request,response) => {
+    if (!allowed(request,response,"impact:read")) return;
+    try {
+      const [resolutions,implementation] = await Promise.all([
+        pool.query(`SELECT r.resolution_number,r.result,r.status,r.created_at,r.approved_at,
+          m.title AS motion_title,s.title AS sitting_title,
+          count(v.id)::int AS votes_cast,
+          count(v.id) FILTER (WHERE v.choice='yes')::int AS votes_in_favour,
+          count(v.id) FILTER (WHERE v.choice='no')::int AS votes_against,
+          count(v.id) FILTER (WHERE v.choice='abstain')::int AS abstentions
+         FROM resolutions r
+         JOIN motions m ON m.id=r.motion_id
+         JOIN sittings s ON s.id=m.sitting_id
+         LEFT JOIN votes v ON v.motion_id=m.id
+         GROUP BY r.id,m.id,s.id
+         ORDER BY r.created_at DESC
+         LIMIT 200`),
+        pool.query(`SELECT r.resolution_number,m.title AS motion_title,
+          sa.organisation,sa.due_at,
+          published.status AS published_status,
+          published.public_summary,published.created_at AS published_at,
+          (sa.due_at IS NOT NULL AND sa.due_at < now()
+            AND COALESCE(published.status,'received') <> 'done') AS overdue
+         FROM stakeholder_assignments sa
+         JOIN resolutions r ON r.id=sa.resolution_id
+         JOIN motions m ON m.id=r.motion_id
+         LEFT JOIN LATERAL (
+           SELECT status,public_summary,created_at
+           FROM stakeholder_updates
+           WHERE assignment_id=sa.id AND publication_status='published'
+             AND public_summary IS NOT NULL
+           ORDER BY created_at DESC LIMIT 1
+         ) published ON true
+         WHERE sa.revoked_at IS NULL
+         ORDER BY sa.due_at ASC NULLS LAST,sa.granted_at DESC
+         LIMIT 300`)
+      ]);
+      return response.json({
+        generatedAt:new Date().toISOString(),
+        resolutions:resolutions.rows,
+        implementation:implementation.rows
+      });
+    } catch {
+      return response.status(503).json({error:"accountability_report_unavailable"});
+    }
+  });
+
   router.get("/review/voices", async (request, response) => {
     if (!allowed(request, response, "concerns:triage")) return;
     try {
