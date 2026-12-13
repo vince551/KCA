@@ -283,8 +283,8 @@ export function createOperationsRouter({ pool }) {
   router.get("/impact/accountability-report", async (request,response) => {
     if (!allowed(request,response,"impact:read")) return;
     const period=z.object({
-      from:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
-      to:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/)
+      from:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      to:z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
     }).safeParse(request.query);
     if(!period.success || period.data.from>period.data.to){
       return response.status(400).json({error:"invalid_report_period"});
