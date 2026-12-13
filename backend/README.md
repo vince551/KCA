@@ -84,7 +84,10 @@ Delegate and Speaker accounts are not created through the official-account provi
 - `GET/POST /sittings/:sittingId/attendance` — delegate/Speaker self-check-in and authorised Clerk attendance register.
 - `GET /motions`, `POST /sittings/:sittingId/motions`, `PATCH /motions/:motionId/status` — formal motion workflow.
 - `GET/POST /motions/:motionId/debate-requests`, `PATCH /debate-requests/:requestId/decision` — Speaker-managed requests, approval/rejection and speaking-time allocation.
-- `GET/POST /motions/:motionId/amendments`, `PATCH /amendments/:amendmentId/status` — amendment submission and authorised decisions.
+- `GET/POST /motions/:motionId/amendments` — amendment submission and scoped listing.
+- `PATCH /amendments/:amendmentId/admissibility` — Speaker-only reasoned ruling (`admit` or `out_of_order`) during active debate.
+- `PATCH /amendments/:amendmentId/vote` — Speaker opens/closes a House division; closing records the tally and outcome using the same yes/no majority comparison used for motion resolutions.
+- `POST /amendments/:amendmentId/votes` — checked-in, vote-authorised Assembly members cast one yes/no/abstain ballot; database uniqueness prevents duplicates.
 - `POST /motions/:motionId/votes` — one persisted ballot per verified delegate, only while the sitting is in progress and the motion is under debate.
 - `POST /motions/:motionId/resolution`, `GET /resolutions`, `GET /records` — Clerk-recorded outcomes and authorised access to approved Assembly records.
 - `GET /stakeholders`, `POST /resolutions/:resolutionId/assignments` — Clerk referral to an active Stakeholder account.
@@ -126,6 +129,14 @@ Current migrations:
 11. `0011_safeguarding_referrals.sql` — restricted referral records and a public projection that excludes protection-themed concerns.
 12. `0012_committee_workspace.sql` — committee registry, membership appointments, meetings and reports.
 13. `0013_stakeholder_update_publication.sql` — Clerk-reviewed publication status and de-identified public summaries for stakeholder updates.
+14. `0014_child_usernames.sql` — child-selected usernames.
+15. `0015_sitting_attendance_votes.sql` — sitting attendance and vote workflow.
+16. `0016_guardian_paper_consent_verification.sql` — in-person paper-consent verification metadata; persistent guardian-consented enrollment remains feature-gated off pending institutional approval.
+17. `0017_motion_voice_links.sql` — traceability from motions to approved de-identified public contributions.
+18. `0018_resolution_assignment_deadlines.sql` — resolution implementation deadlines.
+19. `0019_parliamentary_proceedings.sql` — structured sitting proceedings log.
+20. `0020_speaker_official_credentials.sql` — Speaker uses official email/password credentials, like other official roles.
+21. `0021_formal_amendment_divisions.sql` — separate Speaker admissibility rulings and House amendment ballots.
 
 Migrations 0001–0013 are applied and recorded in the Neon development database migration ledger. The current Neon database and Render API are development resources, not an approved production environment.
 
