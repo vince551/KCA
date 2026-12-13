@@ -513,7 +513,7 @@ test("clerk can link only an approved public voice summary to a motion",async()=
   const body=await res.json();
   assert.equal(body.link.public_summary,"Children need safer crossings.");
   assert.ok(seen.some(x=>x.sql.includes("is_public=true")&&x.sql.includes("public_summary IS NOT NULL")&&x.sql.includes("theme <> 'protection'")));
-  assert.ok(seen.some(x=>x.sql.includes("public_voice_linked_to_motion")));
+  assert.ok(seen.some(x=>x.params?.includes("public_voice_linked_to_motion")));
  });
 });
 
