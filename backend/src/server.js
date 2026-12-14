@@ -140,7 +140,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
       const result=await pool.query(
         `SELECT id,title,theme,description,opens_at,closes_at,questions,
           (opens_at<=now() AND closes_at>now()) AS is_open
-         FROM consultations WHERE status='published' AND closes_at>now()
+         FROM consultations WHERE status='published' AND opens_at<=now() AND closes_at>now()
          ORDER BY closes_at ASC LIMIT 50`
       );
       return response.json({consultations:result.rows});
