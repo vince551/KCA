@@ -16,7 +16,7 @@ import CoordinatorConsentReview from './CoordinatorConsentReview.jsx';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/, '');
 const roleLabels = { public_child: 'Child participant', delegate: 'Assembly delegate', speaker: 'Assembly speaker', clerk: 'Assembly clerk', coordinator: 'Coordinator', stakeholder: 'Stakeholder', admin: 'Administrator' };
-const roleHome = { public_child: 'My Consultations', delegate: 'Assembly Operations', speaker: 'Assembly Operations', clerk: 'Consultation Management', coordinator: 'Consultation Management', stakeholder: 'Stakeholder Response', admin: 'Administration' };
+const roleHome = { public_child: 'My Consultations', delegate: 'Assembly Operations', speaker: 'Assembly Operations', clerk: 'Assembly Operations', coordinator: 'Voice Review & Fast-Track', stakeholder: 'Stakeholder Response', admin: 'Administration' };
 
 
 const navGroups = [
