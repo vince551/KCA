@@ -19,10 +19,10 @@ const pillars = [
 
 export default function PublicLanding({ onEnterWorkspace, onRegister }) {
   const [menuOpen,setMenuOpen]=useState(false);
-  const [publicInfo,setPublicInfo]=useState({sittings:[],agenda:[],voices:[],documents:[],stakeholderUpdates:[],resolutions:[],annualReports:[]});
+  const [publicInfo,setPublicInfo]=useState({sittings:[],agenda:[],voices:[],documents:[],stakeholderUpdates:[],resolutions:[],annualReports:[],consultations:[]});
   const [infoLoading,setInfoLoading]=useState(true);
   const [infoError,setInfoError]=useState('');
-  useEffect(()=>{let active=true;Promise.all([fetch(API_BASE+'/public/information'),fetch(API_BASE+'/public/accountability-reports')]).then(async([infoResponse,reportsResponse])=>{if(!infoResponse.ok)throw new Error('Public information is temporarily unavailable.');if(!reportsResponse.ok)throw new Error('Public annual reports are temporarily unavailable.');return [await infoResponse.json(),await reportsResponse.json()];}).then(([data,reports])=>{if(active)setPublicInfo({sittings:data.sittings||[],agenda:data.agenda||[],voices:data.voices||[],documents:data.documents||[],stakeholderUpdates:data.stakeholderUpdates||[],resolutions:data.resolutions||[],annualReports:reports.reports||[]});}).catch(error=>{if(active)setInfoError(error.message);}).finally(()=>{if(active)setInfoLoading(false);});return()=>{active=false;};},[]);
+  useEffect(()=>{let active=true;Promise.all([fetch(API_BASE+'/public/information'),fetch(API_BASE+'/public/accountability-reports'),fetch(API_BASE+'/public/consultations')]).then(async([infoResponse,reportsResponse,consultationsResponse])=>{if(!infoResponse.ok)throw new Error('Public information is temporarily unavailable.');if(!reportsResponse.ok)throw new Error('Public annual reports are temporarily unavailable.');if(!consultationsResponse.ok)throw new Error('Public consultations are temporarily unavailable.');return [await infoResponse.json(),await reportsResponse.json(),await consultationsResponse.json()];}).then(([data,reports,consultations])=>{if(active)setPublicInfo({sittings:data.sittings||[],agenda:data.agenda||[],voices:data.voices||[],documents:data.documents||[],stakeholderUpdates:data.stakeholderUpdates||[],resolutions:data.resolutions||[],annualReports:reports.reports||[],consultations:consultations.consultations||[]});}).catch(error=>{if(active)setInfoError(error.message);}).finally(()=>{if(active)setInfoLoading(false);});return()=>{active=false;};},[]);
   const downloadPublicDocument=async document=>{try{const response=await fetch(API_BASE+'/public/documents/'+document.id+'/download');const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'Download is unavailable.');window.location.assign(data.download.url);}catch(error){setInfoError(error.message);}};
   const closeMenu=()=>setMenuOpen(false);
   const go=(id)=>{closeMenu();document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});};
@@ -73,7 +73,7 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
         <div className="public-pillar-grid">{pillars.map(item=><article className="public-pillar-card" key={item.number}><div className="public-pillar-top"><span>{item.number}</span><item.icon size={23}/></div><h3>{item.title}</h3><p>{item.text}</p><button onClick={item.number==='01'?onEnterWorkspace:()=>go(item.number==='02'?'participate':'updates')}>{item.link}<ArrowRight size={15}/></button></article>)}</div>
       </section>
 
-      <PublicParticipationPortal agenda={publicInfo.agenda} sittings={publicInfo.sittings} loading={infoLoading} error={infoError} onRegister={onRegister} onSignIn={onEnterWorkspace} />
+      <PublicParticipationPortal agenda={publicInfo.agenda} sittings={publicInfo.sittings} consultations={publicInfo.consultations} loading={infoLoading} error={infoError} onRegister={onRegister} onSignIn={onEnterWorkspace} />
 
       <section className="public-updates" id="updates">
         <div className="public-section-heading"><div><div className="public-eyebrow">STAY INFORMED</div><h2>Assembly information & updates</h2></div><span className="public-info-label">PUBLIC INFORMATION</span></div>
