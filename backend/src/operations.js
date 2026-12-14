@@ -2374,5 +2374,116 @@ export function createOperationsRouter({ pool }) {
     }catch{return response.status(503).json({error:"consultation_results_unavailable"});}
   });
 
+
+  const visitorSchema = z.object({
+    visitorName: z.string().trim().min(2).max(160),
+    organisation: z.string().trim().max(160).optional().default(""),
+    visitPurpose: z.string().trim().min(5).max(500)
+  }).strict();
+
+  const visitorParams = z.object({ sittingId: uuid, visitorId: uuid });
+
+  router.get("/sittings/:sittingId/visitors", async (request,response) => {
+    if (!allowed(request,response,"gallery:manage")) return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_sitting_id"});
+    try {
+      const result=await pool.query(
+        `SELECT id,visitor_name,organisation,visit_purpose,pass_code,status,seat_number,
+          created_at,approved_at,checked_in_at,checked_out_at
+         FROM assembly_gallery_visitors WHERE sitting_id=$1
+         ORDER BY created_at DESC LIMIT 200`,
+        [params.data.sittingId]
+      );
+      const occupied=result.rows.filter(v=>v.status==="checked_in").length;
+      return response.json({visitors:result.rows,occupiedSeats:occupied,capacity:16});
+    } catch { return response.status(503).json({error:"visitor_register_unavailable"}); }
+  });
+
+  router.post("/sittings/:sittingId/visitors", async (request,response) => {
+    if (!allowed(request,response,"gallery:manage")) return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    const body=visitorSchema.safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_visitor_registration"});
+    try {
+      const sitting=await pool.query("SELECT id,status FROM sittings WHERE id=$1",[params.data.sittingId]);
+      if(!sitting.rowCount||!["published","in_progress"].includes(sitting.rows[0].status))
+        return response.status(409).json({error:"sitting_not_accepting_visitors"});
+      const passCode=randomUUID();
+      const result=await pool.query(
+        `INSERT INTO assembly_gallery_visitors
+          (sitting_id,visitor_name,organisation,visit_purpose,pass_code,created_by,status)
+         VALUES($1,$2,NULLIF($3,''),$4,$5,$6,'pending')
+         RETURNING id,visitor_name,organisation,visit_purpose,pass_code,status,seat_number,created_at`,
+        [params.data.sittingId,body.data.visitorName,body.data.organisation,body.data.visitPurpose,passCode,request.auth.user_id]
+      );
+      await audit(pool,request.auth.user_id,"gallery_visitor_registered","assembly_gallery_visitor",result.rows[0].id,{sitting_id:params.data.sittingId});
+      return response.status(201).json({visitor:result.rows[0]});
+    } catch { return response.status(503).json({error:"visitor_registration_unavailable"}); }
+  });
+
+  router.patch("/sittings/:sittingId/visitors/:visitorId/status", async (request,response) => {
+    if (!allowed(request,response,"gallery:manage")) return;
+    const params=visitorParams.safeParse(request.params);
+    const body=z.object({status:z.enum(["approved","declined"])}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_visitor_decision"});
+    try {
+      const result=await pool.query(
+        `UPDATE assembly_gallery_visitors SET status=$3,approved_by=$4,approved_at=CASE WHEN $3='approved' THEN now() ELSE NULL END
+         WHERE id=$1 AND sitting_id=$2 AND status='pending'
+         RETURNING id,visitor_name,status,pass_code`,
+        [params.data.visitorId,params.data.sittingId,body.data.status,request.auth.user_id]
+      );
+      if(!result.rowCount)return response.status(409).json({error:"visitor_decision_not_available"});
+      await audit(pool,request.auth.user_id,"gallery_visitor_decision_recorded","assembly_gallery_visitor",params.data.visitorId,{status:body.data.status});
+      return response.json({visitor:result.rows[0]});
+    } catch { return response.status(503).json({error:"visitor_decision_unavailable"}); }
+  });
+
+  router.post("/sittings/:sittingId/visitors/:visitorId/check-in", async (request,response) => {
+    if (!allowed(request,response,"gallery:manage")) return;
+    const params=visitorParams.safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_visitor_id"});
+    let client;
+    try {
+      client=await pool.connect();await client.query("BEGIN");
+      const sitting=await client.query("SELECT id FROM sittings WHERE id=$1 AND status IN ('published','in_progress') FOR UPDATE",[params.data.sittingId]);
+      if(!sitting.rowCount){await client.query("ROLLBACK");return response.status(409).json({error:"sitting_not_accepting_visitors"});}
+      const visitor=await client.query("SELECT id,status FROM assembly_gallery_visitors WHERE id=$1 AND sitting_id=$2 FOR UPDATE",[params.data.visitorId,params.data.sittingId]);
+      if(!visitor.rowCount||visitor.rows[0].status!=="approved"){await client.query("ROLLBACK");return response.status(409).json({error:"visitor_not_approved"});}
+      const occupied=await client.query("SELECT seat_number FROM assembly_gallery_visitors WHERE sitting_id=$1 AND status='checked_in' AND seat_number IS NOT NULL",[params.data.sittingId]);
+      const taken=new Set(occupied.rows.map(row=>Number(row.seat_number)));
+      let seatNumber=1;while(seatNumber<=16&&taken.has(seatNumber))seatNumber++;
+      if(seatNumber>16){await client.query("ROLLBACK");return response.status(409).json({error:"visitor_gallery_full"});}
+      const updated=await client.query(
+        "UPDATE assembly_gallery_visitors SET status='checked_in',seat_number=$3,checked_in_at=now() WHERE id=$1 AND sitting_id=$2 RETURNING id,visitor_name,pass_code,status,seat_number,checked_in_at",
+        [params.data.visitorId,params.data.sittingId,seatNumber]
+      );
+      await audit(client,request.auth.user_id,"gallery_visitor_checked_in","assembly_gallery_visitor",params.data.visitorId,{seat_number:seatNumber});
+      await client.query("COMMIT");
+      return response.json({visitor:updated.rows[0],capacity:16});
+    } catch {
+      if(client)await client.query("ROLLBACK").catch(()=>{});
+      return response.status(503).json({error:"visitor_checkin_unavailable"});
+    } finally {client?.release();}
+  });
+
+  router.post("/sittings/:sittingId/visitors/:visitorId/check-out", async (request,response) => {
+    if (!allowed(request,response,"gallery:manage")) return;
+    const params=visitorParams.safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_visitor_id"});
+    try {
+      const result=await pool.query(
+        `UPDATE assembly_gallery_visitors SET status='checked_out',seat_number=NULL,checked_out_at=now()
+         WHERE id=$1 AND sitting_id=$2 AND status='checked_in'
+         RETURNING id,visitor_name,status,checked_out_at`,
+        [params.data.visitorId,params.data.sittingId]
+      );
+      if(!result.rowCount)return response.status(409).json({error:"visitor_not_checked_in"});
+      await audit(pool,request.auth.user_id,"gallery_visitor_checked_out","assembly_gallery_visitor",params.data.visitorId,{});
+      return response.json({visitor:result.rows[0]});
+    } catch { return response.status(503).json({error:"visitor_checkout_unavailable"}); }
+  });
+
   return router;
 }
