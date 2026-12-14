@@ -33,7 +33,7 @@ function Seat({seat,selected,onSelect}){
   {speaking&&<Text position={[0,1.28,0]} fontSize={.16} color="#9affc8" outlineWidth={.012} outlineColor="#063d2b" anchorX="center">{formatTime(member.seconds_remaining)}</Text>}
  </group>;
 }
-function ChamberScene({seats,selected,onSelect,view}){
+function ChamberScene({seats,selected,onSelect,view,visitors=[]}){
  const top=view==="top";
  return <Canvas fallback={<div className="kca-chamber3d-fallback"><strong>3D view is unavailable on this device.</strong><span>Showing the live 100-seat chamber layout instead.</span><div className="kca-fallback-seats">{ROWS.map((count,row)=><div key={row}>{seats.filter(seat=>seat.row===row).map(seat=><i key={seat.seatNumber} className={seat.member?.is_speaking?"speaking":seat.member?"occupied":""} title={"Seat "+seat.seatNumber}/>)}</div>)}</div></div>} shadows dpr={[1,1.7]} camera={{position:top?[0,30,.1]:[0,19,25],fov:42}} gl={{antialias:true,alpha:false}}>
   <color attach="background" args={["#091b2d"]}/>
@@ -63,11 +63,12 @@ function ChamberScene({seats,selected,onSelect,view}){
   <mesh position={[0,.02,-1.5]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[1.7,12]}/><meshStandardMaterial color="#b58c4b" transparent opacity={.14}/></mesh>
   {[-1,1].map(side=><group key={"gallery-"+side}>
    <mesh position={[side*10.85,1.18,0]}><boxGeometry args={[2.15,.28,12.2]}/><meshStandardMaterial color="#24445d" metalness={.35} roughness={.4}/></mesh>
-   {Array.from({length:8},(_,i)=><group key={i} position={[side*10.85,1.34,-5+i*1.42]} rotation={[0,-side*Math.PI/2,0]}>
-    <mesh position={[0,.35,-.12]}><boxGeometry args={[.52,.68,.12]}/><meshStandardMaterial color="#647f91" roughness={.42}/></mesh>
-    <mesh position={[0,.12,.08]}><boxGeometry args={[.52,.12,.48]}/><meshStandardMaterial color="#8299a7" roughness={.42}/></mesh>
-   </group>)}
-   <Text position={[side*10.85,1.85,0]} rotation={[0,side*Math.PI/2,0]} fontSize={.22} color="#d9e8f5" anchorX="center">PUBLIC GALLERY</Text>
+   {Array.from({length:8},(_,i)=>{const seatNumber=i+1+(side===1?8:0),occupied=visitors.includes(seatNumber);return <group key={seatNumber} position={[side*10.85,1.34,-5+i*1.42]} rotation={[0,-side*Math.PI/2,0]}>
+    <mesh position={[0,.35,-.12]}><boxGeometry args={[.52,.68,.12]}/><meshStandardMaterial color={occupied?"#167b60":"#647f91"} emissive={occupied?"#07533c":"#000000"} emissiveIntensity={occupied?.45:0} roughness={.42}/></mesh>
+    <mesh position={[0,.12,.08]}><boxGeometry args={[.52,.12,.48]}/><meshStandardMaterial color={occupied?"#239b70":"#8299a7"} roughness={.42}/></mesh>
+    <Text position={[0,.53,.34]} fontSize={.075} color={occupied?"#a8ffd4":"#e1edf5"} anchorX="center" anchorY="middle">{occupied?"IN USE":"V-"+String(seatNumber).padStart(2,"0")}</Text>
+   </group>;})}
+   <Text position={[side*10.85,1.85,0]} rotation={[0,-side*Math.PI/2,0]} fontSize={.22} color="#d9e8f5" anchorX="center">PUBLIC GALLERY</Text>
    <mesh position={[side*10.85,1.65,6.05]}><boxGeometry args={[2.15,.08,.08]}/><meshStandardMaterial color={gold} metalness={.7}/></mesh>
   </group>)}
   {seats.map(seat=><Seat key={seat.seatNumber} seat={seat} selected={selected===seat.seatNumber} onSelect={onSelect}/>)}
@@ -77,7 +78,7 @@ function ChamberScene({seats,selected,onSelect,view}){
  </Canvas>;
 }
 
-export default function AssemblyChamber3D({attendance=[],preview=false,status="in_progress",onCheckIn,canCheckIn=false,busy=false}){
+export default function AssemblyChamber3D({attendance=[],visitors=[],preview=false,status="in_progress",onCheckIn,canCheckIn=false,busy=false}){
  const [view,setView]=useState("perspective"),[selected,setSelected]=useState(null);
  const seats=useMemo(()=>{
   const bySeat=new Map((attendance||[]).filter(a=>a.seat_number).map(a=>[Number(a.seat_number),a]));
@@ -95,7 +96,7 @@ export default function AssemblyChamber3D({attendance=[],preview=false,status="i
    <div className="kca-chamber3d-views"><button type="button" className={view==="perspective"?"active":""} onClick={()=>setView("perspective")}>3D view</button><button type="button" className={view==="top"?"active":""} onClick={()=>setView("top")}>Top view</button></div>
   </div>
   <div className="kca-chamber3d-status"><span><i className={preview?"preview":""}/>{preview?"PREVIEW":status==="in_progress"?"SITTING LIVE":String(status||"").replaceAll("_"," ").toUpperCase()}</span><b>{checkedIn.length} <small>/ 100 DELEGATES SEATED</small></b>{active?<strong className="kca-active-floor">● {active.full_name||"Delegate"} · {formatTime(active.seconds_remaining)} remaining</strong>:<strong className="kca-open-floor">Floor open · no active speaker</strong>}</div>
-  <div className="kca-chamber3d-canvas"><ChamberScene seats={seats} selected={selected} onSelect={setSelected} view={view}/><div className="kca-chamber3d-hint">DRAG TO ROTATE · SCROLL TO ZOOM · SELECT A SEAT</div></div>
+  <div className="kca-chamber3d-canvas"><ChamberScene seats={seats} visitors={visitors} selected={selected} onSelect={setSelected} view={view}/><div className="kca-chamber3d-hint">DRAG TO ROTATE · SCROLL TO ZOOM · SELECT A SEAT</div></div>
   <div className="kca-chamber3d-legend"><span><i className="vacant"/> Available seat</span><span><i className="occupied"/> Checked in</span><span><i className="speaking"/> Speaking</span><span><i className="own"/> Your seat</span></div>
   {selectedSeat&&<div className="kca-seat-detail"><div><b>Seat {String(selectedSeat.seatNumber).padStart(2,"0")}</b><span>{selectedSeat.member?(selectedSeat.member.full_name||"Delegate"):"Available seat"}</span></div><small>{selectedSeat.member?(selectedSeat.member.is_speaking?"Currently recognised by the Speaker":selectedSeat.member.is_own?"Your assigned seat":"Checked-in delegate"):"No delegate has checked in to this seat."}</small><button type="button" onClick={()=>setSelected(null)} aria-label="Close seat details">×</button></div>}
   {canCheckIn&&<div className="kca-chamber3d-checkin"><span>Your seat is assigned automatically when you check in.</span><button type="button" disabled={busy} onClick={onCheckIn}>{busy?"Checking in…":"Check in and take my seat"}</button></div>}
