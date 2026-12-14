@@ -1789,6 +1789,92 @@ export function createOperationsRouter({ pool }) {
     }catch{return response.status(503).json({error:"proceedings_unavailable"});}
   });
 
+  // Minutes are prepared by the Clerk, reviewed and digitally signed by the Speaker, then published by the Clerk.
+  router.get("/sittings/:sittingId/minutes", async (request,response) => {
+    if(!allowed(request,response,"minutes:read"))return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_sitting_id"});
+    try{
+      const result=await pool.query(
+        "SELECT sm.id,sm.sitting_id,sm.minutes_text,sm.revision,sm.status,sm.prepared_by,sm.submitted_at,sm.review_note,sm.reviewed_at,sm.signer_name,sm.signed_at,sm.published_at,sm.updated_at,prep.full_name AS prepared_by_name,signer.full_name AS signed_by_name FROM sitting_minutes sm JOIN users prep ON prep.id=sm.prepared_by LEFT JOIN users signer ON signer.id=sm.signed_by WHERE sm.sitting_id=$1",
+        [params.data.sittingId]
+      );
+      return response.json({minutes:result.rows[0]||null});
+    }catch{return response.status(503).json({error:"minutes_unavailable"});}
+  });
+
+  router.put("/sittings/:sittingId/minutes", async (request,response) => {
+    if(!allowed(request,response,"minutes:manage"))return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    const body=z.object({minutesText:z.string().trim().min(100).max(40000)}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_minutes_draft"});
+    let client;
+    try{
+      client=await pool.connect();await client.query("BEGIN");
+      const sitting=await client.query("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE",[params.data.sittingId]);
+      if(!sitting.rowCount){await client.query("ROLLBACK");return response.status(404).json({error:"sitting_not_found"});}
+      if(sitting.rows[0].status==="cancelled"){await client.query("ROLLBACK");return response.status(409).json({error:"sitting_cancelled"});}
+      const saved=await client.query(
+        "INSERT INTO sitting_minutes (sitting_id,minutes_text,prepared_by,status) VALUES ($1,$2,$3,'draft') ON CONFLICT (sitting_id) DO UPDATE SET minutes_text=EXCLUDED.minutes_text,revision=sitting_minutes.revision+1,status='draft',prepared_by=EXCLUDED.prepared_by,submitted_by=NULL,submitted_at=NULL,review_note=NULL,reviewed_by=NULL,reviewed_at=NULL,signed_by=NULL,signer_name=NULL,signed_at=NULL,published_by=NULL,published_at=NULL,updated_at=now() WHERE sitting_minutes.status IN ('draft','changes_requested') RETURNING id,sitting_id,minutes_text,revision,status,updated_at",
+        [params.data.sittingId,body.data.minutesText,request.auth.user_id]
+      );
+      if(!saved.rowCount){await client.query("ROLLBACK");return response.status(409).json({error:"minutes_locked_for_review"});}
+      await audit(client,request.auth.user_id,"assembly_minutes_draft_saved","sitting_minutes",saved.rows[0].id,{sitting_id:params.data.sittingId,revision:saved.rows[0].revision});
+      await client.query("COMMIT");return response.status(200).json({minutes:saved.rows[0]});
+    }catch{if(client){try{await client.query("ROLLBACK");}catch{}}return response.status(503).json({error:"minutes_save_unavailable"});}
+    finally{client?.release();}
+  });
+
+  router.post("/sittings/:sittingId/minutes/submit", async (request,response) => {
+    if(!allowed(request,response,"minutes:manage"))return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_sitting_id"});
+    try{
+      const result=await pool.query("UPDATE sitting_minutes SET status='submitted',submitted_by=$2,submitted_at=now(),updated_at=now() WHERE sitting_id=$1 AND status IN ('draft','changes_requested') RETURNING id,revision,status,submitted_at",[params.data.sittingId,request.auth.user_id]);
+      if(!result.rowCount)return response.status(409).json({error:"minutes_not_ready_for_submission"});
+      await audit(pool,request.auth.user_id,"assembly_minutes_submitted","sitting_minutes",result.rows[0].id,{revision:result.rows[0].revision});
+      return response.json({minutes:result.rows[0]});
+    }catch{return response.status(503).json({error:"minutes_submission_unavailable"});}
+  });
+
+  router.post("/sittings/:sittingId/minutes/review", async (request,response) => {
+    if(!allowed(request,response,"minutes:review"))return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    const body=z.object({decision:z.enum(["approve","request_changes"]),note:z.string().trim().max(2000).optional().default("")}).strict().safeParse(request.body);
+    if(!params.success||!body.success||(body.data.decision==="request_changes"&&body.data.note.length<10))return response.status(400).json({error:"invalid_minutes_review"});
+    let client;
+    try{
+      client=await pool.connect();await client.query("BEGIN");
+      const current=await client.query("SELECT id,revision,status FROM sitting_minutes WHERE sitting_id=$1 FOR UPDATE",[params.data.sittingId]);
+      if(!current.rowCount||current.rows[0].status!=="submitted"){await client.query("ROLLBACK");return response.status(409).json({error:"minutes_not_submitted"});}
+      let result;
+      if(body.data.decision==="approve"){
+        const signer=await client.query("SELECT full_name FROM users WHERE id=$1",[request.auth.user_id]);
+        result=await client.query("UPDATE sitting_minutes SET status='approved',review_note=NULLIF($2,''),reviewed_by=$3,reviewed_at=now(),signed_by=$3,signer_name=$4,signed_at=now(),updated_at=now() WHERE id=$1 RETURNING id,revision,status,reviewed_at,signer_name,signed_at",[current.rows[0].id,body.data.note,request.auth.user_id,signer.rows[0]?.full_name||"Assembly Speaker"]);
+      }else{
+        result=await client.query("UPDATE sitting_minutes SET status='changes_requested',review_note=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now() WHERE id=$1 RETURNING id,revision,status,review_note,reviewed_at",[current.rows[0].id,body.data.note,request.auth.user_id]);
+      }
+      await audit(client,request.auth.user_id,body.data.decision==="approve"?"assembly_minutes_approved_and_signed":"assembly_minutes_changes_requested","sitting_minutes",current.rows[0].id,{revision:current.rows[0].revision,decision:body.data.decision});
+      await client.query("COMMIT");return response.json({minutes:result.rows[0]});
+    }catch{if(client){try{await client.query("ROLLBACK");}catch{}}return response.status(503).json({error:"minutes_review_unavailable"});}
+    finally{client?.release();}
+  });
+
+  router.post("/sittings/:sittingId/minutes/publish", async (request,response) => {
+    if(!allowed(request,response,"minutes:manage"))return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_sitting_id"});
+    let client;
+    try{
+      client=await pool.connect();await client.query("BEGIN");
+      const result=await client.query("UPDATE sitting_minutes SET status='published',published_by=$2,published_at=now(),updated_at=now() WHERE sitting_id=$1 AND status='approved' AND signed_by IS NOT NULL RETURNING id,revision,status,published_at,signer_name,signed_at",[params.data.sittingId,request.auth.user_id]);
+      if(!result.rowCount){await client.query("ROLLBACK");return response.status(409).json({error:"minutes_not_approved"});}
+      await audit(client,request.auth.user_id,"assembly_minutes_published","sitting_minutes",result.rows[0].id,{revision:result.rows[0].revision});
+      await client.query("COMMIT");return response.json({minutes:result.rows[0]});
+    }catch{if(client){try{await client.query("ROLLBACK");}catch{}}return response.status(503).json({error:"minutes_publish_unavailable"});}
+    finally{client?.release();}
+  });
+
   router.post("/motions/:motionId/points-of-order", async (request,response) => {
     if(!allowed(request,response,"debates:request"))return;
     const params=z.object({motionId:uuid}).safeParse(request.params);
