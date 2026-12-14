@@ -1,5 +1,5 @@
 const ROLE_PERMISSIONS = Object.freeze({
-  public_child: ["notifications:read_own", 
+  public_child: ["notifications:read_own", "consultations:respond", 
     "workspace:read", "forums:read", "proposals:read", "proposals:create",
     "profile:read_own", "documents:read"
   ],
