@@ -1465,3 +1465,18 @@ test("delegate cannot formally open an Assembly sitting",async()=>{
   assert.equal(res.status,403);
  });
 });
+
+
+test("scheduled reminder endpoint requires the configured bearer secret",async()=>{
+ let queries=0;
+ const pool=poolFor("admin",async sql=>{queries++;if(sql.includes("FROM stakeholder_assignments sa"))return {rows:[]};return {rows:[]};});
+ await serve(createApp({pool,fingerprintSecret:secret,cronSecret:"test-cron-secret-long-enough"}),async base=>{
+  const denied=await fetch(base+"/internal/cron/stakeholder-reminders",{method:"POST",headers:{authorization:"Bearer wrong"}});
+  assert.equal(denied.status,404);
+  assert.equal(queries,0);
+  const accepted=await fetch(base+"/internal/cron/stakeholder-reminders",{method:"POST",headers:{authorization:"Bearer test-cron-secret-long-enough"}});
+  assert.equal(accepted.status,200);
+  assert.deepEqual(await accepted.json(),{status:"ok",dueAssignments:0,notificationsCreated:0});
+  assert.equal(queries,1);
+ });
+});
