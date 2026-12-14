@@ -1,0 +1,29 @@
+name: Scheduled stakeholder reminders
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stakeholder-reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Run reminder sweep
+        env:
+          API_URL: https://sauti-yetu-dev-api.onrender.com
+          CRON_SECRET: ${{ secrets.KCA_CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "Repository secret KCA_CRON_SECRET is not configured."
+            exit 1
+          fi
+          cd backend
+          node src/reminder-cron.js
