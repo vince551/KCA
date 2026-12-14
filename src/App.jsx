@@ -15,8 +15,8 @@ import CommitteeWorkspace from './CommitteeWorkspace.jsx';
 import CoordinatorConsentReview from './CoordinatorConsentReview.jsx';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/, '');
-const roleLabels = { public_child: 'Child participant', delegate: 'Assembly delegate', speaker: 'Assembly speaker', clerk: 'Assembly clerk', coordinator: 'Coordinator', stakeholder: 'Stakeholder', admin: 'Administrator' };
-const roleHome = { public_child: 'My Consultations', delegate: 'Assembly Operations', speaker: 'Assembly Operations', clerk: 'Assembly Operations', coordinator: 'Voice Review & Fast-Track', stakeholder: 'Stakeholder Response', admin: 'Administration' };
+const roleLabels = { public_child: 'Child participant', delegate: 'Assembly delegate', speaker: 'Assembly speaker', clerk: 'Assembly clerk', coordinator: 'Coordinator', stakeholder: 'Stakeholder', admin: 'Administrator', secretariat: 'Secretariat reviewer' };
+const roleHome = { public_child: 'My Consultations', delegate: 'Assembly Operations', speaker: 'Assembly Operations', clerk: 'Assembly Operations', coordinator: 'Voice Review & Fast-Track', stakeholder: 'Stakeholder Response', admin: 'Administration', secretariat: 'Visitor Gallery Management' };
 
 
 const navGroups = [
@@ -28,6 +28,7 @@ const navGroups = [
     ['Safeguarding Referrals', ShieldCheck, 'safeguarding:refer'],
     ['Assembly Operations', ClipboardList, 'assembly:read'],
     ['Assembly Hall', Landmark, 'assembly:read'],
+    ['Visitor Gallery Management', Users, 'gallery:manage'],
     ['Committee Workspace', Users, 'committees:read_own'],
     ['Stakeholder Response', Handshake, 'stakeholder:assignments:read'],
     ['Stakeholder Update Review', FileText, 'stakeholder:updates:review'],
@@ -230,7 +231,7 @@ function App() {
         {active === 'Administration' && <AdminConsole csrfToken={csrfToken} notify={notify}/>}
         {active === 'My Profile' && <ProfileCentre role={accountRole} csrfToken={csrfToken} notify={notify} onProfileUpdate={setName}/>}
         {active === 'Committee Workspace' && <CommitteeWorkspace role={accountRole} csrfToken={csrfToken} notify={notify}/>}
-        {['My Consultations','Consultation Management','Voices & Feedback','Voice Review & Fast-Track','Safeguarding Referrals','Assembly Operations','Stakeholder Response','Stakeholder Update Review','Official Documents','Impact & Monitoring'].includes(active) && <OperationsCentre section={active} role={accountRole} csrfToken={csrfToken} notify={notify}/>}
+        {['My Consultations','Consultation Management','Voices & Feedback','Voice Review & Fast-Track','Safeguarding Referrals','Assembly Operations','Visitor Gallery Management','Stakeholder Response','Stakeholder Update Review','Official Documents','Impact & Monitoring'].includes(active) && <OperationsCentre section={active} role={accountRole} csrfToken={csrfToken} notify={notify}/>}
 
         <footer className="main-footer"><div><b>MCCeAS</b> · Mombasa County Children E-Assembly</div><div>Children’s participation. Shared responsibility. <span>© 2026</span></div></footer>
       </div>
