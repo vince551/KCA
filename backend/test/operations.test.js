@@ -204,6 +204,25 @@ test("verified delegate receives a stable chamber seat during active-sitting che
  });
 });
 
+test("delegate check-in is blocked when all 100 chamber seats are assigned",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let rolledBack=false,attendanceInserted=false;
+ const pool=poolFor("delegate",async(sql)=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
+  if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("SELECT seat_number FROM assembly_delegate_seats"))return {rowCount:0,rows:[]};
+  if(sql.includes("LOCK TABLE assembly_delegate_seats"))return {rows:[]};
+  if(sql.includes("SELECT count(*)::int AS assigned FROM assembly_delegate_seats"))return {rows:[{assigned:100}]};
+  if(sql.includes("INSERT INTO sitting_attendance")){attendanceInserted=true;return {rowCount:1,rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/attendance",{method:"POST",headers:{cookie,"x-csrf-token":csrf}});
+  assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"assembly_chamber_full"});
+  assert.equal(rolledBack,true);assert.equal(attendanceInserted,false);
+ });
+});
+
 test("public child cannot request formal debate or submit an amendment",async()=>{
  const pool=poolFor("public_child");
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
