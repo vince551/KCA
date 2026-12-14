@@ -186,6 +186,7 @@ test("Speaker floor status exposes seat-level vote participation but never indiv
  const sittingId="5f1e2d4c-5b6a-4789-8abc-1234567890ab";
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
  const pool=poolFor("speaker",async(sql,params)=>{
+  if(sql.startsWith("UPDATE debate_requests dr SET speaking_ended_at"))return {rowCount:0,rows:[]};
   if(sql.includes("FROM motions m")&&sql.includes("vote_opened_at IS NOT NULL"))return {rows:[{id:motionId,title:"School safety motion",vote_opened_at:new Date(),eligible_count:3,votes_cast:2,yes_count:1,no_count:1,abstain_count:0}]};
   if(sql.includes("FROM sitting_attendance sa")&&sql.includes("has_voted"))return {rows:[{seat_number:4,has_voted:true},{seat_number:8,has_voted:false}]};
   if(sql.includes("SELECT 1 FROM votes WHERE motion_id=$1 AND user_id=$2"))return {rowCount:0,rows:[]};
@@ -205,6 +206,7 @@ test("delegate floor status reveals only whether their own vote was recorded",as
  const sittingId="5f1e2d4c-5b6a-4789-8abc-1234567890ab";
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
  const pool=poolFor("delegate",async(sql)=>{
+  if(sql.startsWith("UPDATE debate_requests dr SET speaking_ended_at"))return {rowCount:0,rows:[]};
   if(sql.includes("FROM motions m")&&sql.includes("vote_opened_at IS NOT NULL"))return {rows:[{id:motionId,title:"School safety motion",vote_opened_at:new Date(),eligible_count:3,votes_cast:2,yes_count:1,no_count:1,abstain_count:0}]};
   if(sql.includes("SELECT 1 FROM votes WHERE motion_id=$1 AND user_id=$2"))return {rowCount:1,rows:[{exists:true}]};
   throw Error("Unexpected floor-status query "+sql);
