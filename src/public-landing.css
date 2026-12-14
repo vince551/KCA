@@ -179,3 +179,6 @@
 .public-participation-safety p{margin:0;font:10px/1.75 Arial,sans-serif}
 .public-participation-safety b{color:#455c78}
 @media(max-width:760px){.public-participation-portal{padding:58px 22px}.public-participation-intro{grid-template-columns:1fr;padding:23px}.public-participation-actions{flex-direction:column}.public-participation-actions button{width:100%}.public-participation-steps{grid-template-columns:1fr}.public-participation-agenda{padding:17px}.public-participation-agenda-heading{display:block}.public-participation-filter{align-items:flex-start;flex-direction:column}.public-participation-agenda-grid{grid-template-columns:1fr}}
+
+.public-participation-filter input{width:min(100%,420px);padding:10px 12px;border:1px solid #dce4ed;border-radius:5px;background:#fff;color:#36516e;font:11px Arial,sans-serif}
+@media(max-width:760px){.public-participation-filter input{width:100%}}
