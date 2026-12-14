@@ -60,6 +60,21 @@ test("secretariat can read the visitor register but child participants cannot",a
  });
 });
 
+test("live gallery status exposes occupied seat numbers without visitor identities",async()=>{
+ let sqlSeen="";
+ const pool=poolFor("speaker",async sql=>{
+  sqlSeen=sql;
+  return {rows:[{seat_number:2},{seat_number:7}]};
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/gallery-status",{headers:{cookie}});
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{occupiedSeats:[2,7],capacity:16});
+  assert.match(sqlSeen,/seat_number/);
+  assert.doesNotMatch(sqlSeen,/visitor_name|organisation|visit_purpose|pass_code/);
+ });
+});
+
 test("visitor check-in assigns the first available gallery seat and records the audit event",async()=>{
  const statements=[];
  const pool=poolFor("clerk",async(sql,params)=>{
