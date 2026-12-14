@@ -53,7 +53,7 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
    if(section==="Stakeholder Response"){const d=await call("/stakeholder/assignments");setAssignments(d.assignments||[]);}if(section==="Stakeholder Update Review"){const d=await call("/stakeholder-updates/review");setStakeholderReview(d.updates||[]);}
  }catch(e){setError(e.message);}finally{setLoading(false);}};
  useEffect(()=>{load();},[section,role]);
- useEffect(()=>{if(section!=="Assembly Operations")return;const timer=setInterval(()=>{load();},4000);return()=>clearInterval(timer);},[section,role]);
+ useEffect(()=>{if(section!=="Assembly Operations")return;const timer=setInterval(()=>{load();},10000);return()=>clearInterval(timer);},[section,role]);
  const act=async(key,fn)=>{setBusy(key);setError("");try{await fn();await load();}catch(e){setError(e.message);}finally{setBusy("");}};
  const createConsultation=e=>{e.preventDefault();act("consultation-create",async()=>{await call("/consultations",{method:"POST",body:JSON.stringify({...consultationForm,opensAt:new Date(consultationForm.opensAt).toISOString(),closesAt:new Date(consultationForm.closesAt).toISOString()})});setConsultationForm({title:"",theme:"education",description:"",opensAt:"",closesAt:"",questions:[{prompt:"",type:"text",required:true,options:[]}]});notify("Consultation saved as a draft.");});};
   const consultationStatus=(id,status)=>act("consultation-status-"+id,async()=>{await call("/consultations/"+id+"/status",{method:"PATCH",body:JSON.stringify({status})});notify("Consultation status updated.");});
@@ -135,8 +135,14 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
  const controlMotions=controlSitting?motions.filter(m=>m.sitting_id===controlSitting.id):[];
  const controlQueue=speakerFloorQueue.filter(q=>!controlSitting||controlMotions.some(m=>m.id===q.motionId));
  const controlMinutes=controlSitting?minutesBySitting[controlSitting.id]:null;
- const controlOpenDivision=controlMotions.some(m=>m.vote_opened_at&&!m.vote_closed_at);
+ const controlFloorStatus=controlSitting?floorStatusBySitting[controlSitting.id]||{}:{};
+ const controlDivision=controlFloorStatus.division||null;
+ const controlActiveTurn=controlQueue.find(q=>q.speaking_started_at&&!q.speaking_ended_at);
+ const controlOpenDivision=!!controlDivision;
  const controlPending=controlQueue.filter(q=>q.status==="pending").length;
+ const controlRecognised=controlQueue.filter(q=>q.status==="approved"&&!q.speaking_started_at).length;
+ const controlAgendaPublished=controlAgenda.filter(a=>a.status==="published").length;
+ const controlVoteCoverage=controlDivision?Math.round(Number(controlDivision.votesCast||0)/Math.max(1,Number(controlDivision.eligibleCount||0))*100):0;
  return <div className="ops-centre">
   <div className="ops-intro"><Activity/><div><span className="eyebrow">SAUTI YETU · OPERATIONAL WORKFLOW</span><h2>{section}</h2><p>Move children’s contributions through review, Assembly action and accountable follow-up.</p></div><button className="button button-light" onClick={load}><RefreshCw size={15}/> Refresh</button></div>
 
@@ -189,10 +195,11 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
    <label className="kca-control-select">Selected sitting<select value={controlSitting?.id||""} onChange={e=>setControlSittingId(e.target.value)}><option value="">Automatically select current sitting</option>{sittings.map(s=><option key={s.id} value={s.id}>{s.title} · {label(s.status)}</option>)}</select></label>
    {controlSitting?<><div className="kca-control-title"><div><h4>{controlSitting.title}</h4><small>{controlSitting.scheduled_at?new Date(controlSitting.scheduled_at).toLocaleString():"Date not set"} · {controlSitting.venue||"Venue to be confirmed"}</small></div><span className="pill">{controlSitting.motion_count||controlMotions.length} motions</span></div>
    <div className="kca-control-metrics">
-    <div><b>{controlAttendance.length}</b><span>Delegates checked in</span></div><div><b>{controlVisitors.length}</b><span>Visitors seated</span></div><div><b>{controlQueue.filter(q=>q.speaking_started_at&&!q.speaking_ended_at).length}</b><span>Active speaking turns</span></div><div><b>{controlPending}</b><span>Awaiting recognition</span></div><div><b>{controlOpenDivision?"OPEN":"CLOSED"}</b><span>House division</span></div><div><b>{controlAgenda.filter(a=>a.status==="published").length}/{controlAgenda.length}</b><span>Published agenda items</span></div><div><b>{controlMinutes?label(controlMinutes.status):"NOT STARTED"}</b><span>Official minutes</span></div>
+    <div><b>{controlAttendance.length}</b><span>Delegates checked in</span></div><div><b>{controlVisitors.length}/16</b><span>Visitor gallery seats occupied</span></div><div><b>{controlActiveTurn?"ACTIVE":"OPEN"}</b><span>Speaker floor status</span></div><div><b>{controlPending+controlRecognised}</b><span>Requests in recognition queue</span></div><div><b>{controlDivision?controlDivision.votesCast+"/"+controlDivision.eligibleCount:"—"}</b><span>{controlDivision?"Division votes cast":"No open division"}</span></div><div><b>{controlAgendaPublished}/{controlAgenda.length}</b><span>Published agenda items</span></div><div><b>{controlMinutes?label(controlMinutes.status):"NOT STARTED"}</b><span>Official minutes</span></div>
    </div>
-   <nav className="kca-control-nav" aria-label="Sitting control room sections"><a href="#control-floor">Speaker floor</a><a href="#control-sittings">Chamber & agenda</a><a href="#control-motions">Motions & voting</a><a href="#control-sittings">Official minutes & records</a><span>Visitor gallery: open Visitor Gallery Management in the navigation</span></nav>
-   <div className="kca-control-foot"><span>Live workspace refreshes every 4 seconds.</span><span>{controlSitting.status==="in_progress"?"Sitting in progress": "Sitting is not currently in progress"}</span></div>
+   {controlDivision&&<div className="kca-control-division"><div><b>House division in progress</b><span>{controlDivision.title} · {controlDivision.votesCast} of {controlDivision.eligibleCount} eligible members have voted</span></div><div className="kca-control-progress"><i style={{width:Math.min(100,controlVoteCoverage)+"%"}}/></div><small>{controlDivision.yesCount} in favour · {controlDivision.noCount} against · {controlDivision.abstainCount} abstentions</small></div>}
+   <nav className="kca-control-nav" aria-label="Sitting control room sections"><a href="#control-floor">Speaker floor</a><a href="#control-sittings">3D chamber & agenda</a><a href="#control-motions">Motions & voting</a><a href="#control-sittings">Official minutes & records</a><span>Visitor gallery: open Visitor Gallery Management in the navigation</span></nav>
+   <div className="kca-control-foot"><span>Live workspace refreshes every 10 seconds.</span><span>{controlSitting.status==="in_progress"?"Sitting in progress": "Sitting is not currently in progress"}</span></div>
    </>:<p className="muted">No sittings have been created yet. The Clerk can create the first sitting below.</p>}
   </section>}
   {section==="Assembly Operations"&&role==="speaker"&&<section id="control-floor" className="panel ops-debate-queue ops-floor-control"><div className="ops-panel-heading"><div><span className="eyebrow">PARLIAMENTARY FLOOR</span><h3>Speaker’s floor control</h3><p className="muted">One speaking floor for the whole sitting. Requests are ordered across all motions.</p></div><span className="pill">{speakerFloorQueue.filter(q=>q.status==="pending").length} awaiting recognition</span></div>
