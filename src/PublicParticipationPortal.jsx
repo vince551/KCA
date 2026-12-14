@@ -3,7 +3,7 @@ import {ArrowRight,CalendarDays,MessageCircle,ShieldCheck,Users} from 'lucide-re
 
 const dateLabel=value=>value?new Date(value).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'}):'Date to be confirmed';
 
-export default function PublicParticipationPortal({agenda=[],sittings=[],loading=false,error='',onRegister,onSignIn}) {
+export default function PublicParticipationPortal({agenda=[],sittings=[],consultations=[],loading=false,error='',onRegister,onSignIn}) {
  const [query,setQuery]=useState('');
  const visible=useMemo(()=>agenda.filter(item=>String(item.title||'').toLowerCase().includes(query.toLowerCase())),[agenda,query]);
  return <section className="public-participation-portal" id="participate">
