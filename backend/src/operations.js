@@ -907,7 +907,7 @@ export function createOperationsRouter({ pool }) {
     if (!allowed(request, response, "motions:read")) return;
     try {
       const result = await pool.query(
-        `SELECT m.id,m.title,m.description,m.committee,m.status,m.created_at,m.vote_opened_at,m.vote_closed_at,s.title AS sitting_title,
+        `SELECT m.id,m.sitting_id,m.title,m.description,m.committee,m.status,m.created_at,m.vote_opened_at,m.vote_closed_at,s.title AS sitting_title,
           count(v.id)::int AS votes_cast,
           count(v.id) FILTER (WHERE v.choice='yes')::int AS yes_count,
           count(v.id) FILTER (WHERE v.choice='no')::int AS no_count,
