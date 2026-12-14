@@ -133,6 +133,20 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
     }
   });
 
+
+  app.get("/public/consultations", async (_request,response) => {
+    if(!pool)return response.status(503).json({error:"consultations_unavailable"});
+    try{
+      const result=await pool.query(
+        `SELECT id,title,theme,description,opens_at,closes_at,questions,
+          (opens_at<=now() AND closes_at>now()) AS is_open
+         FROM consultations WHERE status='published' AND closes_at>now()
+         ORDER BY closes_at ASC LIMIT 50`
+      );
+      return response.json({consultations:result.rows});
+    }catch{return response.status(503).json({error:"consultations_unavailable"});}
+  });
+
   app.get("/public/accountability-reports",async(_request,response)=>{
     if(!pool)return response.status(503).json({error:"public_reports_unavailable"});
     try{
