@@ -37,7 +37,9 @@ export default function AssemblyChamber3D({attendance=[],preview=false,status="i
    <div className="kca-chamber3d-world">
     <div className="kca-back-wall"><div className="kca-wall-emblem">KCA</div><span>KENYA CHILDREN’S ASSEMBLY</span><i/><small>SAUTI YETU · YOUR VOICE MATTERS</small></div>
     <div className="kca-side-wall left"/><div className="kca-side-wall right"/>
-    <div className="kca-ceiling-lights"><i/><i/><i/></div>
+    <div className="kca-glass-gallery gallery-left"><i/><i/><i/><span>PUBLIC GALLERY</span></div><div className="kca-glass-gallery gallery-right"><i/><i/><i/><span>PUBLIC GALLERY</span></div>
+    <div className="kca-ceiling-ribs"><i/><i/><i/><i/><i/></div><div className="kca-ceiling-lights"><i/><i/><i/></div>
+    <div className="kca-floor-aisle"><i/><i/><span>ASSEMBLY FLOOR</span></div>
     <div className="kca-speaker-dais"><div className="kca-dais-front">THE SPEAKER</div><div className="kca-speaker-desk"><span>✦</span><b>SPEAKER</b><small>PRESIDING OFFICER</small></div><div className="kca-clerk-desk">CLERK’S DESK</div></div>
     <div className="kca-floor-inlay"><span>THE HOUSE FLOOR</span></div>
     <div className="kca-delegate-rows">
