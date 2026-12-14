@@ -1374,7 +1374,7 @@ test("quorum remains explicitly unconfigured until a Clerk sets an Assembly rule
  const pool=poolFor("delegate",async(sql)=>{sqlSeen=sql;return {rows:[{
   sitting_id:sittingId,status:"published",quorum_rule_type:null,quorum_rule_value:null,
   eligible_delegate_count:60,present_delegate_count:18
- }]};});
+ }],rowCount:1};});
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/quorum",{headers:{cookie}});
   assert.equal(res.status,200);
@@ -1395,7 +1395,7 @@ test("Clerk can configure and audit a sitting quorum rule before the sitting sta
   if(sql.includes("UPDATE sittings SET quorum_rule_type"))return {rows:[{
    id:sittingId,quorum_rule_type:params[0],quorum_rule_value:params[1],
    quorum_configured_by:params[2],quorum_configured_at:"2026-12-14T00:00:00.000Z"
-  }]};
+  }],rowCount:1};
   if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
   return {rows:[]};
  });
