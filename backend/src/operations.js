@@ -2248,10 +2248,11 @@ export function createOperationsRouter({ pool }) {
   router.get("/consultations", async (request,response) => {
     try {
       const result = await pool.query(
-        `SELECT id,title,theme,description,opens_at,closes_at,questions,
-          (opens_at <= now() AND closes_at > now()) AS is_open
-         FROM consultations WHERE status='published'
-         ORDER BY opens_at DESC LIMIT 100`
+        `SELECT c.id,c.title,c.theme,c.description,c.opens_at,c.closes_at,c.questions,
+          (c.opens_at <= now() AND c.closes_at > now()) AS is_open,
+          (mine.id IS NOT NULL) AS has_responded
+         FROM consultations c LEFT JOIN consultation_submissions mine ON mine.consultation_id=c.id AND mine.submitted_by=$1 WHERE c.status='published'
+         ORDER BY c.opens_at DESC LIMIT 100`,[request.auth.user_id]
       );
       return response.json({consultations:result.rows});
     } catch { return response.status(503).json({error:"consultations_unavailable"}); }
