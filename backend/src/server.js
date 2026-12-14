@@ -223,13 +223,16 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   const storageOrigins=(process.env.STORAGE_CORS_ORIGINS||"").split(",").map(origin=>origin.trim()).filter(Boolean);
   if(storageOrigins.length){
     configureBucketCors(storageOrigins).then(()=>{
-      process.stdout.write("Private document storage CORS configured.\\n");
+      process.stdout.write("Private document storage CORS configured.\
+");
     }).catch(()=>{
-      process.stderr.write("Private document storage CORS configuration failed; PDF browser uploads will remain unavailable until corrected.\\n");
+      process.stderr.write("Private document storage CORS configuration failed; PDF browser uploads will remain unavailable until corrected.\
+");
     });
   }
   const server = app.listen(config.PORT, () => {
-    process.stdout.write(`Sauti Yetu API listening on port ${config.PORT}\n`);
+    process.stdout.write(`Sauti Yetu API listening on port ${config.PORT}
+`);
   });
 
   const shutdown = async () => {
