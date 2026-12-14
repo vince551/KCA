@@ -1391,7 +1391,7 @@ test("Clerk can configure and audit a sitting quorum rule before the sitting sta
  const statements=[];
  const pool=poolFor("clerk",async(sql,params=[])=>{
   statements.push(sql);
-  if(sql.includes("SELECT id,status FROM sittings"))return {rows:[{id:sittingId,status:"draft"}]};
+  if(sql.includes("SELECT id,status FROM sittings"))return {rows:[{id:sittingId,status:"draft"}],rowCount:1};
   if(sql.includes("UPDATE sittings SET quorum_rule_type"))return {rows:[{
    id:sittingId,quorum_rule_type:params[0],quorum_rule_value:params[1],
    quorum_configured_by:params[2],quorum_configured_at:"2026-12-14T00:00:00.000Z"
