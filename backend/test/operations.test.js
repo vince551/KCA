@@ -1285,3 +1285,74 @@ test("child consultation response is stored privately and only once",async()=>{
   assert.equal(res.status,201);assert.equal(saved,true);
  });
 });
+
+
+const minutesSittingId="cf1e2d4c-5b6a-4789-8abc-1234567890ab";
+const minutesId="df1e2d4c-5b6a-4789-8abc-1234567890ab";
+
+test("delegate cannot access official sitting minutes workflow",async()=>{
+ const pool=poolFor("delegate");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+minutesSittingId+"/minutes",{headers:{cookie}});
+  assert.equal(res.status,403);
+ });
+});
+
+test("Clerk saves a revision-controlled minutes draft with an audit entry",async()=>{
+ const statements=[];
+ const pool=poolFor("clerk");
+ pool.connect=async()=>({async query(sql,params=[]){
+  statements.push(sql);
+  if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rows:[]};
+  if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:minutesSittingId,status:"concluded"}]};
+  if(sql.includes("INSERT INTO sitting_minutes"))return {rowCount:1,rows:[{id:minutesId,sitting_id:minutesSittingId,revision:1,status:"draft",minutes_text:params[1]}]};
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  throw Error("Unexpected minutes query "+sql);
+ },release(){}});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+minutesSittingId+"/minutes",{method:"PUT",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({minutesText:"Official draft minutes. ".repeat(8)})});
+  assert.equal(res.status,200);const data=await res.json();assert.equal(data.minutes.status,"draft");assert.equal(data.minutes.revision,1);
+  assert.deepEqual(statements.filter(x=>["BEGIN","COMMIT","ROLLBACK"].includes(x)),["BEGIN","COMMIT"]);
+  assert.ok(statements.some(x=>x.includes("INSERT INTO audit_logs")));
+ });
+});
+
+test("Speaker approval digitally signs submitted minutes and records the signer",async()=>{
+ const statements=[];
+ const pool=poolFor("speaker");
+ pool.connect=async()=>({async query(sql,params=[]){
+  statements.push(sql);
+  if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rows:[]};
+  if(sql.includes("SELECT id,revision,status FROM sitting_minutes"))return {rowCount:1,rows:[{id:minutesId,revision:2,status:"submitted"}]};
+  if(sql.includes("SELECT full_name FROM users"))return {rowCount:1,rows:[{full_name:"Test Speaker"}]};
+  if(sql.includes("UPDATE sitting_minutes SET status='approved'"))return {rowCount:1,rows:[{id:minutesId,revision:2,status:"approved",signer_name:"Test Speaker",signed_at:new Date().toISOString()}]};
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  throw Error("Unexpected minutes review query "+sql);
+ },release(){}});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+minutesSittingId+"/minutes/review",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({decision:"approve"})});
+  assert.equal(res.status,200);const data=await res.json();assert.equal(data.minutes.status,"approved");assert.equal(data.minutes.signer_name,"Test Speaker");
+  assert.deepEqual(statements.filter(x=>["BEGIN","COMMIT","ROLLBACK"].includes(x)),["BEGIN","COMMIT"]);
+  assert.ok(statements.some(x=>x.includes("signed_by=$3")));
+ });
+});
+
+test("Speaker must provide a reason when returning minutes for correction",async()=>{
+ const pool=poolFor("speaker");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+minutesSittingId+"/minutes/review",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({decision:"request_changes",note:"Fix attendance details."})});
+  assert.equal(res.status,200);
+ });
+});
+
+test("Clerk cannot publish minutes before Speaker approval",async()=>{
+ const pool=poolFor("clerk",async sql=>{
+  if(sql.includes("UPDATE sitting_minutes SET status='published'"))return {rowCount:0,rows:[]};
+  throw Error("Unexpected minutes publish query "+sql);
+ });
+ pool.connect=async()=>({async query(sql){if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};if(sql.includes("UPDATE sitting_minutes SET status='published'"))return {rowCount:0,rows:[]};throw Error("Unexpected transaction query "+sql);},release(){}});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+minutesSittingId+"/minutes/publish",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:"{}"});
+  assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"minutes_not_approved"});
+ });
+});
