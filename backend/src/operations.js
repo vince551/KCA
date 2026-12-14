@@ -748,6 +748,73 @@ export function createOperationsRouter({ pool }) {
     } finally { client?.release(); }
   });
 
+  router.post("/sittings/:sittingId/open", async (request, response) => {
+    if (!allowed(request, response, "sittings:preside")) return;
+    const params = z.object({ sittingId: uuid }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_sitting_id" });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const current = await client.query(
+        "SELECT id,status,quorum_rule_type,quorum_rule_value FROM sittings WHERE id=$1 FOR UPDATE",
+        [params.data.sittingId]
+      );
+      if (!current.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(404).json({ error: "sitting_not_found" });
+      }
+      if (current.rows[0].status !== "published") {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "sitting_must_be_published_before_opening" });
+      }
+      const agenda = await client.query(
+        "SELECT count(*)::int AS count FROM agenda_items WHERE sitting_id=$1 AND status='published'",
+        [params.data.sittingId]
+      );
+      if (Number(agenda.rows[0]?.count || 0) < 1) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "published_agenda_required" });
+      }
+      const quorum = await client.query(
+        `SELECT
+          (SELECT count(*)::int FROM users WHERE role='delegate' AND status='active') AS eligible_count,
+          (SELECT count(DISTINCT sa.user_id)::int FROM sitting_attendance sa
+           JOIN users u ON u.id=sa.user_id
+           WHERE sa.sitting_id=$1 AND sa.left_at IS NULL AND u.role='delegate' AND u.status='active') AS present_count`,
+        [params.data.sittingId]
+      );
+      const rule = current.rows[0];
+      const configured = Boolean(rule.quorum_rule_type && rule.quorum_rule_value !== null);
+      const eligible = Number(quorum.rows[0]?.eligible_count || 0);
+      const present = Number(quorum.rows[0]?.present_count || 0);
+      const required = !configured ? null : rule.quorum_rule_type === "percentage"
+        ? Math.ceil(eligible * Number(rule.quorum_rule_value) / 100)
+        : Number(rule.quorum_rule_value);
+      const quorumSatisfied = configured ? present >= required : null;
+      const updated = await client.query(
+        "UPDATE sittings SET status='in_progress',updated_at=now() WHERE id=$1 RETURNING id,status",
+        [params.data.sittingId]
+      );
+      await audit(client, request.auth.user_id, "assembly_sitting_opened_by_speaker", "sitting", params.data.sittingId, {
+        published_agenda_items: Number(agenda.rows[0].count),
+        quorum_configured: configured, quorum_rule_type: rule.quorum_rule_type,
+        quorum_rule_value: rule.quorum_rule_value, eligible_delegate_count: eligible,
+        present_delegate_count: present, quorum_required_count: required,
+        quorum_satisfied: quorumSatisfied
+      });
+      await client.query("COMMIT");
+      await notifyRoles(["delegate", "clerk"], "assembly", "Assembly sitting opened", "The Speaker has formally opened the Assembly sitting.", "Assembly Operations");
+      return response.json({ sitting: updated.rows[0], opening: {
+        quorumConfigured: configured, quorumSatisfied, eligibleDelegateCount: eligible,
+        presentDelegateCount: present, requiredCount: required
+      }});
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "sitting_open_unavailable" });
+    } finally { client?.release(); }
+  });
+
   router.patch("/sittings/:sittingId/status", async (request, response) => {
     if (!allowed(request, response, "sittings:manage")) return;
     const params = z.object({ sittingId: uuid }).safeParse(request.params);
