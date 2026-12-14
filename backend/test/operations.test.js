@@ -1431,3 +1431,36 @@ test("non-Clerk cannot configure quorum and invalid percentages are rejected",as
   assert.equal(invalid.status,400);
  });
 });
+
+
+test("Speaker formally opens a published sitting and records quorum as unverified when no rule exists",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,audited=false;
+ const pool=poolFor("speaker",async(sql,params=[])=>{
+  if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("SELECT id,status,quorum_rule_type,quorum_rule_value FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"published",quorum_rule_type:null,quorum_rule_value:null}]};
+  if(sql.includes("SELECT count(*)::int AS count FROM agenda_items"))return {rows:[{count:3}]};
+  if(sql.includes("AS eligible_count"))return {rows:[{eligible_count:60,present_count:22}]};
+  if(sql.includes("UPDATE sittings SET status='in_progress'")){updated=true;return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;assert.match(params[4],/quorum_configured/);return {rows:[]};}
+  return {rows:[]};
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/open",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:"{}"});
+  assert.equal(res.status,200);
+  const body=await res.json();
+  assert.equal(body.sitting.status,"in_progress");
+  assert.equal(body.opening.quorumConfigured,false);
+  assert.equal(body.opening.quorumSatisfied,null);
+  assert.equal(body.opening.presentDelegateCount,22);
+  assert.equal(updated,true);assert.equal(audited,true);
+ });
+});
+
+test("delegate cannot formally open an Assembly sitting",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("delegate");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/open",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:"{}"});
+  assert.equal(res.status,403);
+ });
+});
