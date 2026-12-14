@@ -190,6 +190,9 @@ test("verified delegate receives a stable chamber seat during active-sitting che
   if(sql==="COMMIT"){committed=true;return {rows:[]};}
   if(sql==="ROLLBACK")return {rows:[]};
   if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("SELECT seat_number FROM assembly_delegate_seats"))return {rowCount:0,rows:[]};
+  if(sql.includes("LOCK TABLE assembly_delegate_seats"))return {rows:[]};
+  if(sql.includes("SELECT count(*)::int AS assigned FROM assembly_delegate_seats"))return {rows:[{assigned:0}]};
   if(sql.includes("INSERT INTO assembly_delegate_seats")){seatAssigned=true;assert.deepEqual(params,[userId]);return {rows:[]};}
   if(sql.includes("INSERT INTO sitting_attendance")){inserted=true;assert.deepEqual(params,[sittingId,userId]);return {rowCount:1,rows:[{sitting_id:sittingId,user_id:userId,joined_at:new Date(),left_at:null}]};}
   if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
