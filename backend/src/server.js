@@ -57,7 +57,8 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
   }
 
   app.post("/internal/cron/stakeholder-reminders", async (request,response) => {
-    const supplied=(request.get("authorization")||"").replace(/^Bearer\\s+/i,"");
+    const authorization=request.get("authorization")||"";
+    const supplied=authorization.startsWith("Bearer ")?authorization.slice(7):"";
     if(!cronSecret||supplied.length!==cronSecret.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(cronSecret)))return response.status(404).json({error:"not_found"});
     if(!pool)return response.status(503).json({error:"database_unavailable"});
     try{return response.json({status:"ok",...await issueStakeholderDeadlineReminders(pool)});}catch{return response.status(503).json({error:"reminder_sweep_unavailable"});}
