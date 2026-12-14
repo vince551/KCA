@@ -722,6 +722,8 @@ export function createOperationsRouter({ pool }) {
              (SELECT count(*)::int FROM debate_requests dr
               JOIN motions m ON m.id=dr.motion_id
               WHERE m.sitting_id=$1 AND (dr.status='pending' OR (dr.status='approved' AND dr.speaking_ended_at IS NULL))) AS active_speaker_requests,
+             (SELECT count(*)::int FROM motions m
+              WHERE m.sitting_id=$1 AND m.vote_opened_at IS NOT NULL AND m.vote_closed_at IS NULL) AS open_divisions,
              (SELECT count(*)::int FROM official_documents
               WHERE sitting_id=$1 AND document_type='minutes' AND status='available') AS verified_minutes,
              (SELECT count(*)::int FROM sitting_attendance WHERE sitting_id=$1) AS attendance_count,
@@ -737,6 +739,7 @@ export function createOperationsRouter({ pool }) {
         const blockers = [];
         if (Number(closeoutSnapshot.unresolved_motions || 0) > 0) blockers.push("unresolved_motions");
         if (Number(closeoutSnapshot.active_speaker_requests || 0) > 0) blockers.push("active_speaker_requests");
+        if (Number(closeoutSnapshot.open_divisions || 0) > 0) blockers.push("open_divisions");
         if (Number(closeoutSnapshot.verified_minutes || 0) < 1) blockers.push("verified_minutes_required");
         if (blockers.length) {
           await client.query("ROLLBACK");
