@@ -4,6 +4,8 @@ import cors from "cors";
 import helmet from "helmet";
 import pg from "pg";
 import { z } from "zod";
+import { timingSafeEqual } from "node:crypto";
+import { issueStakeholderDeadlineReminders } from "./reminders.js";
 import { createAuthRouter } from "./auth.js";
 import { configureBucketCors, presignObject } from "./storage.js";
 
@@ -16,7 +18,8 @@ const envSchema = z.object({
   DATABASE_SSL: z.enum(["true", "false"]).default("false"),
   CORS_ORIGINS: z.string().default("http://localhost:5173"),
   AUTH_FINGERPRINT_SECRET: z.string().optional().default(""),
-  ADMIN_BOOTSTRAP_TOKEN: z.string().optional().default("")
+  ADMIN_BOOTSTRAP_TOKEN: z.string().optional().default(""),
+  CRON_SECRET: z.string().optional().default("")
 });
 
 export function loadConfig(source = process.env) {
@@ -32,7 +35,7 @@ export function loadConfig(source = process.env) {
   };
 }
 
-export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"], production = false, fingerprintSecret = "", bootstrapToken = "", guardianConsentEnrollmentEnabled = false } = {}) {
+export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"], production = false, fingerprintSecret = "", bootstrapToken = "", guardianConsentEnrollmentEnabled = false, cronSecret = "" } = {}) {
   const app = express();
 
   app.disable("x-powered-by");
@@ -52,6 +55,13 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
   if (pool) {
     app.use("/auth", createAuthRouter({ pool, production, fingerprintSecret, bootstrapToken, guardianConsentEnrollmentEnabled }));
   }
+
+  app.post("/internal/cron/stakeholder-reminders", async (request,response) => {
+    const supplied=(request.get("authorization")||"").replace(/^Bearer\\s+/i,"");
+    if(!cronSecret||supplied.length!==cronSecret.length||!timingSafeEqual(Buffer.from(supplied),Buffer.from(cronSecret)))return response.status(404).json({error:"not_found"});
+    if(!pool)return response.status(503).json({error:"database_unavailable"});
+    try{return response.json({status:"ok",...await issueStakeholderDeadlineReminders(pool)});}catch{return response.status(503).json({error:"reminder_sweep_unavailable"});}
+  });
 
   app.get("/health/live", (_request, response) => {
     response.status(200).json({ status: "ok", service: "sauti-yetu-api" });
@@ -295,7 +305,7 @@ export function createPool(config) {
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const config = loadConfig();
   const pool = createPool(config);
-  const app = createApp({ pool, corsOrigins: config.corsOrigins, production: config.NODE_ENV === "production", fingerprintSecret: config.AUTH_FINGERPRINT_SECRET, bootstrapToken: config.ADMIN_BOOTSTRAP_TOKEN, guardianConsentEnrollmentEnabled: process.env.GUARDIAN_CONSENT_ENROLLMENT_ENABLED === "true" });
+  const app = createApp({ pool, corsOrigins: config.corsOrigins, production: config.NODE_ENV === "production", fingerprintSecret: config.AUTH_FINGERPRINT_SECRET, bootstrapToken: config.ADMIN_BOOTSTRAP_TOKEN, guardianConsentEnrollmentEnabled: process.env.GUARDIAN_CONSENT_ENROLLMENT_ENABLED === "true", cronSecret: config.CRON_SECRET });
   const storageOrigins=(process.env.STORAGE_CORS_ORIGINS||"").split(",").map(origin=>origin.trim()).filter(Boolean);
   if(storageOrigins.length){
     configureBucketCors(storageOrigins).then(()=>{
