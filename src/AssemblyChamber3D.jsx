@@ -17,9 +17,9 @@ function Seat({seat,selected,onSelect}){
   <mesh position={[0,.16,.2]} castShadow receiveShadow>
    <boxGeometry args={[.78,.2,.72]}/><meshStandardMaterial color={speaking?"#35d78c":occupied?"#367e9e":"#204c69"} roughness={.38} metalness={.12}/>
   </mesh>
-  <mesh position={[-.34,.29,.05]} castShadow><boxGeometry args={[.09,.38,.48]}/><meshStandardMaterial color="#c2a267" metalness:.55 roughness:.38/></mesh>
-  <mesh position={[.34,.29,.05]} castShadow><boxGeometry args={[.09,.38,.48]}/><meshStandardMaterial color="#c2a267" metalness:.55 roughness:.38/></mesh>
-  <mesh position={[0,.025,.04]} receiveShadow><boxGeometry args={[.8,.06,.78]}/><meshStandardMaterial color="#102b43" roughness:.7/></mesh>
+  <mesh position={[-.34,.29,.05]} castShadow><boxGeometry args={[.09,.38,.48]}/><meshStandardMaterial color="#c2a267" metalness={.55} roughness={.38}/></mesh>
+  <mesh position={[.34,.29,.05]} castShadow><boxGeometry args={[.09,.38,.48]}/><meshStandardMaterial color="#c2a267" metalness={.55} roughness={.38}/></mesh>
+  <mesh position={[0,.025,.04]} receiveShadow><boxGeometry args={[.8,.06,.78]}/><meshStandardMaterial color="#102b43" roughness={.7}/></mesh>
   <mesh position={[0,1.02,-.115]}><sphereGeometry args={[.055,12,10]}/><meshStandardMaterial color={speaking?"#8affc2":occupied?"#d9b56d":"#6d91aa"} emissive={speaking?"#22e889":"#000000"} emissiveIntensity={speaking?2:0}/></mesh>
   {selected&&<mesh position={[0,.03,.05]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[.48,.58,32]}/><meshBasicMaterial color="#ffffff" transparent opacity={.9}/></mesh>}
   <Text position={[0,.78,.015]} fontSize={.13} color="#f4f8fc" anchorX="center" anchorY="middle">{String(seat.seatNumber).padStart(2,"0")}</Text>
@@ -35,23 +35,23 @@ function ChamberScene({seats,selected,onSelect,view}){
   <directionalLight position={[-8,16,9]} intensity={2.1} castShadow shadow-mapSize-width={2048} shadow-mapSize-height={2048}/>
   <pointLight position={[0,8,-9]} color="#b6eaff" intensity={85} distance={22}/>
   <pointLight position={[0,5,5]} color="#d9b56d" intensity={35} distance={18}/>
-  <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.12,0]} receiveShadow><planeGeometry args={[34,34]}/><meshStandardMaterial color="#102b43" roughness:.48 metalness:.28/></mesh>
-  <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.055,0]}><ringGeometry args={[8.9,9.05,96]}/><meshStandardMaterial color={gold} metalness:.7 roughness:.3/></mesh>
-  <mesh position={[0,2.1,-12.2]}><boxGeometry args={[25,4.2,.55]}/><meshStandardMaterial color="#163654" metalness:.28 roughness:.42/></mesh>
+  <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.12,0]} receiveShadow><planeGeometry args={[34,34]}/><meshStandardMaterial color="#102b43" roughness={.48} metalness={.28}/></mesh>
+  <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.055,0]}><ringGeometry args={[8.9,9.05,96]}/><meshStandardMaterial color={gold} metalness={.7} roughness={.3}/></mesh>
+  <mesh position={[0,2.1,-12.2]}><boxGeometry args={[25,4.2,.55]}/><meshStandardMaterial color="#163654" metalness={.28} roughness={.42}/></mesh>
   <mesh position={[0,2.2,-11.88]}><boxGeometry args={[15,.045,.035]}/><meshStandardMaterial color={gold} emissive={gold} emissiveIntensity:.35/></mesh>
   <Text position={[0,2.65,-11.82]} fontSize:.43 color="#f1d99d" anchorX="center">KENYA CHILDREN'S ASSEMBLY</Text>
   <Text position={[0,2.05,-11.82]} fontSize:.19 color="#c0d3e4" anchorX="center">SAUTI YETU · YOUR VOICE MATTERS</Text>
   {[-1,1].map(side=><group key={side} position={[side*12.1,0,-2]}>
-   <mesh position={[0,2.2,0]}><boxGeometry args={[.22,4.4,17]}/><meshStandardMaterial color="#a9d9ec" transparent opacity:.22 metalness:.5 roughness:.15/></mesh>
-   {[ -5,-2,1,4].map(z=><mesh key={z} position={[0,2.2,z]}><boxGeometry args={[.07,4.4,.07]}/><meshStandardMaterial color="#c9eafa" metalness:.65 roughness:.2/></mesh>)}
-   <mesh position={[0,4.45,0]}><boxGeometry args={[.42,.18,17.3]}/><meshStandardMaterial color={gold} metalness:.7 roughness:.3/></mesh>
+   <mesh position={[0,2.2,0]}><boxGeometry args={[.22,4.4,17]}/><meshStandardMaterial color="#a9d9ec" transparent opacity:.22 metalness={.5} roughness={.15}/></mesh>
+   {[ -5,-2,1,4].map(z=><mesh key={z} position={[0,2.2,z]}><boxGeometry args={[.07,4.4,.07]}/><meshStandardMaterial color="#c9eafa" metalness={.65} roughness={.2}/></mesh>)}
+   <mesh position={[0,4.45,0]}><boxGeometry args={[.42,.18,17.3]}/><meshStandardMaterial color={gold} metalness={.7} roughness={.3}/></mesh>
   </group>)}
   {[-8,-4,0,4,8].map(x=><mesh key={x} position={[x,6,-1]}><boxGeometry args={[.07,.08,19]}/><meshStandardMaterial color="#c5a96e" emissive="#c5a96e" emissiveIntensity:.35/></mesh>)}
-  <mesh position={[0,.2,-8.4]} castShadow><boxGeometry args={[7,.4,3.2]}/><meshStandardMaterial color="#72552d" metalness:.42 roughness:.34/></mesh>
-  <mesh position={[0,.48,-8.4]} castShadow><boxGeometry args={[6.6,.18,2.9]}/><meshStandardMaterial color="#d1ad67" metalness:.55 roughness:.3/></mesh>
-  <mesh position={[0,1.02,-9.2]} castShadow><boxGeometry args={[3.2,1.05,1.05]}/><meshStandardMaterial color="#193a58" metalness:.3 roughness:.3/></mesh>
+  <mesh position={[0,.2,-8.4]} castShadow><boxGeometry args={[7,.4,3.2]}/><meshStandardMaterial color="#72552d" metalness={.42} roughness={.34}/></mesh>
+  <mesh position={[0,.48,-8.4]} castShadow><boxGeometry args={[6.6,.18,2.9]}/><meshStandardMaterial color="#d1ad67" metalness={.55} roughness={.3}/></mesh>
+  <mesh position={[0,1.02,-9.2]} castShadow><boxGeometry args={[3.2,1.05,1.05]}/><meshStandardMaterial color="#193a58" metalness={.3} roughness={.3}/></mesh>
   <Text position={[0,1.62,-9.18]} fontSize:.28 color="#f1d99d" anchorX="center">THE SPEAKER</Text>
-  <mesh position={[3.15,.52,-8.4]} castShadow><boxGeometry args={[1.65,.72,1.2]}/><meshStandardMaterial color="#284967" metalness:.4 roughness:.35/></mesh>
+  <mesh position={[3.15,.52,-8.4]} castShadow><boxGeometry args={[1.65,.72,1.2]}/><meshStandardMaterial color="#284967" metalness={.4} roughness={.35}/></mesh>
   <Text position={[3.15,1.02,-8.35]} fontSize:.15 color="#d9e8f5" anchorX="center">CLERK</Text>
   <mesh position={[0,.02,-1.5]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[1.7,12]}/><meshStandardMaterial color="#b58c4b" transparent opacity:.14/></mesh>
   {seats.map(seat=><Seat key={seat.seatNumber} seat={seat} selected={selected===seat.seatNumber} onSelect={onSelect}/>)}
