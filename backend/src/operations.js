@@ -749,7 +749,7 @@ export function createOperationsRouter({ pool }) {
   });
 
   router.post("/sittings/:sittingId/open", async (request, response) => {
-    if (!allowed(request, response, "sittings:preside")) return;
+    if (!allowed(request, response, "sittings:open")) return;
     const params = z.object({ sittingId: uuid }).safeParse(request.params);
     if (!params.success) return response.status(400).json({ error: "invalid_sitting_id" });
     let client;
