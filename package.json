@@ -15,7 +15,8 @@
     "@react-three/drei": "^9.120.8",
     "@react-three/fiber": "^8.17.10",
     "three": "^0.172.0",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "html5-qrcode": "^2.3.8"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
