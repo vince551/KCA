@@ -16,11 +16,14 @@ import CoordinatorConsentReview from './CoordinatorConsentReview.jsx';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/, '');
 const roleLabels = { public_child: 'Child participant', delegate: 'Assembly delegate', speaker: 'Assembly speaker', clerk: 'Assembly clerk', coordinator: 'Coordinator', stakeholder: 'Stakeholder', admin: 'Administrator' };
-const roleHome = { public_child: 'My Consultations', delegate: 'Assembly Operations', speaker: 'Assembly Operations', clerk: 'Consultation Management', coordinator: 'Consultation Management', stakeholder: 'Stakeholder Response', admin: 'Administration' };\n\n/* legacy role landing map removed */\nconst oldRoleHome = { public_child: 'Voices & Feedback', delegate: 'Assembly Operations', speaker: 'Assembly Operations', clerk: 'Assembly Operations', coordinator: 'Voice Review & Fast-Track', stakeholder: 'Stakeholder Response', admin: 'Administration' };
+const roleHome = { public_child: 'My Consultations', delegate: 'Assembly Operations', speaker: 'Assembly Operations', clerk: 'Consultation Management', coordinator: 'Consultation Management', stakeholder: 'Stakeholder Response', admin: 'Administration' };
+
 
 const navGroups = [
   { label: 'ASSEMBLY OPERATIONS', items: [
-    ['Voices & Feedback', MessageCircle, 'proposals:read'],\n    ['My Consultations', MessageCircle, 'proposals:read'],\n    ['Consultation Management', ClipboardList, 'consultations:manage'],
+    ['Voices & Feedback', MessageCircle, 'proposals:read'],
+    ['My Consultations', MessageCircle, 'proposals:read'],
+    ['Consultation Management', ClipboardList, 'consultations:manage'],
     ['Voice Review & Fast-Track', Flag, 'concerns:triage'],
     ['Safeguarding Referrals', ShieldCheck, 'safeguarding:refer'],
     ['Assembly Operations', ClipboardList, 'assembly:read'],
