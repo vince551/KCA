@@ -966,3 +966,9 @@ input,textarea,select{accent-color:#0757ad}
 .sitting-checklist-grid small{color:#77889a;font-size:10px;line-height:1.45}
 .sitting-checklist-note{margin:10px 0 0;color:#6b7d91;font-size:10px;line-height:1.5}
 @media(max-width:560px){.sitting-checklist-heading{align-items:flex-start;flex-direction:column;gap:3px}.sitting-checklist-grid{grid-template-columns:1fr}}
+
+
+.ops-quorum-config{display:grid;gap:.55rem;margin-top:.8rem;padding:.8rem;border:1px solid var(--line,#d9e1ea);border-radius:12px;background:rgba(100,116,139,.06)}
+.ops-quorum-config>small{color:var(--muted,#64748b);line-height:1.5}
+.ops-quorum-config .ops-actions{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap}
+.ops-quorum-config select,.ops-quorum-config input{min-width:0;max-width:100%;padding:.55rem;border:1px solid var(--line,#d9e1ea);border-radius:8px;background:var(--surface,#fff);color:inherit}
