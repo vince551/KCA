@@ -14,7 +14,7 @@ const ROLE_PERMISSIONS = Object.freeze({
     "attendance:read_own", "debates:request", "motions:amend", "votes:cast", "records:read", "documents:read", "committees:read_own", "committees:report",
     "debates:manage", "sittings:preside", "motions:preside"
   ],
-  clerk: ["notifications:read_own", "consultations:manage", 
+  clerk: ["notifications:read_own", "gallery:manage", "consultations:manage", 
     "workspace:read", "assembly:read", "assembly:manage", "sittings:manage",
     "motions:read", "motions:manage", "members:read", "attendance:manage", "attendance:read_own", "committees:read_own", "committees:manage",
     "records:read", "records:manage", "resolutions:manage", "assignments:manage", "stakeholder:updates:review", "documents:read", "documents:manage",
@@ -27,7 +27,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   admin: ["notifications:read_own", 
     "workspace:read", "accounts:manage", "roles:manage",
     "configuration:manage", "audit:read", "impact:read", "profile:read_own", "documents:read"],
-  secretariat: ["notifications:read_own", "workspace:read", "impact:read", "profile:read_own", "documents:read"]
+  secretariat: ["notifications:read_own", "workspace:read", "assembly:read", "gallery:manage", "impact:read", "profile:read_own", "documents:read"]
 });
 
 export function getPermissions(role) {
