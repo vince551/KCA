@@ -1,5 +1,6 @@
 import express from "express";
 import { randomUUID } from "node:crypto";
+import { issueStakeholderDeadlineReminders as issueStakeholderDeadlineRemindersJob } from "./reminders.js";
 import { presignObject } from "./storage.js";
 import { z } from "zod";
 import { hasPermission } from "./authorization.js";
@@ -98,61 +99,7 @@ export function createOperationsRouter({ pool }) {
     try { await pool.query("INSERT INTO user_notifications (user_id,category,title,message,href) SELECT id,$1,$2,$3,$4 FROM users WHERE role=ANY($5::text[]) AND status=$6 AND ($7::uuid IS NULL OR id<>$7)", [category,title,message,href,roles,"active",excludeUserId]); } catch {}
   }
 
-  let lastDeadlineReminderSweep = 0;
-  async function issueStakeholderDeadlineReminders() {
-    const now = Date.now();
-    if (now - lastDeadlineReminderSweep < 60000) return;
-    lastDeadlineReminderSweep = now;
-    try {
-      const due = await pool.query(
-        `SELECT sa.id,sa.stakeholder_id,sa.due_at,r.resolution_number,m.title AS motion_title,
-          latest.status AS latest_status,
-          CASE
-            WHEN sa.due_at < now() THEN 'overdue'
-            WHEN sa.due_at::date = current_date THEN 'due_today'
-            WHEN sa.due_at <= now() + interval '3 days' THEN 'due_soon'
-          END AS reminder_stage
-         FROM stakeholder_assignments sa
-         JOIN resolutions r ON r.id=sa.resolution_id
-         JOIN motions m ON m.id=r.motion_id
-         LEFT JOIN LATERAL (
-           SELECT status FROM stakeholder_updates
-           WHERE assignment_id=sa.id ORDER BY created_at DESC LIMIT 1
-         ) latest ON true
-         WHERE sa.revoked_at IS NULL AND COALESCE(latest.status,'received') <> 'done'
-           AND sa.due_at <= now() + interval '3 days'`
-      );
-      for (const item of due.rows) {
-        if (!item.reminder_stage) continue;
-        const href = "Stakeholder Response";
-        const title = item.reminder_stage === "overdue" ? "Resolution action overdue"
-          : item.reminder_stage === "due_today" ? "Resolution action due today"
-          : "Resolution action due soon";
-        const message = item.reminder_stage === "overdue"
-          ? item.resolution_number + " (" + item.motion_title + ") is overdue. Submit a progress update or explain the delay."
-          : item.reminder_stage === "due_today"
-            ? item.resolution_number + " (" + item.motion_title + ") is due today. Please submit your latest progress."
-            : item.resolution_number + " (" + item.motion_title + ") is due within three days. Please review the action and update its progress.";
-        await pool.query(
-          `INSERT INTO user_notifications (user_id,category,title,message,href)
-           SELECT recipients.user_id,'stakeholder_deadline',$1,$2,$3
-           FROM (
-             SELECT $4::uuid AS user_id
-             UNION
-             SELECT id FROM users WHERE role='clerk' AND status='active' AND $5='overdue'
-           ) recipients
-           WHERE NOT EXISTS (
-             SELECT 1 FROM user_notifications n
-             WHERE n.user_id=recipients.user_id AND n.category='stakeholder_deadline'
-               AND n.href=$3 AND n.title=$1 AND n.created_at::date=current_date
-           )`,
-          [title,message,href,item.stakeholder_id,item.reminder_stage]
-        );
-      }
-    } catch {
-      // Reminders are best-effort; the assignment register remains available if notification delivery fails.
-    }
-  }
+  async function issueStakeholderDeadlineReminders() { try { await issueStakeholderDeadlineRemindersJob(pool); } catch {} }
 
   async function expireOverdueSpeakingTurns(db, sittingId) {
     const expired = await db.query(
