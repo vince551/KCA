@@ -5,6 +5,7 @@ import {
   Globe2, BookOpen, Megaphone, Accessibility, LockKeyhole
 } from 'lucide-react';
 import './public-landing.css';
+import PublicReportCentre from './PublicReportCentre.jsx';
 
 const API_BASE=(import.meta.env.VITE_API_BASE_URL||'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/,'');
 
@@ -33,7 +34,7 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
       </a>
       <button className="public-menu-toggle" onClick={()=>setMenuOpen(!menuOpen)} aria-label={menuOpen?'Close menu':'Open menu'} aria-expanded={menuOpen} aria-controls="public-navigation">{menuOpen?<X/>:<Menu/>}</button>
       <nav id="public-navigation" className={menuOpen?'public-nav open':'public-nav'} aria-label="Main navigation">
-        <button onClick={()=>go('home')}>Home</button><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('updates')}>Updates</button><button onClick={()=>go('safety')}>Safety</button>
+        <button onClick={()=>go('home')}>Home</button><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('updates')}>Updates</button><button onClick={()=>go('annual-reports')}>Annual reports</button><button onClick={()=>go('safety')}>Safety</button>
         <button className="public-nav-login" onClick={()=>{closeMenu();onEnterWorkspace();}}>Secure sign in <ArrowRight size={15}/></button>
       </nav>
     </header>
@@ -94,6 +95,8 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
         <p className="public-data-note"><span/> Only information approved for public release is published here. Sitting dates, Assembly records and stakeholder updates appear after formal confirmation.</p>
       </section>
 
+      <PublicReportCentre />
+
       <section className="public-safety" id="safety">
         <div className="public-safety-icon"><LockKeyhole size={24}/></div>
         <div><div className="public-eyebrow">SAFETY & PRIVACY FIRST</div><h2>Children’s safety is not an afterthought.</h2><p>Share only information needed for participation. Contributions remain restricted to authorised reviewers until an approved, de-identified summary is published. Protection-related concerns are handled in a separate restricted review pathway and are never published. This platform is not an emergency response service. If someone is in immediate danger, contact a trusted adult or an appropriate local emergency service.</p><p className="public-safety-note">Before real-world onboarding, the Assembly must approve its safeguarding lead, referral directory, escalation timelines, privacy and retention schedule, and complaints pathway. Do not submit highly sensitive disclosures through the platform until those arrangements are formally in place.</p></div>
@@ -112,7 +115,7 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
     </main>
 
     <footer className="public-footer">
-      <div className="public-footer-main"><div className="public-brand footer-brand"><span className="public-brand-mark"><Landmark size={23}/></span><span className="public-brand-copy"><strong>MCCeAS</strong><small>SAUTI YETU</small></span></div><p>A digital platform for children's representation, participation and accountability.</p><div className="public-footer-links"><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('safety')}>Safety</button><button onClick={()=>go('privacy')}>Privacy information</button><button onClick={onEnterWorkspace}>Secure sign in</button></div></div>
+      <div className="public-footer-main"><div className="public-brand footer-brand"><span className="public-brand-mark"><Landmark size={23}/></span><span className="public-brand-copy"><strong>MCCeAS</strong><small>SAUTI YETU</small></span></div><p>A digital platform for children's representation, participation and accountability.</p><div className="public-footer-links"><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('annual-reports')}>Annual reports</button><button onClick={()=>go('safety')}>Safety</button><button onClick={()=>go('privacy')}>Privacy information</button><button onClick={onEnterWorkspace}>Secure sign in</button></div></div>
       <div className="public-footer-bottom"><span>© {new Date().getFullYear()} MCCeAS · Sauti Yetu</span><span>Mombasa County, Kenya</span></div>
       <div className="public-disclaimer"><Accessibility size={14}/> MCCeAS supports digital participation and Assembly workflows. It does not replace recognised Assembly structures or confer public authority on unverified accounts.</div>
     </footer>
