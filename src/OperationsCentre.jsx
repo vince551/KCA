@@ -1,5 +1,6 @@
-import React,{useEffect,useRef,useState} from "react";
-import AssemblyChamber3D from "./AssemblyChamber3D.jsx";
+import React,{Suspense,lazy,useEffect,useRef,useState} from "react";
+const LazyAssemblyChamber3D=lazy(()=>import("./AssemblyChamber3D.jsx"));
+function AssemblyChamber3D(props){return <Suspense fallback={<div className="panel chamber-loading">Loading interactive 3D Assembly chamber…</div>}><LazyAssemblyChamber3D {...props}/></Suspense>; }
 import {Activity,ArrowRight,MessageCircle,RefreshCw,Send,ShieldAlert,FileText,Download,Upload} from "lucide-react";
 const API=(import.meta.env.VITE_API_BASE_URL||"https://sauti-yetu-dev-api.onrender.com").replace(/\/$/,"");
 const label=s=>(s||"").replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
