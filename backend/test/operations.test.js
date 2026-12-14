@@ -1213,7 +1213,7 @@ test("child consultation response is stored privately and only once",async()=>{
  let saved=false;
  const direct=async(sql,params=[])=>{
   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
-  if(sql.includes("SELECT id,questions FROM consultations"))return {rows:[{id:consultationId,questions:[{prompt:"What should change?",type:"text",required:true,options:[]}]}]};
+  if(sql.includes("SELECT id,questions FROM consultations"))return {rowCount:1,rows:[{id:consultationId,questions:[{prompt:"What should change?",type:"text",required:true,options:[]}]}]};
   if(sql.includes("INSERT INTO consultation_submissions")){saved=true;assert.equal(params[1],userId);return {rows:[{id:"bf1e2d4c-5b6a-4789-8abc-1234567890ab",submitted_at:new Date().toISOString()}]};}
   if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
   throw Error("Unexpected response query "+sql);
