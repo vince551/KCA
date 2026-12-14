@@ -1476,10 +1476,22 @@ export function createOperationsRouter({ pool }) {
         return response.status(409).json({ error: "sitting_not_open_for_attendance" });
       }
       if(request.auth.role==="delegate") {
-        await client.query(
-          "INSERT INTO assembly_delegate_seats (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
+        const assignedSeat=await client.query(
+          "SELECT seat_number FROM assembly_delegate_seats WHERE user_id=$1",
           [request.auth.user_id]
         );
+        if(!assignedSeat.rowCount) {
+          await client.query("LOCK TABLE assembly_delegate_seats IN EXCLUSIVE MODE");
+          const capacity=await client.query("SELECT count(*)::int AS assigned FROM assembly_delegate_seats");
+          if(Number(capacity.rows[0]?.assigned||0)>=100) {
+            await client.query("ROLLBACK");
+            return response.status(409).json({error:"assembly_chamber_full"});
+          }
+          await client.query(
+            "INSERT INTO assembly_delegate_seats (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
+            [request.auth.user_id]
+          );
+        }
       }
       const result = await client.query(
         `INSERT INTO sitting_attendance (sitting_id,user_id,attendance_source)
