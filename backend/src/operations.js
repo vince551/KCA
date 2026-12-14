@@ -1441,7 +1441,8 @@ export function createOperationsRouter({ pool }) {
            sa.joined_at,sa.left_at,
            CASE WHEN u.role='delegate' THEN ads.seat_number ELSE NULL END AS seat_number,
            (active.id IS NOT NULL AND now() < active.speaking_started_at + (active.allocated_seconds * interval '1 second')) AS is_speaking,
-           CASE WHEN active.id IS NOT NULL THEN GREATEST(0,CEIL(active.allocated_seconds-EXTRACT(EPOCH FROM (now()-active.speaking_started_at))))::int ELSE NULL END AS seconds_remaining
+           CASE WHEN active.id IS NOT NULL THEN GREATEST(0,CEIL(active.allocated_seconds-EXTRACT(EPOCH FROM (now()-active.speaking_started_at))))::int ELSE NULL END AS seconds_remaining,
+           CASE WHEN active.id IS NOT NULL THEN 'active' WHEN floor_request.status='pending' THEN 'requested' WHEN floor_request.status='approved' THEN 'recognised' ELSE 'idle' END AS microphone_status
          FROM sitting_attendance sa
          JOIN users u ON u.id=sa.user_id
          LEFT JOIN assembly_delegate_seats ads ON ads.user_id=sa.user_id
@@ -1453,6 +1454,14 @@ export function createOperationsRouter({ pool }) {
              AND dr.speaking_started_at IS NOT NULL AND dr.speaking_ended_at IS NULL
            ORDER BY dr.speaking_started_at DESC LIMIT 1
          ) active ON true
+         LEFT JOIN LATERAL (
+           SELECT dr.status
+           FROM debate_requests dr JOIN motions fm ON fm.id=dr.motion_id
+           WHERE fm.sitting_id=sa.sitting_id AND dr.speaker_id=sa.user_id
+             AND (dr.status='pending' OR (dr.status='approved' AND dr.speaking_ended_at IS NULL))
+           ORDER BY CASE WHEN dr.speaking_started_at IS NOT NULL AND dr.speaking_ended_at IS NULL THEN 0 WHEN dr.status='pending' THEN 1 ELSE 2 END,dr.requested_at DESC
+           LIMIT 1
+         ) floor_request ON true
          WHERE sa.sitting_id=$1
          ORDER BY ads.seat_number NULLS LAST,sa.joined_at ASC,sa.user_id ASC`,
         [params.data.sittingId, manager, request.auth.user_id]
@@ -1462,6 +1471,57 @@ export function createOperationsRouter({ pool }) {
     } catch {
       return response.status(503).json({ error: "attendance_unavailable" });
     }
+  });
+
+  router.get("/sittings/:sittingId/floor-status", async (request,response) => {
+    if (!allowed(request,response,"attendance:read_own")) return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_sitting_id"});
+    try{
+      await expireOverdueSpeakingTurns(pool,params.data.sittingId);
+      const manager=hasPermission(request.auth.role,"attendance:manage")||request.auth.role==="speaker";
+      const active=await pool.query(
+        `SELECT m.id,m.title,m.vote_opened_at,
+          (SELECT count(*)::int FROM sitting_attendance sa WHERE sa.sitting_id=m.sitting_id AND sa.left_at IS NULL AND EXISTS(SELECT 1 FROM users u WHERE u.id=sa.user_id AND u.role IN ('delegate','speaker'))) AS eligible_count,
+          (SELECT count(*)::int FROM votes v WHERE v.motion_id=m.id) AS votes_cast,
+          (SELECT count(*)::int FROM votes v WHERE v.motion_id=m.id AND v.choice='yes') AS yes_count,
+          (SELECT count(*)::int FROM votes v WHERE v.motion_id=m.id AND v.choice='no') AS no_count,
+          (SELECT count(*)::int FROM votes v WHERE v.motion_id=m.id AND v.choice='abstain') AS abstain_count
+         FROM motions m
+         WHERE m.sitting_id=$1 AND m.vote_opened_at IS NOT NULL AND m.vote_closed_at IS NULL
+         ORDER BY m.vote_opened_at DESC LIMIT 1`,
+        [params.data.sittingId]
+      );
+      const division=active.rows[0]||null;
+      let seatStatuses=[];
+      if(manager&&division){
+        const seats=await pool.query(
+          `SELECT ads.seat_number,
+             EXISTS(SELECT 1 FROM votes v WHERE v.motion_id=$2 AND v.user_id=sa.user_id) AS has_voted
+           FROM sitting_attendance sa
+           JOIN users u ON u.id=sa.user_id AND u.role IN ('delegate','speaker')
+           JOIN assembly_delegate_seats ads ON ads.user_id=sa.user_id
+           WHERE sa.sitting_id=$1 AND sa.left_at IS NULL
+           ORDER BY ads.seat_number`,
+          [params.data.sittingId,division.id]
+        );
+        seatStatuses=seats.rows.map(row=>({seatNumber:Number(row.seat_number),hasVoted:row.has_voted}));
+      }
+      let ownHasVoted=false;
+      if(division){
+        const own=await pool.query("SELECT 1 FROM votes WHERE motion_id=$1 AND user_id=$2",[division.id,request.auth.user_id]);
+        ownHasVoted=own.rowCount>0;
+      }
+      return response.json({
+        division:division?{
+          motionId:division.id,title:division.title,openedAt:division.vote_opened_at,
+          eligibleCount:Number(division.eligible_count||0),votesCast:Number(division.votes_cast||0),
+          yesCount:Number(division.yes_count||0),noCount:Number(division.no_count||0),
+          abstainCount:Number(division.abstain_count||0),ownHasVoted
+        }:null,
+        seatStatuses
+      });
+    }catch{return response.status(503).json({error:"floor_status_unavailable"});}
   });
 
   router.post("/sittings/:sittingId/attendance", async (request, response) => {
