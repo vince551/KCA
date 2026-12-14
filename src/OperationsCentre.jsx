@@ -24,7 +24,7 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
  const [sitting,setSitting]=useState({title:"",scheduledAt:"",venue:""}),[motion,setMotion]=useState({sittingId:"",title:"",description:"",committee:""});
  const [updates,setUpdates]=useState({});
  const can= p=>({child:["public_child","delegate","speaker"].includes(role),clerk:role==="clerk",secretariat:role==="secretariat",coordinator:role==="coordinator",stakeholder:role==="stakeholder",speaker:role==="speaker"})[p];
- const call=async(path,opts={})=>{const r=await fetch(API+"/auth/operations"+path,{credentials:"include",...opts,headers:{"content-type":"application/json",...(opts.method&&opts.method!=="GET"?{"x-csrf-token":csrfToken}:{}),...(opts.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||"Request failed");return d;};
+ const call=async(path,opts={})=>{const r=await fetch(API+"/auth/operations"+path,{credentials:"include",...opts,headers:{"content-type":"application/json",...(opts.method&&opts.method!=="GET"?{"x-csrf-token":csrfToken}:{}),...(opts.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error==="assembly_chamber_full"?"The Assembly chamber has reached its 100-delegate capacity. Please contact the Clerk for assistance.":d.error||"Request failed");return d;};
  const load=async()=>{setLoading(true);setError("");try{
   if(section==="Voices & Feedback"){const d=await call("/voices");setItems(d.voices||[]);
    if(role==="clerk"){const [m,r,st]=await Promise.all([call("/motions"),call("/resolutions"),call("/stakeholders")]);setMotions(m.motions||[]);setResolutions(r.resolutions||[]);setStakeholders(st.stakeholders||[]);}}
