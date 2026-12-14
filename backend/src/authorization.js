@@ -3,12 +3,12 @@ const ROLE_PERMISSIONS = Object.freeze({
     "workspace:read", "forums:read", "proposals:read", "proposals:create",
     "profile:read_own", "documents:read"
   ],
-  delegate: ["notifications:read_own", 
+  delegate: ["notifications:read_own", "consultations:respond", 
     "workspace:read", "forums:read", "proposals:read", "proposals:create",
     "profile:read_own", "assembly:read", "motions:read", "members:read",
     "attendance:read_own", "debates:request", "motions:amend", "votes:cast", "records:read", "documents:read", "committees:read_own", "committees:report"
   ],
-  speaker: ["notifications:read_own", 
+  speaker: ["notifications:read_own", "consultations:respond", 
     "workspace:read", "forums:read", "proposals:read", "proposals:create",
     "profile:read_own", "assembly:read", "motions:read", "members:read",
     "attendance:read_own", "debates:request", "motions:amend", "votes:cast", "records:read", "documents:read", "committees:read_own", "committees:report",
