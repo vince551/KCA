@@ -182,3 +182,22 @@
 
 .public-participation-filter input{width:min(100%,420px);padding:10px 12px;border:1px solid #dce4ed;border-radius:5px;background:#fff;color:#36516e;font:11px Arial,sans-serif}
 @media(max-width:760px){.public-participation-filter input{width:100%}}
+
+/* Public consultation opportunities */
+.public-consultations{margin-top:22px;padding:24px;border:1px solid #e3eaf2;border-radius:9px;background:#fff}
+.public-consultations-heading{display:flex;align-items:end;justify-content:space-between;gap:18px;margin-bottom:18px}
+.public-consultations-heading h3{margin:8px 0;color:#173961;font:800 21px Manrope}
+.public-consultations-heading p{margin:0;color:#78899d;font:11px/1.7 Arial,sans-serif}
+.public-consultation-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.public-consultation-card{padding:19px;border:1px solid #e3eaf2;border-radius:8px;background:#fbfcfe}
+.public-consultation-meta{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.public-consultation-meta span{color:#54769c;font:800 9px Arial,sans-serif;text-transform:uppercase;letter-spacing:.06em}
+.public-consultation-meta b{padding:5px 8px;border-radius:20px;background:#e5f5ec;color:#24734a;font:800 8px Arial,sans-serif;letter-spacing:.06em}
+.public-consultation-card h4{margin:13px 0 7px;color:#23466e;font:800 15px/1.45 Manrope}
+.public-consultation-card>p{margin:0;color:#71839a;font:11px/1.75 Arial,sans-serif}
+.public-consultation-details{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px;color:#71839a;font:10px Arial,sans-serif}
+.public-consultation-actions{display:flex;align-items:center;gap:15px;flex-wrap:wrap;margin-top:16px}
+.public-consultation-actions .public-button{padding:9px 12px;font-size:10px}
+.public-consultation-privacy{display:flex;align-items:flex-start;gap:8px;margin:17px 0 0;color:#74869b;font:10px/1.7 Arial,sans-serif}
+.public-consultation-privacy svg{flex-shrink:0;color:#347d61}
+@media(max-width:760px){.public-consultations{padding:17px}.public-consultations-heading{display:block}.public-consultation-grid{grid-template-columns:1fr}.public-consultation-actions{align-items:stretch;flex-direction:column}.public-consultation-actions .public-button{width:100%}}
