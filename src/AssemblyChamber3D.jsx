@@ -63,7 +63,7 @@ function ChamberScene({seats,selected,onSelect,view}){
   <mesh position={[0,.02,-1.5]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[1.7,12]}/><meshStandardMaterial color="#b58c4b" transparent opacity={.14}/></mesh>
   {[-1,1].map(side=><group key={"gallery-"+side}>
    <mesh position={[side*10.85,1.18,0]}><boxGeometry args={[2.15,.28,12.2]}/><meshStandardMaterial color="#24445d" metalness={.35} roughness={.4}/></mesh>
-   {Array.from({length:8},(_,i)=><group key={i} position={[side*10.85,1.34,-5+i*1.42]} rotation={[0,side*Math.PI/2,0]}>
+   {Array.from({length:8},(_,i)=><group key={i} position={[side*10.85,1.34,-5+i*1.42]} rotation={[0,-side*Math.PI/2,0]}>
     <mesh position={[0,.35,-.12]}><boxGeometry args={[.52,.68,.12]}/><meshStandardMaterial color="#647f91" roughness={.42}/></mesh>
     <mesh position={[0,.12,.08]}><boxGeometry args={[.52,.12,.48]}/><meshStandardMaterial color="#8299a7" roughness={.42}/></mesh>
    </group>)}
