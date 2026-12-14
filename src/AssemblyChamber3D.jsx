@@ -28,7 +28,7 @@ function Seat({seat,selected,onSelect}){
 }
 function ChamberScene({seats,selected,onSelect,view}){
  const top=view==="top";
- return <Canvas shadows dpr={[1,1.7]} camera={{position:top?[0,25,.1]:[0,17,22],fov:42}} gl={{antialias:true,alpha:false}}>
+ return <Canvas fallback={<div className="kca-chamber3d-fallback"><strong>3D view is unavailable on this device.</strong><span>Showing the live 60-seat chamber layout instead.</span><div className="kca-fallback-seats">{ROWS.map((count,row)=><div key={row}>{seats.filter(seat=>seat.row===row).map(seat=><i key={seat.seatNumber} className={seat.member?.is_speaking?"speaking":seat.member?"occupied":""} title={"Seat "+seat.seatNumber}/>)}</div>)}</div></div>} shadows dpr={[1,1.7]} camera={{position:top?[0,25,.1]:[0,17,22],fov:42}} gl={{antialias:true,alpha:false}}>
   <color attach="background" args={["#091b2d"]}/>
   <fog attach="fog" args={["#091b2d",24,48]}/>
   <ambientLight intensity={.75}/>
