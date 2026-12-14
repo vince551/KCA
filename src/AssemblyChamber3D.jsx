@@ -42,7 +42,7 @@ function ChamberScene({seats,selected,onSelect,view}){
   <Text position={[0,2.65,-11.82]} fontSize={.43} color="#f1d99d" anchorX="center">KENYA CHILDREN'S ASSEMBLY</Text>
   <Text position={[0,2.05,-11.82]} fontSize={.19} color="#c0d3e4" anchorX="center">SAUTI YETU · YOUR VOICE MATTERS</Text>
   {[-1,1].map(side=><group key={side} position={[side*12.1,0,-2]}>
-   <mesh position={[0,2.2,0]}><boxGeometry args={[.22,4.4,17]}/><meshStandardMaterial color="#a9d9ec" transparent opacity:.22 metalness={.5} roughness={.15}/></mesh>
+   <mesh position={[0,2.2,0]}><boxGeometry args={[.22,4.4,17]}/><meshStandardMaterial color="#a9d9ec" transparent opacity={.22} metalness={.5} roughness={.15}/></mesh>
    {[ -5,-2,1,4].map(z=><mesh key={z} position={[0,2.2,z]}><boxGeometry args={[.07,4.4,.07]}/><meshStandardMaterial color="#c9eafa" metalness={.65} roughness={.2}/></mesh>)}
    <mesh position={[0,4.45,0]}><boxGeometry args={[.42,.18,17.3]}/><meshStandardMaterial color={gold} metalness={.7} roughness={.3}/></mesh>
   </group>)}
@@ -53,7 +53,7 @@ function ChamberScene({seats,selected,onSelect,view}){
   <Text position={[0,1.62,-9.18]} fontSize={.28} color="#f1d99d" anchorX="center">THE SPEAKER</Text>
   <mesh position={[3.15,.52,-8.4]} castShadow><boxGeometry args={[1.65,.72,1.2]}/><meshStandardMaterial color="#284967" metalness={.4} roughness={.35}/></mesh>
   <Text position={[3.15,1.02,-8.35]} fontSize={.15} color="#d9e8f5" anchorX="center">CLERK</Text>
-  <mesh position={[0,.02,-1.5]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[1.7,12]}/><meshStandardMaterial color="#b58c4b" transparent opacity:.14/></mesh>
+  <mesh position={[0,.02,-1.5]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[1.7,12]}/><meshStandardMaterial color="#b58c4b" transparent opacity={.14}/></mesh>
   {seats.map(seat=><Seat key={seat.seatNumber} seat={seat} selected={selected===seat.seatNumber} onSelect={onSelect}/>)}
   <ContactShadows position={[0,-.09,0]} opacity={.35} scale={34} blur={2.4} far={12}/>
   <Suspense fallback={null}><Environment preset="city"/></Suspense>
