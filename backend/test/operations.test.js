@@ -1338,10 +1338,20 @@ test("Speaker approval digitally signs submitted minutes and records the signer"
 });
 
 test("Speaker must provide a reason when returning minutes for correction",async()=>{
+ const statements=[];
  const pool=poolFor("speaker");
+ pool.connect=async()=>({async query(sql){
+  statements.push(sql);
+  if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rows:[]};
+  if(sql.includes("SELECT id,revision,status FROM sitting_minutes"))return {rowCount:1,rows:[{id:minutesId,revision:2,status:"submitted"}]};
+  if(sql.includes("UPDATE sitting_minutes SET status='changes_requested'"))return {rowCount:1,rows:[{id:minutesId,revision:2,status:"changes_requested",review_note:"Fix attendance details."}]};
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  throw Error("Unexpected minutes review query "+sql);
+ },release(){}});
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const res=await fetch(base+"/auth/operations/sittings/"+minutesSittingId+"/minutes/review",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({decision:"request_changes",note:"Fix attendance details."})});
-  assert.equal(res.status,200);
+  assert.equal(res.status,200);assert.equal((await res.json()).minutes.status,"changes_requested");
+  assert.deepEqual(statements.filter(x=>["BEGIN","COMMIT","ROLLBACK"].includes(x)),["BEGIN","COMMIT"]);
  });
 });
 
