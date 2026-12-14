@@ -8,6 +8,8 @@ import './public-landing.css';
 import PublicReportCentre from './PublicReportCentre.jsx';
 import PublicResolutionsRegister from './PublicResolutionsRegister.jsx';
 import PublicParticipationPortal from './PublicParticipationPortal.jsx';
+import PublicLiveAssembly from './PublicLiveAssembly.jsx';
+import './public-live-assembly.css';
 
 const API_BASE=(import.meta.env.VITE_API_BASE_URL||'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/,'');
 
@@ -36,7 +38,7 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
       </a>
       <button className="public-menu-toggle" onClick={()=>setMenuOpen(!menuOpen)} aria-label={menuOpen?'Close menu':'Open menu'} aria-expanded={menuOpen} aria-controls="public-navigation">{menuOpen?<X/>:<Menu/>}</button>
       <nav id="public-navigation" className={menuOpen?'public-nav open':'public-nav'} aria-label="Main navigation">
-        <button onClick={()=>go('home')}>Home</button><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('participate')}>Participation</button><button onClick={()=>go('updates')}>Updates</button><button onClick={()=>go('resolutions')}>Resolutions</button><button onClick={()=>go('annual-reports')}>Annual reports</button><button onClick={()=>go('safety')}>Safety</button>
+        <button onClick={()=>go('home')}>Home</button><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('participate')}>Participation</button><button onClick={()=>go('live-assembly')}>Live Assembly</button><button onClick={()=>go('updates')}>Updates</button><button onClick={()=>go('resolutions')}>Resolutions</button><button onClick={()=>go('annual-reports')}>Annual reports</button><button onClick={()=>go('safety')}>Safety</button>
         <button className="public-nav-login" onClick={()=>{closeMenu();onEnterWorkspace();}}>Secure sign in <ArrowRight size={15}/></button>
       </nav>
     </header>
@@ -74,6 +76,8 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
       </section>
 
       <PublicParticipationPortal agenda={publicInfo.agenda} sittings={publicInfo.sittings} consultations={publicInfo.consultations} loading={infoLoading} error={infoError} onRegister={onRegister} onSignIn={onEnterWorkspace} />
+
+      <PublicLiveAssembly />
 
       <section className="public-updates" id="updates">
         <div className="public-section-heading"><div><div className="public-eyebrow">STAY INFORMED</div><h2>Assembly information & updates</h2></div><span className="public-info-label">PUBLIC INFORMATION</span></div>
