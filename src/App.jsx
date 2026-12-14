@@ -22,7 +22,7 @@ const roleHome = { public_child: 'My Consultations', delegate: 'Assembly Operati
 const navGroups = [
   { label: 'ASSEMBLY OPERATIONS', items: [
     ['Voices & Feedback', MessageCircle, 'proposals:read'],
-    ['My Consultations', MessageCircle, 'proposals:read'],
+    ['My Consultations', MessageCircle, 'consultations:respond'],
     ['Consultation Management', ClipboardList, 'consultations:manage'],
     ['Voice Review & Fast-Track', Flag, 'concerns:triage'],
     ['Safeguarding Referrals', ShieldCheck, 'safeguarding:refer'],
