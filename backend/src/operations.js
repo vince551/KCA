@@ -2307,7 +2307,7 @@ export function createOperationsRouter({ pool }) {
   });
 
   router.post("/consultations/:consultationId/responses", async (request,response) => {
-    if (!allowed(request,response,"proposals:create")) return;
+    if (!allowed(request,response,"consultations:respond")) return;
     const params=z.object({consultationId:uuid}).safeParse(request.params);
     if(!params.success)return response.status(400).json({error:"invalid_consultation_id"});
     const body=z.object({answers:z.array(z.object({questionIndex:z.number().int().min(0).max(9),answer:z.string().trim().max(3000)}).strict()).min(1).max(10)}).strict().safeParse(request.body);
