@@ -7,6 +7,7 @@ import {
 import './public-landing.css';
 import PublicReportCentre from './PublicReportCentre.jsx';
 import PublicResolutionsRegister from './PublicResolutionsRegister.jsx';
+import PublicParticipationPortal from './PublicParticipationPortal.jsx';
 
 const API_BASE=(import.meta.env.VITE_API_BASE_URL||'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/,'');
 
@@ -35,7 +36,7 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
       </a>
       <button className="public-menu-toggle" onClick={()=>setMenuOpen(!menuOpen)} aria-label={menuOpen?'Close menu':'Open menu'} aria-expanded={menuOpen} aria-controls="public-navigation">{menuOpen?<X/>:<Menu/>}</button>
       <nav id="public-navigation" className={menuOpen?'public-nav open':'public-nav'} aria-label="Main navigation">
-        <button onClick={()=>go('home')}>Home</button><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('updates')}>Updates</button><button onClick={()=>go('resolutions')}>Resolutions</button><button onClick={()=>go('annual-reports')}>Annual reports</button><button onClick={()=>go('safety')}>Safety</button>
+        <button onClick={()=>go('home')}>Home</button><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('participate')}>Participation</button><button onClick={()=>go('updates')}>Updates</button><button onClick={()=>go('resolutions')}>Resolutions</button><button onClick={()=>go('annual-reports')}>Annual reports</button><button onClick={()=>go('safety')}>Safety</button>
         <button className="public-nav-login" onClick={()=>{closeMenu();onEnterWorkspace();}}>Secure sign in <ArrowRight size={15}/></button>
       </nav>
     </header>
@@ -72,11 +73,7 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
         <div className="public-pillar-grid">{pillars.map(item=><article className="public-pillar-card" key={item.number}><div className="public-pillar-top"><span>{item.number}</span><item.icon size={23}/></div><h3>{item.title}</h3><p>{item.text}</p><button onClick={item.number==='01'?onEnterWorkspace:()=>go(item.number==='02'?'participate':'updates')}>{item.link}<ArrowRight size={15}/></button></article>)}</div>
       </section>
 
-      <section className="public-participate" id="participate">
-        <div className="public-participate-icon"><MessageCircle size={26}/></div>
-        <div><div className="public-eyebrow">YOUR VOICE BELONGS HERE</div><h2>Have an idea about your community?</h2><p>Explore participation opportunities and learn how to contribute safely. Public contributions do not automatically become Assembly motions or official decisions.</p></div>
-        <button className="public-button light" onClick={onRegister}>Explore participation <ArrowRight size={16}/></button>
-      </section>
+      <PublicParticipationPortal agenda={publicInfo.agenda} sittings={publicInfo.sittings} loading={infoLoading} error={infoError} onRegister={onRegister} onSignIn={onEnterWorkspace} />
 
       <section className="public-updates" id="updates">
         <div className="public-section-heading"><div><div className="public-eyebrow">STAY INFORMED</div><h2>Assembly information & updates</h2></div><span className="public-info-label">PUBLIC INFORMATION</span></div>
