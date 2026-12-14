@@ -134,6 +134,82 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
   });
 
 
+  // Read-only public Assembly feed. It exposes aggregate activity only; delegate identities and individual ballots stay private.
+  app.get("/public/live-assembly", async (_request,response) => {
+    if (!pool) return response.status(503).json({error:"live_assembly_unavailable"});
+    try {
+      const sittingResult=await pool.query(
+        `SELECT id,title,session_number,scheduled_at,venue,status
+         FROM sittings
+         WHERE status IN ('published','in_progress','concluded')
+           AND (status<>'concluded' OR scheduled_at>=now()-interval '30 days')
+         ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'published' THEN 1 ELSE 2 END,
+                  CASE WHEN status='published' THEN scheduled_at END ASC,
+                  CASE WHEN status<>'published' THEN scheduled_at END DESC
+         LIMIT 1`
+      );
+      const sitting=sittingResult.rows[0]||null;
+      if(!sitting)return response.json({sitting:null,agenda:[],floor:null,divisions:[],proceedings:[],minutes:null,attendanceCount:0});
+      const [agendaResult,floorResult,divisionResult,proceedingsResult,minutesResult,attendanceResult]=await Promise.all([
+        pool.query(
+          `SELECT id,item_number,title,estimated_minutes,linked_motion_id
+           FROM agenda_items WHERE sitting_id=$1 AND status='published'
+           ORDER BY item_number`,[sitting.id]
+        ),
+        pool.query(
+          `SELECT m.title AS motion_title,
+             GREATEST(0,CEIL(dr.allocated_seconds-EXTRACT(EPOCH FROM (now()-dr.speaking_started_at))))::int AS seconds_remaining
+           FROM debate_requests dr JOIN motions m ON m.id=dr.motion_id
+           WHERE m.sitting_id=$1 AND dr.speaking_started_at IS NOT NULL
+             AND dr.speaking_ended_at IS NULL
+             AND now()<dr.speaking_started_at+(dr.allocated_seconds*interval '1 second')
+           ORDER BY dr.speaking_started_at DESC LIMIT 1`,[sitting.id]
+        ),
+        pool.query(
+          `SELECT m.id,m.title,m.vote_closed_at,
+             count(v.id)::int AS votes_cast,
+             count(v.id) FILTER (WHERE v.choice='yes')::int AS yes_count,
+             count(v.id) FILTER (WHERE v.choice='no')::int AS no_count,
+             count(v.id) FILTER (WHERE v.choice='abstain')::int AS abstain_count
+           FROM motions m JOIN votes v ON v.motion_id=m.id
+           WHERE m.sitting_id=$1 AND m.vote_closed_at IS NOT NULL
+           GROUP BY m.id ORDER BY m.vote_closed_at DESC LIMIT 5`,[sitting.id]
+        ),
+        pool.query(
+          `SELECT p.id,p.entry_type,p.content,p.created_at,m.title AS motion_title
+           FROM assembly_proceedings p
+           LEFT JOIN motions m ON m.id=p.motion_id
+           WHERE p.sitting_id=$1 AND p.status='published'
+           ORDER BY p.created_at DESC LIMIT 20`,[sitting.id]
+        ),
+        pool.query(
+          `SELECT minutes_text,signer_name,signed_at,published_at
+           FROM sitting_minutes WHERE sitting_id=$1 AND status='published' LIMIT 1`,[sitting.id]
+        ),
+        pool.query(
+          `SELECT count(DISTINCT sa.user_id)::int AS count
+           FROM sitting_attendance sa JOIN users u ON u.id=sa.user_id
+           WHERE sa.sitting_id=$1 AND sa.left_at IS NULL AND u.role IN ('delegate','speaker')`,[sitting.id]
+        )
+      ]);
+      const floor=floorResult.rows[0]||null;
+      return response.json({
+        sitting,
+        agenda:agendaResult.rows,
+        floor:floor?{motionTitle:floor.motion_title,secondsRemaining:Number(floor.seconds_remaining)}:null,
+        divisions:divisionResult.rows.map(item=>({
+          motionTitle:item.title,votesCast:Number(item.votes_cast),yesCount:Number(item.yes_count),
+          noCount:Number(item.no_count),abstainCount:Number(item.abstain_count),closedAt:item.vote_closed_at
+        })),
+        proceedings:proceedingsResult.rows,
+        minutes:minutesResult.rows[0]||null,
+        attendanceCount:Number(attendanceResult.rows[0]?.count||0)
+      });
+    } catch {
+      return response.status(503).json({error:"live_assembly_unavailable"});
+    }
+  });
+
   app.get("/public/consultations", async (_request,response) => {
     if(!pool)return response.status(503).json({error:"consultations_unavailable"});
     try{
