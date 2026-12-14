@@ -3,7 +3,7 @@ import {Canvas} from "@react-three/fiber";
 import {OrbitControls,Text,ContactShadows,Environment} from "@react-three/drei";
 import "./AssemblyChamber3D.css";
 
-const ROWS=[6,8,10,12,12,12];
+const ROWS=[8,10,12,14,16,18,22];
 const formatTime=value=>{const seconds=Math.max(0,Number(value)||0);return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");};
 const gold="#d9b56d",navy="#102b4d";
 
@@ -20,15 +20,20 @@ function Seat({seat,selected,onSelect}){
   <mesh position={[-.34,.29,.05]} castShadow><boxGeometry args={[.09,.38,.48]}/><meshStandardMaterial color="#c2a267" metalness={.55} roughness={.38}/></mesh>
   <mesh position={[.34,.29,.05]} castShadow><boxGeometry args={[.09,.38,.48]}/><meshStandardMaterial color="#c2a267" metalness={.55} roughness={.38}/></mesh>
   <mesh position={[0,.025,.04]} receiveShadow><boxGeometry args={[.8,.06,.78]}/><meshStandardMaterial color="#102b43" roughness={.7}/></mesh>
+  <mesh position={[0,.55,-.72]} castShadow><boxGeometry args={[1.05,.09,.62]}/><meshStandardMaterial color="#17334b" metalness={.42} roughness={.3}/></mesh>
+  <mesh position={[0,.31,-.72]}><boxGeometry args={[.08,.42,.08]}/><meshStandardMaterial color="#b99a60" metalness={.65} roughness={.3}/></mesh>
+  <mesh position={[0,.72,-.92]}><cylinderGeometry args={[.018,.025,.34,8]}/><meshStandardMaterial color="#b9c9d6" metalness={.8} roughness={.22}/></mesh>
+  <mesh position={[0,.89,-.92]}><sphereGeometry args={[.045,10,8]}/><meshStandardMaterial color="#d9b56d" emissive="#6d4b18" emissiveIntensity={.4}/></mesh>
+  <Text position={[0,.67,-1.05]} fontSize={.075} color="#f0d89d" anchorX="center">DELEGATE</Text>
   <mesh position={[0,1.02,-.115]}><sphereGeometry args={[.055,12,10]}/><meshStandardMaterial color={speaking?"#8affc2":occupied?"#d9b56d":"#6d91aa"} emissive={speaking?"#22e889":"#000000"} emissiveIntensity={speaking?2:0}/></mesh>
   {selected&&<mesh position={[0,.03,.05]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[.48,.58,32]}/><meshBasicMaterial color="#ffffff" transparent opacity={.9}/></mesh>}
-  <Text position={[0,.78,.015]} fontSize={.13} color="#f4f8fc" anchorX="center" anchorY="middle">{String(seat.seatNumber).padStart(2,"0")}</Text>
+  <Text position={[0,.78,.015]} fontSize={.11} color="#f4f8fc" anchorX="center" anchorY="middle">{String(seat.seatNumber).padStart(2,"0")}</Text>
   {speaking&&<Text position={[0,1.28,0]} fontSize={.16} color="#9affc8" outlineWidth={.012} outlineColor="#063d2b" anchorX="center">{formatTime(member.seconds_remaining)}</Text>}
  </group>;
 }
 function ChamberScene({seats,selected,onSelect,view}){
  const top=view==="top";
- return <Canvas fallback={<div className="kca-chamber3d-fallback"><strong>3D view is unavailable on this device.</strong><span>Showing the live 60-seat chamber layout instead.</span><div className="kca-fallback-seats">{ROWS.map((count,row)=><div key={row}>{seats.filter(seat=>seat.row===row).map(seat=><i key={seat.seatNumber} className={seat.member?.is_speaking?"speaking":seat.member?"occupied":""} title={"Seat "+seat.seatNumber}/>)}</div>)}</div></div>} shadows dpr={[1,1.7]} camera={{position:top?[0,25,.1]:[0,17,22],fov:42}} gl={{antialias:true,alpha:false}}>
+ return <Canvas fallback={<div className="kca-chamber3d-fallback"><strong>3D view is unavailable on this device.</strong><span>Showing the live 100-seat chamber layout instead.</span><div className="kca-fallback-seats">{ROWS.map((count,row)=><div key={row}>{seats.filter(seat=>seat.row===row).map(seat=><i key={seat.seatNumber} className={seat.member?.is_speaking?"speaking":seat.member?"occupied":""} title={"Seat "+seat.seatNumber}/>)}</div>)}</div></div>} shadows dpr={[1,1.7]} camera={{position:top?[0,30,.1]:[0,19,25],fov:42}} gl={{antialias:true,alpha:false}}>
   <color attach="background" args={["#091b2d"]}/>
   <fog attach="fog" args={["#091b2d",24,48]}/>
   <ambientLight intensity={.75}/>
@@ -46,7 +51,7 @@ function ChamberScene({seats,selected,onSelect,view}){
    {[ -5,-2,1,4].map(z=><mesh key={z} position={[0,2.2,z]}><boxGeometry args={[.07,4.4,.07]}/><meshStandardMaterial color="#c9eafa" metalness={.65} roughness={.2}/></mesh>)}
    <mesh position={[0,4.45,0]}><boxGeometry args={[.42,.18,17.3]}/><meshStandardMaterial color={gold} metalness={.7} roughness={.3}/></mesh>
   </group>)}
-  {[-8,-4,0,4,8].map(x=><mesh key={x} position={[x,6,-1]}><boxGeometry args={[.07,.08,19]}/><meshStandardMaterial color="#c5a96e" emissive="#c5a96e" emissiveIntensity={.35}/></mesh>)}
+  {[-8,-4,0,4,8].map(x=><mesh key={x} position={[x,6,1]}><boxGeometry args={[.07,.08,25]}/><meshStandardMaterial color="#c5a96e" emissive="#c5a96e" emissiveIntensity={.35}/></mesh>)}
   <mesh position={[0,.2,-8.4]} castShadow><boxGeometry args={[7,.4,3.2]}/><meshStandardMaterial color="#72552d" metalness={.42} roughness={.34}/></mesh>
   <mesh position={[0,.48,-8.4]} castShadow><boxGeometry args={[6.6,.18,2.9]}/><meshStandardMaterial color="#d1ad67" metalness={.55} roughness={.3}/></mesh>
   <mesh position={[0,1.02,-9.2]} castShadow><boxGeometry args={[3.2,1.05,1.05]}/><meshStandardMaterial color="#193a58" metalness={.3} roughness={.3}/></mesh>
@@ -54,10 +59,10 @@ function ChamberScene({seats,selected,onSelect,view}){
   <mesh position={[3.15,.52,-8.4]} castShadow><boxGeometry args={[1.65,.72,1.2]}/><meshStandardMaterial color="#284967" metalness={.4} roughness={.35}/></mesh>
   <Text position={[3.15,1.02,-8.35]} fontSize={.15} color="#d9e8f5" anchorX="center">CLERK</Text>
   <mesh position={[0,.02,-1.5]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[1.7,12]}/><meshStandardMaterial color="#b58c4b" transparent opacity={.14}/></mesh>
-  {seats.map(seat=><Seat key={seat.seatNumber} seat={seat} selected={selected===seat.seatNumber} onSelect={onSelect}/>)}
+  {[-1,1].map(side=><group key={"gallery-"+side}>\n   <mesh position={[side*10.85,1.18,0]}><boxGeometry args={[2.15,.28,12.2]}/><meshStandardMaterial color="#24445d" metalness={.35} roughness={.4}/></mesh>\n   {Array.from({length:8},(_,i)=><group key={i} position={[side*10.85,1.34,-5+i*1.42]} rotation={[0,side*Math.PI/2,0]}>\n    <mesh position={[0,.35,-.12]}><boxGeometry args={[.52,.68,.12]}/><meshStandardMaterial color="#647f91" roughness={.42}/></mesh>\n    <mesh position={[0,.12,.08]}><boxGeometry args={[.52,.12,.48]}/><meshStandardMaterial color="#8299a7" roughness={.42}/></mesh>\n   </group>)}\n   <Text position={[side*10.85,1.85,0]} rotation={[0,side*Math.PI/2,0]} fontSize={.22} color="#d9e8f5" anchorX="center">PUBLIC GALLERY</Text>\n   <mesh position={[side*10.85,1.65,6.05]}><boxGeometry args={[2.15,.08,.08]}/><meshStandardMaterial color={gold} metalness={.7}/></mesh>\n  </group>)}\n  {seats.map(seat=><Seat key={seat.seatNumber} seat={seat} selected={selected===seat.seatNumber} onSelect={onSelect}/>)}
   <ContactShadows position={[0,-.09,0]} opacity={.35} scale={34} blur={2.4} far={12}/>
   <Suspense fallback={null}><Environment preset="city"/></Suspense>
-  <OrbitControls makeDefault enablePan={false} minDistance={12} maxDistance={34} maxPolarAngle={Math.PI/2.05} minPolarAngle={.25} target={[0,1,-2]} enableDamping dampingFactor={.08}/>
+  <OrbitControls makeDefault enablePan={false} minDistance={12} maxDistance={40} maxPolarAngle={Math.PI/2.05} minPolarAngle={.25} target={[0,1,0]} enableDamping dampingFactor={.08}/>
  </Canvas>;
 }
 
@@ -75,14 +80,14 @@ export default function AssemblyChamber3D({attendance=[],preview=false,status="i
  },[attendance]);
  const checkedIn=(attendance||[]).filter(a=>a.seat_number),active=checkedIn.find(a=>a.is_speaking),selectedSeat=seats.find(s=>s.seatNumber===selected);
  return <section className="kca-chamber3d" aria-label="Interactive 3D KCA Assembly chamber">
-  <div className="kca-chamber3d-toolbar"><div><span className="kca-chamber3d-kicker">KCA · SAUTI YETU</span><h3>{preview?"The Assembly Chamber":"Live Assembly Chamber"}</h3><p>{preview?"A 60-seat parliamentary chamber · interactive 3D model":"Live seating connected to the official sitting register"}</p></div>
+  <div className="kca-chamber3d-toolbar"><div><span className="kca-chamber3d-kicker">KCA · SAUTI YETU</span><h3>{preview?"The Assembly Chamber":"Live Assembly Chamber"}</h3><p>{preview?"A 100-seat parliamentary chamber · interactive 3D model":"Live seating connected to the official sitting register"}</p></div>
    <div className="kca-chamber3d-views"><button type="button" className={view==="perspective"?"active":""} onClick={()=>setView("perspective")}>3D view</button><button type="button" className={view==="top"?"active":""} onClick={()=>setView("top")}>Top view</button></div>
   </div>
-  <div className="kca-chamber3d-status"><span><i className={preview?"preview":""}/>{preview?"PREVIEW":status==="in_progress"?"SITTING LIVE":String(status||"").replaceAll("_"," ").toUpperCase()}</span><b>{checkedIn.length} <small>/ 60 DELEGATES SEATED</small></b>{active?<strong className="kca-active-floor">● {active.full_name||"Delegate"} · {formatTime(active.seconds_remaining)} remaining</strong>:<strong className="kca-open-floor">Floor open · no active speaker</strong>}</div>
+  <div className="kca-chamber3d-status"><span><i className={preview?"preview":""}/>{preview?"PREVIEW":status==="in_progress"?"SITTING LIVE":String(status||"").replaceAll("_"," ").toUpperCase()}</span><b>{checkedIn.length} <small>/ 100 DELEGATES SEATED</small></b>{active?<strong className="kca-active-floor">● {active.full_name||"Delegate"} · {formatTime(active.seconds_remaining)} remaining</strong>:<strong className="kca-open-floor">Floor open · no active speaker</strong>}</div>
   <div className="kca-chamber3d-canvas"><ChamberScene seats={seats} selected={selected} onSelect={setSelected} view={view}/><div className="kca-chamber3d-hint">DRAG TO ROTATE · SCROLL TO ZOOM · SELECT A SEAT</div></div>
   <div className="kca-chamber3d-legend"><span><i className="vacant"/> Available seat</span><span><i className="occupied"/> Checked in</span><span><i className="speaking"/> Speaking</span><span><i className="own"/> Your seat</span></div>
   {selectedSeat&&<div className="kca-seat-detail"><div><b>Seat {String(selectedSeat.seatNumber).padStart(2,"0")}</b><span>{selectedSeat.member?(selectedSeat.member.full_name||"Delegate"):"Available seat"}</span></div><small>{selectedSeat.member?(selectedSeat.member.is_speaking?"Currently recognised by the Speaker":selectedSeat.member.is_own?"Your assigned seat":"Checked-in delegate"):"No delegate has checked in to this seat."}</small><button type="button" onClick={()=>setSelected(null)} aria-label="Close seat details">×</button></div>}
   {canCheckIn&&<div className="kca-chamber3d-checkin"><span>Your seat is assigned automatically when you check in.</span><button type="button" disabled={busy} onClick={onCheckIn}>{busy?"Checking in…":"Check in and take my seat"}</button></div>}
-  <div className="kca-chamber3d-foot">60 DELEGATE SEATS <span>•</span> SPEAKER’S DAIS <span>•</span> INTERACTIVE 3D PARLIAMENTARY FLOOR</div>
+  <div className="kca-chamber3d-foot">100 DELEGATE SEATS <span>•</span> PUBLIC GALLERY <span>•</span> SPEAKER’S DAIS</div>
  </section>;
 }
