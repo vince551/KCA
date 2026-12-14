@@ -56,3 +56,10 @@
 .kca-chamber3d-legend i.vacant{background:#173e5b;border-color:#6d91aa}
 @media(max-width:720px){.kca-chamber3d-canvas{height:470px}}
 @media(max-width:460px){.kca-chamber3d-canvas{height:390px}.kca-chamber3d-hint{font-size:7px;left:8px;right:8px;text-align:center}}
+
+.kca-chamber3d-fallback{height:100%;min-height:340px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:24px;color:#edf5ff;background:radial-gradient(ellipse at center,#1c3b58,#091b2d)}
+.kca-chamber3d-fallback strong{font:800 15px Manrope;color:#fff}.kca-chamber3d-fallback>span{font-size:10px;color:#a9bdd4}
+.kca-fallback-seats{display:flex;flex-direction:column;gap:8px;margin-top:14px;width:min(620px,100%)}
+.kca-fallback-seats>div{display:flex;justify-content:center;gap:7px}
+.kca-fallback-seats i{width:22px;height:20px;border:1px solid #6d91aa;border-radius:5px;background:#173e5b}
+.kca-fallback-seats i.occupied{background:#286b8e;border-color:#83c7df}.kca-fallback-seats i.speaking{background:#16a66a;border-color:#9affc8;box-shadow:0 0 9px #20bb75}
