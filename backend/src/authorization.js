@@ -12,12 +12,12 @@ const ROLE_PERMISSIONS = Object.freeze({
     "workspace:read", "forums:read", "proposals:read", "proposals:create",
     "profile:read_own", "assembly:read", "motions:read", "members:read",
     "attendance:read_own", "debates:request", "motions:amend", "votes:cast", "records:read", "documents:read", "committees:read_own", "committees:report",
-    "debates:manage", "sittings:preside", "motions:preside"
+    "debates:manage", "sittings:preside", "motions:preside", "minutes:read", "minutes:review"
   ],
   clerk: ["notifications:read_own", "gallery:manage", "consultations:manage", 
     "workspace:read", "assembly:read", "assembly:manage", "sittings:manage",
     "motions:read", "motions:manage", "members:read", "attendance:manage", "attendance:read_own", "committees:read_own", "committees:manage",
-    "records:read", "records:manage", "resolutions:manage", "assignments:manage", "stakeholder:updates:review", "documents:read", "documents:manage",
+    "records:read", "records:manage", "resolutions:manage", "assignments:manage", "stakeholder:updates:review", "documents:read", "documents:manage", "minutes:read", "minutes:manage",
     "forums:read", "proposals:read", "impact:read", "profile:read_own"],
   coordinator: ["notifications:read_own", "consultations:manage", 
     "workspace:read", "forums:read", "proposals:read", "children:review",
@@ -27,7 +27,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   admin: ["notifications:read_own", 
     "workspace:read", "accounts:manage", "roles:manage",
     "configuration:manage", "audit:read", "impact:read", "profile:read_own", "documents:read"],
-  secretariat: ["notifications:read_own", "workspace:read", "assembly:read", "gallery:manage", "impact:read", "profile:read_own", "documents:read"]
+  secretariat: ["notifications:read_own", "workspace:read", "assembly:read", "gallery:manage", "minutes:read", "impact:read", "profile:read_own", "documents:read"]
 });
 
 export function getPermissions(role) {
