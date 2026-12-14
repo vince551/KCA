@@ -40,16 +40,16 @@ function ChamberScene({seats,selected,onSelect,view}){
   <directionalLight position={[-8,16,9]} intensity={2.1} castShadow shadow-mapSize-width={2048} shadow-mapSize-height={2048}/>
   <pointLight position={[0,8,-9]} color="#b6eaff" intensity={85} distance={22}/>
   <pointLight position={[0,5,5]} color="#d9b56d" intensity={35} distance={18}/>
-  <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.12,0]} receiveShadow><planeGeometry args={[34,34]}/><meshStandardMaterial color="#102b43" roughness={.48} metalness={.28}/></mesh>
-  <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.055,0]}><ringGeometry args={[8.9,9.05,96]}/><meshStandardMaterial color={gold} metalness={.7} roughness={.3}/></mesh>
+  <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.12,0]} receiveShadow><planeGeometry args={[40,40]}/><meshStandardMaterial color="#102b43" roughness={.48} metalness={.28}/></mesh>
+  <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.055,0]}><ringGeometry args={[11.2,11.35,96]}/><meshStandardMaterial color={gold} metalness={.7} roughness={.3}/></mesh>
   <mesh position={[0,2.1,-12.2]}><boxGeometry args={[25,4.2,.55]}/><meshStandardMaterial color="#163654" metalness={.28} roughness={.42}/></mesh>
   <mesh position={[0,2.2,-11.88]}><boxGeometry args={[15,.045,.035]}/><meshStandardMaterial color={gold} emissive={gold} emissiveIntensity={.35}/></mesh>
   <Text position={[0,2.65,-11.82]} fontSize={.43} color="#f1d99d" anchorX="center">KENYA CHILDREN'S ASSEMBLY</Text>
   <Text position={[0,2.05,-11.82]} fontSize={.19} color="#c0d3e4" anchorX="center">SAUTI YETU · YOUR VOICE MATTERS</Text>
-  {[-1,1].map(side=><group key={side} position={[side*12.1,0,-2]}>
-   <mesh position={[0,2.2,0]}><boxGeometry args={[.22,4.4,17]}/><meshStandardMaterial color="#a9d9ec" transparent opacity={.22} metalness={.5} roughness={.15}/></mesh>
-   {[ -5,-2,1,4].map(z=><mesh key={z} position={[0,2.2,z]}><boxGeometry args={[.07,4.4,.07]}/><meshStandardMaterial color="#c9eafa" metalness={.65} roughness={.2}/></mesh>)}
-   <mesh position={[0,4.45,0]}><boxGeometry args={[.42,.18,17.3]}/><meshStandardMaterial color={gold} metalness={.7} roughness={.3}/></mesh>
+  {[-1,1].map(side=><group key={side} position={[side*12.1,0,1]}>
+   <mesh position={[0,2.2,0]}><boxGeometry args={[.22,4.4,26]}/><meshStandardMaterial color="#a9d9ec" transparent opacity={.22} metalness={.5} roughness={.15}/></mesh>
+   {[-11,-6,-1,4,9,12].map(z=><mesh key={z} position={[0,2.2,z]}><boxGeometry args={[.07,4.4,.07]}/><meshStandardMaterial color="#c9eafa" metalness={.65} roughness={.2}/></mesh>)}
+   <mesh position={[0,4.45,0]}><boxGeometry args={[.42,.18,26.3]}/><meshStandardMaterial color={gold} metalness={.7} roughness={.3}/></mesh>
   </group>)}
   {[-8,-4,0,4,8].map(x=><mesh key={x} position={[x,6,1]}><boxGeometry args={[.07,.08,25]}/><meshStandardMaterial color="#c5a96e" emissive="#c5a96e" emissiveIntensity={.35}/></mesh>)}
   <mesh position={[0,.2,-8.4]} castShadow><boxGeometry args={[7,.4,3.2]}/><meshStandardMaterial color="#72552d" metalness={.42} roughness={.34}/></mesh>
@@ -59,7 +59,16 @@ function ChamberScene({seats,selected,onSelect,view}){
   <mesh position={[3.15,.52,-8.4]} castShadow><boxGeometry args={[1.65,.72,1.2]}/><meshStandardMaterial color="#284967" metalness={.4} roughness={.35}/></mesh>
   <Text position={[3.15,1.02,-8.35]} fontSize={.15} color="#d9e8f5" anchorX="center">CLERK</Text>
   <mesh position={[0,.02,-1.5]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[1.7,12]}/><meshStandardMaterial color="#b58c4b" transparent opacity={.14}/></mesh>
-  {[-1,1].map(side=><group key={"gallery-"+side}>\n   <mesh position={[side*10.85,1.18,0]}><boxGeometry args={[2.15,.28,12.2]}/><meshStandardMaterial color="#24445d" metalness={.35} roughness={.4}/></mesh>\n   {Array.from({length:8},(_,i)=><group key={i} position={[side*10.85,1.34,-5+i*1.42]} rotation={[0,side*Math.PI/2,0]}>\n    <mesh position={[0,.35,-.12]}><boxGeometry args={[.52,.68,.12]}/><meshStandardMaterial color="#647f91" roughness={.42}/></mesh>\n    <mesh position={[0,.12,.08]}><boxGeometry args={[.52,.12,.48]}/><meshStandardMaterial color="#8299a7" roughness={.42}/></mesh>\n   </group>)}\n   <Text position={[side*10.85,1.85,0]} rotation={[0,side*Math.PI/2,0]} fontSize={.22} color="#d9e8f5" anchorX="center">PUBLIC GALLERY</Text>\n   <mesh position={[side*10.85,1.65,6.05]}><boxGeometry args={[2.15,.08,.08]}/><meshStandardMaterial color={gold} metalness={.7}/></mesh>\n  </group>)}\n  {seats.map(seat=><Seat key={seat.seatNumber} seat={seat} selected={selected===seat.seatNumber} onSelect={onSelect}/>)}
+  {[-1,1].map(side=><group key={"gallery-"+side}>
+   <mesh position={[side*10.85,1.18,0]}><boxGeometry args={[2.15,.28,12.2]}/><meshStandardMaterial color="#24445d" metalness={.35} roughness={.4}/></mesh>
+   {Array.from({length:8},(_,i)=><group key={i} position={[side*10.85,1.34,-5+i*1.42]} rotation={[0,side*Math.PI/2,0]}>
+    <mesh position={[0,.35,-.12]}><boxGeometry args={[.52,.68,.12]}/><meshStandardMaterial color="#647f91" roughness={.42}/></mesh>
+    <mesh position={[0,.12,.08]}><boxGeometry args={[.52,.12,.48]}/><meshStandardMaterial color="#8299a7" roughness={.42}/></mesh>
+   </group>)}
+   <Text position={[side*10.85,1.85,0]} rotation={[0,side*Math.PI/2,0]} fontSize={.22} color="#d9e8f5" anchorX="center">PUBLIC GALLERY</Text>
+   <mesh position={[side*10.85,1.65,6.05]}><boxGeometry args={[2.15,.08,.08]}/><meshStandardMaterial color={gold} metalness={.7}/></mesh>
+  </group>)}
+  {seats.map(seat=><Seat key={seat.seatNumber} seat={seat} selected={selected===seat.seatNumber} onSelect={onSelect}/>)}
   <ContactShadows position={[0,-.09,0]} opacity={.35} scale={34} blur={2.4} far={12}/>
   <Suspense fallback={null}><Environment preset="city"/></Suspense>
   <OrbitControls makeDefault enablePan={false} minDistance={12} maxDistance={40} maxPolarAngle={Math.PI/2.05} minPolarAngle={.25} target={[0,1,0]} enableDamping dampingFactor={.08}/>
@@ -72,10 +81,10 @@ export default function AssemblyChamber3D({attendance=[],preview=false,status="i
   const bySeat=new Map((attendance||[]).filter(a=>a.seat_number).map(a=>[Number(a.seat_number),a]));
   let number=0;
   return ROWS.flatMap((count,row)=>Array.from({length:count},(_,column)=>{
-   const seatNumber=++number,spread=6.8+row*2.05;
+   const seatNumber=++number,spread=7+row*2;
    const x=count===1?0:(column-(count-1)/2)*(spread/(count-1));
-   const z=1.2+row*1.45+Math.abs(x)*.055;
-   return {seatNumber,row,column,member:bySeat.get(seatNumber)||null,position:[x,0,z],rotation:Math.atan2(-x,9)*.38};
+   const z=1.2+row*1.5+Math.abs(x)*.045;
+   return {seatNumber,row,column,member:bySeat.get(seatNumber)||null,position:[x,0,z],rotation:Math.PI+Math.atan2(-x,10)*.18};
   }));
  },[attendance]);
  const checkedIn=(attendance||[]).filter(a=>a.seat_number),active=checkedIn.find(a=>a.is_speaking),selectedSeat=seats.find(s=>s.seatNumber===selected);
