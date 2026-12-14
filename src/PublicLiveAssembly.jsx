@@ -1,13 +1,46 @@
 import React,{useEffect,useState} from 'react';
-import {Activity,CalendarDays,Clock3,Users,Vote,FileText,RefreshCw} from 'lucide-react';
+import {Activity,CalendarDays,Clock3,Users,Vote,FileText,RefreshCw,MonitorPlay,Maximize2,Minimize2,X} from 'lucide-react';
 
 const API_BASE=(import.meta.env.VITE_API_BASE_URL||'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/,'');
+
+function formatClock(seconds){
+  const safe=Math.max(0,Number(seconds)||0);
+  return String(Math.floor(safe/60)).padStart(2,'0')+':'+String(safe%60).padStart(2,'0');
+}
+function BroadcastScreen({data,onClose}){
+  const [now,setNow]=useState(Date.now());
+  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
+  useEffect(()=>{
+    const onKey=e=>{if(e.key==='Escape')onClose();};
+    window.addEventListener('keydown',onKey);
+    return()=>window.removeEventListener('keydown',onKey);
+  },[onClose]);
+  const sitting=data?.sitting;
+  const remaining=data?.floor?Math.max(0,data.floor.secondsRemaining-Math.floor((now-(data.receivedAt||now))/1000)):0;
+  const division=data?.divisions?.[0];
+  return <div className="public-broadcast-screen" role="dialog" aria-modal="true" aria-label="Public Assembly broadcast screen">
+    <header className="public-broadcast-topbar"><div className="public-broadcast-brand"><span className="public-broadcast-mark">KCA</span><div><b>KENYA CHILDREN’S ASSEMBLY</b><small>SAUTI YETU · PUBLIC SESSION DISPLAY</small></div></div><div className="public-broadcast-live"><i/>{sitting?.status==='in_progress'?'HOUSE IN SESSION':(sitting?.status||'NO LIVE SITTING').replaceAll('_',' ').toUpperCase()}</div><button onClick={onClose} aria-label="Close broadcast screen"><X size={19}/><span>Exit display</span></button></header>
+    <main className="public-broadcast-main">
+      <div className="public-broadcast-title"><div><span className="public-broadcast-kicker">OFFICIAL PUBLIC VIEW</span><h1>{sitting?.title||'Assembly Chamber'}</h1><p>{sitting?.scheduled_at?new Date(sitting.scheduled_at).toLocaleString(): 'No sitting details available'}{sitting?.venue?' · '+sitting.venue:''}</p></div><div className="public-broadcast-time">{new Date(now).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'})}<small>LOCAL TIME · EAT</small></div></div>
+      <section className="public-broadcast-stage">
+        <div className="public-broadcast-stage-label"><span><Activity size={16}/> FLOOR STATUS</span><span>{data?.attendanceCount||0} DELEGATES CHECKED IN</span></div>
+        {data?.floor?<div className="public-broadcast-speaker"><div className="public-broadcast-speaking-indicator"><i/> LIVE FLOOR</div><h2>A delegate has the floor</h2><p>{data.floor.motionTitle||'Assembly proceedings'}</p><div className="public-broadcast-countdown">{formatClock(remaining)}</div><small>REMAINING SPEAKING TIME</small></div>:<div className="public-broadcast-open-floor"><Activity size={34}/><h2>The Assembly floor is open</h2><p>No active speaking turn is currently recorded.</p></div>}
+      </section>
+      <section className="public-broadcast-lower">
+        <article className="public-broadcast-panel"><div className="public-broadcast-panel-head"><CalendarDays size={19}/><h3>ORDER OF BUSINESS</h3></div>{data?.agenda?.length?data.agenda.slice(0,6).map(item=><div className="public-broadcast-agenda" key={item.id}><span>{String(item.item_number).padStart(2,'0')}</span><b>{item.title}</b></div>):<p className="public-broadcast-muted">No published agenda items.</p>}</article>
+        <article className="public-broadcast-panel"><div className="public-broadcast-panel-head"><Vote size={19}/><h3>HOUSE DIVISION</h3></div>{division?<><b className="public-broadcast-motion">{division.motionTitle}</b><div className="public-broadcast-bars">{[['FOR',division.yesCount],['AGAINST',division.noCount],['ABSTAIN',division.abstainCount]].map(([label,value])=><div key={label}><span>{label}</span><b>{value}</b></div>)}</div><p className="public-broadcast-muted">{division.votesCast} votes · division closed</p></>:<p className="public-broadcast-muted">No closed voting results available yet.</p>}</article>
+      </section>
+      <footer className="public-broadcast-footer"><div><b>CHILDREN’S VOICES. PUBLIC ACCOUNTABILITY.</b><span>Official public information · Individual ballots and delegate controls remain private</span></div><div><RefreshCw size={13}/> Updates automatically</div></footer>
+    </main>
+  </div>;
+}
 
 export default function PublicLiveAssembly(){
   const [data,setData]=useState(null);
   const [error,setError]=useState('');
   const [loading,setLoading]=useState(true);
   const [lastUpdated,setLastUpdated]=useState(null);
+  const [broadcast,setBroadcast]=useState(false);
   useEffect(()=>{
     let active=true;
     const load=async()=>{
@@ -15,7 +48,7 @@ export default function PublicLiveAssembly(){
         const response=await fetch(API_BASE+'/public/live-assembly',{cache:'no-store'});
         const payload=await response.json().catch(()=>({}));
         if(!response.ok)throw new Error('Live Assembly information is temporarily unavailable.');
-        if(active){setData(payload);setError('');setLastUpdated(new Date());}
+        if(active){setData({...payload,receivedAt:Date.now()});setError('');setLastUpdated(new Date());}
       }catch(e){if(active)setError(e.message);}
       finally{if(active)setLoading(false);}
     };
@@ -26,16 +59,17 @@ export default function PublicLiveAssembly(){
   const sitting=data?.sitting;
   const status=sitting?.status?.replaceAll('_',' ')||'No live sitting';
   return <section className="public-live-assembly" id="live-assembly">
+    {broadcast&&<BroadcastScreen data={data} onClose={()=>setBroadcast(false)}/>}
     <div className="public-live-assembly-head">
       <div><div className="public-eyebrow">THE ASSEMBLY · LIVE PUBLIC VIEW</div><h2>Follow the House in session.</h2><p>A read-only view of published Assembly business. Delegate controls and individual ballots remain private.</p></div>
-      <span className="public-live-refresh"><RefreshCw size={13}/>{lastUpdated?'Updated '+lastUpdated.toLocaleTimeString():'Connecting…'}</span>
+      <div className="public-live-head-actions"><span className="public-live-refresh"><RefreshCw size={13}/>{lastUpdated?'Updated '+lastUpdated.toLocaleTimeString():'Connecting…'}</span><button className="public-live-broadcast-button" onClick={()=>setBroadcast(true)}><MonitorPlay size={16}/> Open broadcast screen <Maximize2 size={13}/></button></div>
     </div>
     {loading&&!data?<div className="public-live-empty">Connecting to the Assembly feed…</div>:error&&!data?<div className="public-live-empty">{error}</div>:!sitting?<div className="public-live-empty"><Activity size={23}/><b>No sitting is currently available for public viewing.</b><span>When a sitting is formally published or called to order, its public information will appear here.</span></div>:<>
       <div className="public-live-status-card">
         <div className="public-live-status-top"><span className={sitting.status==='in_progress'?'is-live':'is-scheduled'}><i/>{status}</span><span>{sitting.session_number?'Session '+sitting.session_number:'Assembly sitting'}</span></div>
         <h3>{sitting.title}</h3>
         <div className="public-live-meta"><span><CalendarDays size={14}/>{new Date(sitting.scheduled_at).toLocaleString()}</span>{sitting.venue&&<span>{sitting.venue}</span>}<span><Users size={14}/>{data.attendanceCount} delegates checked in</span></div>
-        {data.floor&&<div className="public-live-floor"><span className="public-live-pulse"/><div><b>The floor is active</b><small>{data.floor.motionTitle||'Assembly proceedings'} · A delegate is speaking</small></div><strong><Clock3 size={14}/>{Math.floor(data.floor.secondsRemaining/60)}:{String(data.floor.secondsRemaining%60).padStart(2,'0')}</strong></div>}
+        {data.floor&&<div className="public-live-floor"><span className="public-live-pulse"/><div><b>The floor is active</b><small>{data.floor.motionTitle||'Assembly proceedings'} · A delegate is speaking</small></div><strong><Clock3 size={14}/>{formatClock(data.floor.secondsRemaining)}</strong></div>}
       </div>
       <div className="public-live-columns">
         <article className="public-live-box"><div className="public-live-box-title"><CalendarDays size={17}/><h3>Published order of business</h3></div>{data.agenda.length?data.agenda.map(item=><div className="public-live-agenda-item" key={item.id}><b>{item.item_number}. {item.title}</b>{item.estimated_minutes&&<small>{item.estimated_minutes} minutes allocated</small>}</div>):<p>No agenda items have been published for this sitting.</p>}</article>
