@@ -972,3 +972,5 @@ input,textarea,select{accent-color:#0757ad}
 .ops-quorum-config>small{color:var(--muted,#64748b);line-height:1.5}
 .ops-quorum-config .ops-actions{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap}
 .ops-quorum-config select,.ops-quorum-config input{min-width:0;max-width:100%;padding:.55rem;border:1px solid var(--line,#d9e1ea);border-radius:8px;background:var(--surface,#fff);color:inherit}
+
+.ops-record .pill-danger{background:#fee2e2;color:#991b1b;border:1px solid #fecaca}.ops-record .pill-danger{font-weight:700}
