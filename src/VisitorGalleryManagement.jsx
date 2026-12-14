@@ -1,5 +1,6 @@
 import React,{useEffect,useMemo,useState} from "react";
 import QRCode from "qrcode";
+import {Html5QrcodeScanner} from "html5-qrcode";
 
 const API=(import.meta.env.VITE_API_BASE_URL||"https://sauti-yetu-dev-api.onrender.com").replace(/\/$/,"");
 const label=value=>(value||"").replaceAll("_"," ").replace(/^./,c=>c.toUpperCase());
@@ -10,6 +11,7 @@ export default function VisitorGalleryManagement({sittings=[],csrfToken,notify})
  const [occupied,setOccupied]=useState(0);
  const [form,setForm]=useState({visitorName:"",organisation:"",visitPurpose:""});
  const [qr,setQr]=useState({});
+ const [scannerOpen,setScannerOpen]=useState(false);
  const [busy,setBusy]=useState("");
  const [error,setError]=useState("");
  const [loading,setLoading]=useState(false);
@@ -66,13 +68,29 @@ export default function VisitorGalleryManagement({sittings=[],csrfToken,notify})
   }catch{setError("The digital pass could not be generated.");}
   finally{setBusy("");}
  };
+ useEffect(()=>{
+  if(!scannerOpen)return;
+  let scanner=null,cancelled=false;
+  try{
+   scanner=new Html5QrcodeScanner("kca-visitor-qr-reader",{fps:10,qrbox:{width:220,height:220},rememberLastUsedCamera:true},false);
+   scanner.render(decodedText=>{
+    const passCode=decodedText.startsWith("KCA-VISITOR:")?decodedText.slice("KCA-VISITOR:".length):decodedText.trim();
+    const visitor=visitors.find(item=>item.pass_code===passCode);
+    if(!visitor){setError("This QR code is not in the selected sitting's visitor register.");return;}
+    if(visitor.status!=="approved"){setError("This visitor pass has not been approved or has already been used.");return;}
+    scanner.clear().catch(()=>{});setScannerOpen(false);checkIn(visitor);
+   },()=>{});
+  }catch{setError("Camera scanner could not start. Check browser camera permission.");}
+  return ()=>{cancelled=true;if(scanner)scanner.clear().catch(()=>{});};
+ },[scannerOpen,visitors,sittingId]);
  const occupiedSeats=new Map(visitors.filter(v=>v.status==="checked_in"&&v.seat_number).map(v=>[Number(v.seat_number),v]));
  const currentSitting=availableSittings.find(s=>s.id===sittingId);
  return <div className="visitor-gallery-management">
   <section className="panel">
-   <div className="ops-panel-heading"><div><span className="eyebrow">ASSEMBLY HALL · PUBLIC GALLERY</span><h3>Visitor Gallery Management</h3><p className="muted small">Register visitors, approve admission and assign one of the 16 public gallery seats. Visitor details are visible only to authorised gallery staff.</p></div><span className="pill">{occupied}/16 seats occupied</span></div>
+   <div className="ops-panel-heading"><div><span className="eyebrow">ASSEMBLY HALL · PUBLIC GALLERY</span><h3>Visitor Gallery Management</h3><p className="muted small">Register visitors, approve admission and assign one of the 16 public gallery seats. Visitor details are visible only to authorised gallery staff.</p></div><div className="ops-actions"><span className="pill">{occupied}/16 seats occupied</span><button className="button button-light" type="button" onClick={()=>setScannerOpen(value=>!value)} disabled={!sittingId}>{scannerOpen?"Close scanner":"Scan visitor QR pass"}</button></div></div>
    <label>Assembly sitting<select value={sittingId} onChange={e=>setSittingId(e.target.value)}><option value="">Select a published or active sitting</option>{availableSittings.map(s=><option key={s.id} value={s.id}>{s.title} · {label(s.status)}</option>)}</select></label>
    {!availableSittings.length&&<p className="muted">There are no published or active sittings available for visitor admission yet.</p>}
+   {scannerOpen&&<div className="ops-record"><b>Scan an approved visitor pass</b><p className="muted small">Allow camera access and hold the QR pass inside the frame. The pass is checked against this sitting’s register.</p><div id="kca-visitor-qr-reader" style={{maxWidth:420,margin:"12px auto"}}/></div>}
    {currentSitting&&<div className="impact-number-grid"><div><b>{occupied}</b><span>Visitors seated</span></div><div><b>{16-occupied}</b><span>Seats available</span></div><div><b>{visitors.filter(v=>v.status==="pending").length}</b><span>Awaiting approval</span></div><div><b>{visitors.length}</b><span>Total registered</span></div></div>}
    <h4>Gallery seating plan</h4>
    <p className="muted small">The gallery is separate from delegate seating. Each visitor is assigned a seat automatically at check-in.</p>
