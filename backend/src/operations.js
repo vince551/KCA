@@ -837,7 +837,7 @@ export function createOperationsRouter({ pool }) {
       const to = body.data.status;
       const transitions = {
         draft: ["published","cancelled"],
-        published: ["in_progress","cancelled"],
+        published: ["cancelled"],
         in_progress: ["concluded","cancelled"],
         concluded: [],
         cancelled: []
