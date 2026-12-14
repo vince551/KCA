@@ -4,7 +4,7 @@ import { getPermissions, hasPermission, requirePermission } from "../src/authori
 
 test("public child access is limited to public participation capabilities", () => {
   assert.deepEqual(getPermissions("public_child"), [
-    "notifications:read_own", "workspace:read", "forums:read", "proposals:read", "proposals:create",
+    "notifications:read_own", "consultations:respond", "workspace:read", "forums:read", "proposals:read", "proposals:create",
     "profile:read_own", "documents:read"
   ]);
   assert.equal(hasPermission("public_child", "votes:cast"), false);
