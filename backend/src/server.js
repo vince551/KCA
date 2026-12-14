@@ -124,7 +124,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
            ) published ON true
            WHERE r.status='sent' AND s.status IN ('published','in_progress','concluded')
            GROUP BY r.id,m.id,s.id
-           ORDER BY r.approved_at DESC NULLS LAST,r.created_at DESC LIMIT 20`
+           ORDER BY r.approved_at DESC NULLS LAST,r.created_at DESC LIMIT 200`
         )
       ]);
       return response.json({sittings:sittings.rows,agenda:agenda.rows,voices:voices.rows,documents:documents.rows,stakeholderUpdates:stakeholderUpdates.rows,resolutions:resolutions.rows});
