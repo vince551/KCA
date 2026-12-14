@@ -461,6 +461,7 @@ export function createOperationsRouter({ pool }) {
                   created_at ASC
          LIMIT 100`
       );
+      await audit(pool,request.auth.user_id,"child_voice_review_queue_accessed","concerns",null,{returned_count:result.rows.length});
       return response.json({ voices: result.rows });
     } catch {
       return response.status(503).json({ error: "voice_review_queue_unavailable" });
