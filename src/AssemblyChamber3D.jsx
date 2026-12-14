@@ -64,7 +64,7 @@ function ChamberScene({seats,selected,onSelect,view,visitors=[]}){
   {[-1,1].map(side=><group key={"gallery-"+side}>
    <mesh position={[side*10.85,1.18,0]}><boxGeometry args={[2.15,.28,12.2]}/><meshStandardMaterial color="#24445d" metalness={.35} roughness={.4}/></mesh>
    {Array.from({length:8},(_,i)=>{const seatNumber=i+1+(side===1?8:0),occupied=visitors.includes(seatNumber);return <group key={seatNumber} position={[side*10.85,1.34,-5+i*1.42]} rotation={[0,-side*Math.PI/2,0]}>
-    <mesh position={[0,.35,-.12]}><boxGeometry args={[.52,.68,.12]}/><meshStandardMaterial color={occupied?"#167b60":"#647f91"} emissive={occupied?"#07533c":"#000000"} emissiveIntensity={occupied?.45:0} roughness={.42}/></mesh>
+    <mesh position={[0,.35,-.12]}><boxGeometry args={[.52,.68,.12]}/><meshStandardMaterial color={occupied?"#167b60":"#647f91"} emissive={occupied?"#07533c":"#000000"} emissiveIntensity={occupied ? .45 : 0} roughness={.42}/></mesh>
     <mesh position={[0,.12,.08]}><boxGeometry args={[.52,.12,.48]}/><meshStandardMaterial color={occupied?"#239b70":"#8299a7"} roughness={.42}/></mesh>
     <Text position={[0,.53,.34]} fontSize={.075} color={occupied?"#a8ffd4":"#e1edf5"} anchorX="center" anchorY="middle">{occupied?"IN USE":"V-"+String(seatNumber).padStart(2,"0")}</Text>
    </group>;})}
