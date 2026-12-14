@@ -5,7 +5,9 @@ const ROWS=[6,8,10,12,12,12];
 const formatTime=value=>{const seconds=Math.max(0,Number(value)||0);return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");};
 
 export default function AssemblyChamber3D({attendance=[],preview=false,status="in_progress",onCheckIn,canCheckIn=false,busy=false}){
- const [view,setView]=useState("perspective");\n const [rotation,setRotation]=useState(0);\n const [zoom,setZoom]=useState(0.94);
+ const [view,setView]=useState("perspective");
+ const [rotation,setRotation]=useState(0);
+ const [zoom,setZoom]=useState(0.94);
  const [selected,setSelected]=useState(null);
  const seats=useMemo(()=>{
   const bySeat=new Map((attendance||[]).filter(a=>a.seat_number).map(a=>[Number(a.seat_number),a]));
