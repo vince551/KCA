@@ -2227,5 +2227,136 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+
+  // Consultation management: only authorised staff can publish consultations;
+  // child responses remain private and are never returned by public endpoints.
+  const consultationSchema = z.object({
+    title: z.string().trim().min(5).max(200),
+    theme: z.enum(["education","health","protection","water_sanitation","participation","environment","other"]),
+    description: z.string().trim().min(20).max(5000),
+    opensAt: z.string().datetime(),
+    closesAt: z.string().datetime(),
+    questions: z.array(z.object({
+      prompt: z.string().trim().min(5).max(500),
+      type: z.enum(["text","single_choice"]),
+      required: z.boolean().optional().default(true),
+      options: z.array(z.string().trim().min(1).max(120)).max(8).optional().default([])
+    }).strict()).min(1).max(10)
+  }).strict().refine(v => new Date(v.closesAt) > new Date(v.opensAt), { message: "invalid_consultation_dates" })
+    .refine(v => v.questions.every(q => q.type !== "single_choice" || q.options.length >= 2), { message: "choice_questions_need_options" });
+
+  router.get("/consultations", async (request,response) => {
+    try {
+      const result = await pool.query(
+        `SELECT id,title,theme,description,opens_at,closes_at,questions,
+          (opens_at <= now() AND closes_at > now()) AS is_open
+         FROM consultations WHERE status='published'
+         ORDER BY opens_at DESC LIMIT 100`
+      );
+      return response.json({consultations:result.rows});
+    } catch { return response.status(503).json({error:"consultations_unavailable"}); }
+  });
+
+  router.get("/consultations/manage", async (request,response) => {
+    if (!allowed(request,response,"consultations:manage")) return;
+    try {
+      const result = await pool.query(
+        `SELECT c.id,c.title,c.theme,c.description,c.opens_at,c.closes_at,c.status,c.questions,c.created_at,
+          count(s.id)::int AS response_count
+         FROM consultations c LEFT JOIN consultation_submissions s ON s.consultation_id=c.id
+         GROUP BY c.id ORDER BY c.created_at DESC LIMIT 100`
+      );
+      return response.json({consultations:result.rows});
+    } catch { return response.status(503).json({error:"consultations_unavailable"}); }
+  });
+
+  router.post("/consultations", async (request,response) => {
+    if (!allowed(request,response,"consultations:manage")) return;
+    const body=consultationSchema.safeParse(request.body);
+    if(!body.success)return response.status(400).json({error:"invalid_consultation"});
+    try {
+      const d=body.data;
+      const result=await pool.query(
+        `INSERT INTO consultations(title,theme,description,opens_at,closes_at,questions,status,created_by)
+         VALUES($1,$2,$3,$4,$5,$6::jsonb,'draft',$7)
+         RETURNING id,title,theme,description,opens_at,closes_at,questions,status,created_at`,
+        [d.title,d.theme,d.description,d.opensAt,d.closesAt,JSON.stringify(d.questions),request.auth.user_id]
+      );
+      await audit(pool,request.auth.user_id,"consultation_created","consultation",result.rows[0].id,{theme:d.theme});
+      return response.status(201).json({consultation:result.rows[0]});
+    } catch { return response.status(503).json({error:"consultation_creation_unavailable"}); }
+  });
+
+  router.patch("/consultations/:consultationId/status", async (request,response) => {
+    if (!allowed(request,response,"consultations:manage")) return;
+    const params=z.object({consultationId:uuid}).safeParse(request.params);
+    const body=z.object({status:z.enum(["published","closed","withdrawn"])}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_consultation_status"});
+    try {
+      const result=await pool.query(
+        `UPDATE consultations SET status=$2,updated_at=now()
+         WHERE id=$1 AND (status='draft' OR ($2 IN ('closed','withdrawn') AND status='published'))
+         RETURNING id,title,status`,
+        [params.data.consultationId,body.data.status]
+      );
+      if(!result.rowCount)return response.status(409).json({error:"invalid_consultation_transition"});
+      await audit(pool,request.auth.user_id,"consultation_status_changed","consultation",params.data.consultationId,{status:body.data.status});
+      return response.json({consultation:result.rows[0]});
+    } catch { return response.status(503).json({error:"consultation_update_unavailable"}); }
+  });
+
+  router.post("/consultations/:consultationId/responses", async (request,response) => {
+    if (!allowed(request,response,"proposals:create")) return;
+    const params=z.object({consultationId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_consultation_id"});
+    const body=z.object({answers:z.array(z.object({questionIndex:z.number().int().min(0).max(9),answer:z.string().trim().max(3000)}).strict()).min(1).max(10)}).strict().safeParse(request.body);
+    if(!body.success)return response.status(400).json({error:"invalid_consultation_response"});
+    const client=await pool.connect();
+    try{
+      await client.query("BEGIN");
+      const found=await client.query("SELECT id,questions FROM consultations WHERE id=$1 AND status='published' AND opens_at<=now() AND closes_at>now() FOR UPDATE",[params.data.consultationId]);
+      if(!found.rowCount){await client.query("ROLLBACK");return response.status(409).json({error:"consultation_not_open"});}
+      const questions=found.rows[0].questions;
+      const answers=body.data.answers;
+      const indexes=new Set(answers.map(a=>a.questionIndex));
+      if(indexes.size!==answers.length||answers.some(a=>!questions[a.questionIndex])||
+        questions.some((q,i)=>q.required&&!indexes.has(i))||
+        answers.some(a=>questions[a.questionIndex].type==="single_choice"&&!questions[a.questionIndex].options.includes(a.answer))){
+        await client.query("ROLLBACK");return response.status(400).json({error:"answers_do_not_match_questions"});
+      }
+      const saved=await client.query(
+        "INSERT INTO consultation_submissions(consultation_id,submitted_by,answers) VALUES($1,$2,$3::jsonb) RETURNING id,submitted_at",
+        [found.rows[0].id,request.auth.user_id,JSON.stringify(answers)]
+      );
+      await audit(client,request.auth.user_id,"consultation_response_submitted","consultation_submission",saved.rows[0].id,{consultation_id:found.rows[0].id});
+      await client.query("COMMIT");
+      return response.status(201).json({submission:{id:saved.rows[0].id,submitted_at:saved.rows[0].submitted_at}});
+    }catch(error){
+      await client.query("ROLLBACK").catch(()=>{});
+      if(error?.code==="23505")return response.status(409).json({error:"response_already_submitted"});
+      return response.status(503).json({error:"consultation_response_unavailable"});
+    }finally{client.release();}
+  });
+
+  router.get("/consultations/:consultationId/results", async (request,response) => {
+    if (!allowed(request,response,"consultations:manage")) return;
+    const params=z.object({consultationId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_consultation_id"});
+    try{
+      const found=await pool.query("SELECT id,title,questions FROM consultations WHERE id=$1",[params.data.consultationId]);
+      if(!found.rowCount)return response.status(404).json({error:"consultation_not_found"});
+      const submissions=await pool.query("SELECT answers FROM consultation_submissions WHERE consultation_id=$1",[params.data.consultationId]);
+      const questions=found.rows[0].questions.map((q,index)=>{
+        const counts={};
+        for(const submission of submissions.rows){
+          const answer=submission.answers.find(a=>a.questionIndex===index)?.answer;
+          if(answer)counts[answer]=(counts[answer]||0)+1;
+        }
+        return {prompt:q.prompt,type:q.type,answerCount:Object.values(counts).reduce((a,b)=>a+b,0),counts:q.type==="single_choice"?counts:undefined};
+      });
+      return response.json({title:found.rows[0].title,responseCount:submissions.rowCount,questions});
+    }catch{return response.status(503).json({error:"consultation_results_unavailable"});}
+  });
+
   return router;
 }
