@@ -945,3 +945,5 @@ input,textarea,select{accent-color:#0757ad}
 .kca-control-foot{display:flex;justify-content:space-between;gap:12px;margin-top:13px;color:#8795a6;font-size:10px}
 .pill-success{background:#e5f6ed!important;color:#167347!important;border-color:#b9e7cd!important}
 @media(max-width:720px){.kca-control-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.kca-control-room-head{align-items:flex-start}.kca-control-select{align-items:stretch;flex-direction:column}.kca-control-foot{flex-direction:column}.kca-control-title{align-items:flex-start;flex-direction:column}}
+
+.kca-control-nav span{align-self:center;padding:8px 2px;color:#7a8da2;font-size:10px}
