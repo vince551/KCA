@@ -29,3 +29,23 @@
 
 .kca-chamber3d-views button:not(.active){min-width:28px}.kca-chamber3d-views button[aria-label]{font-size:15px;padding-left:8px;padding-right:8px}
 @media(max-width:560px){.kca-chamber3d-toolbar{align-items:flex-start;flex-direction:column}.kca-chamber3d-views{max-width:100%;flex-wrap:wrap}.kca-chamber3d-views button{padding:7px 8px}}
+
+
+/* Architectural refinement: glazed galleries, ceiling structure and a defined central aisle. */
+.kca-chamber3d-world{background:linear-gradient(180deg,#ffffff03 0%,transparent 36%);transform-style:preserve-3d}
+.kca-glass-gallery{position:absolute;top:70px;width:16%;height:270px;display:flex;align-items:stretch;justify-content:space-evenly;gap:5px;padding:12px 7px 25px;border:1px solid #a9d9ec88;border-bottom:5px solid #c4a45e;background:linear-gradient(145deg,#b7e9f31c,#68b8d51c 45%,#0c2943aa);box-shadow:inset 0 0 22px #8bdcf533,0 10px 22px #020a1488;transform-style:preserve-3d;backdrop-filter:blur(2px)}
+.kca-glass-gallery.gallery-left{left:2%;transform:rotateY(25deg) translateZ(-15px);transform-origin:left}
+.kca-glass-gallery.gallery-right{right:2%;transform:rotateY(-25deg) translateZ(-15px);transform-origin:right}
+.kca-glass-gallery i{width:29%;border:1px solid #bceeff66;background:linear-gradient(180deg,#b5e9f32c,#2b71912b 65%,#102c48aa);box-shadow:inset 0 0 12px #a7e8ff33}
+.kca-glass-gallery span{position:absolute;bottom:7px;left:0;right:0;text-align:center;color:#d9eaf2a8;font-size:6px;letter-spacing:.2em;font-weight:900}
+.kca-ceiling-ribs{position:absolute;top:10px;left:18%;width:64%;height:135px;display:flex;justify-content:space-between;transform:translateZ(-78px);pointer-events:none}
+.kca-ceiling-ribs i{width:2px;height:100%;background:linear-gradient(180deg,#e7d29a99,#e7d29a0a);box-shadow:0 0 8px #d8c18b44;transform:rotate(8deg)}
+.kca-floor-aisle{position:absolute;top:235px;left:47%;width:6%;height:280px;transform:translateZ(-5px);border-left:1px solid #d7b66d88;border-right:1px solid #d7b66d88;background:linear-gradient(180deg,#d9b56d12,#d9b56d05);display:flex;justify-content:space-between;align-items:flex-end}
+.kca-floor-aisle i{width:2px;height:100%;background:linear-gradient(180deg,#f0dba366,#f0dba308)}
+.kca-floor-aisle span{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);white-space:nowrap;color:#e3c98777;font-size:6px;letter-spacing:.22em}
+.kca-speaker-desk{box-shadow:0 12px 22px #020b18aa,0 0 0 5px #ffffff08,0 0 24px #d9b56d22}
+.kca-delegate-row{filter:drop-shadow(0 5px 4px #020a1455)}
+.kca-3d-seat.speaking{animation:kca-speaking-glow 1.8s ease-in-out infinite alternate}
+@keyframes kca-speaking-glow{from{filter:drop-shadow(0 0 5px #4df0a1)}to{filter:drop-shadow(0 0 15px #4df0a1)}}
+@media(max-width:720px){.kca-glass-gallery{height:215px;top:55px}.kca-floor-aisle{top:205px;height:235px}}
+@media(prefers-reduced-motion:reduce){.kca-3d-seat.speaking{animation:none}}
