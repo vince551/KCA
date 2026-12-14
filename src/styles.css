@@ -924,3 +924,24 @@ input,textarea,select{accent-color:#0757ad}
 
 .delegate-seat.is-own:not(.is-speaking){outline:3px solid rgba(255,255,255,.72);outline-offset:3px}
 .delegate-seat.is-speaking .seat-countdown{font-variant-numeric:tabular-nums;min-width:34px;text-align:center}
+
+/* Assembly sitting control room */
+.kca-control-room{border:1px solid #c9d7e7;background:linear-gradient(145deg,#fff 0%,#f4f7fb 100%)}
+.kca-control-room-head,.kca-control-title{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.kca-control-room-head h3{margin:6px 0;color:#173961;font-size:22px}
+.kca-control-room-head p{margin:0}
+.kca-control-select{display:flex;align-items:center;gap:12px;margin:18px 0 12px;color:#5d7087;font-size:12px;font-weight:700}
+.kca-control-select select{min-width:0;flex:1;padding:10px 12px;border:1px solid #d6e0ec;border-radius:7px;background:#fff;color:#193858}
+.kca-control-title{padding:15px 0;border-top:1px solid #e4ebf3}
+.kca-control-title h4{margin:0 0 5px;color:#173961;font-size:17px}
+.kca-control-title small{color:#77899e;font-size:11px}
+.kca-control-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.kca-control-metrics>div{display:flex;min-height:75px;flex-direction:column;justify-content:center;gap:7px;padding:12px;border:1px solid #e0e8f1;border-radius:7px;background:#fff}
+.kca-control-metrics b{color:#173961;font-size:21px;font-weight:850;font-variant-numeric:tabular-nums}
+.kca-control-metrics span{color:#71849a;font-size:10px;line-height:1.35}
+.kca-control-nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:15px}
+.kca-control-nav a{padding:9px 12px;border:1px solid #d4dfeb;border-radius:6px;background:#fff;color:#244c73;text-decoration:none;font-size:11px;font-weight:800}
+.kca-control-nav a:hover{border-color:#b88a43;background:#fffaf1}
+.kca-control-foot{display:flex;justify-content:space-between;gap:12px;margin-top:13px;color:#8795a6;font-size:10px}
+.pill-success{background:#e5f6ed!important;color:#167347!important;border-color:#b9e7cd!important}
+@media(max-width:720px){.kca-control-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.kca-control-room-head{align-items:flex-start}.kca-control-select{align-items:stretch;flex-direction:column}.kca-control-foot{flex-direction:column}.kca-control-title{align-items:flex-start;flex-direction:column}}
