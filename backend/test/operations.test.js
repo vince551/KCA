@@ -182,6 +182,43 @@ test("protection-related contributions are separated from routine coordinator re
 });
 
 
+test("Speaker floor status exposes seat-level vote participation but never individual choices",async()=>{
+ const sittingId="5f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("speaker",async(sql,params)=>{
+  if(sql.includes("FROM motions m")&&sql.includes("vote_opened_at IS NOT NULL"))return {rows:[{id:motionId,title:"School safety motion",vote_opened_at:new Date(),eligible_count:3,votes_cast:2,yes_count:1,no_count:1,abstain_count:0}]};
+  if(sql.includes("FROM sitting_attendance sa")&&sql.includes("has_voted"))return {rows:[{seat_number:4,has_voted:true},{seat_number:8,has_voted:false}]};
+  if(sql.includes("SELECT 1 FROM votes WHERE motion_id=$1 AND user_id=$2"))return {rowCount:0,rows:[]};
+  throw Error("Unexpected floor-status query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/floor-status",{headers:{cookie}});
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.division.votesCast,2);
+  assert.deepEqual(data.seatStatuses,[{seatNumber:4,hasVoted:true},{seatNumber:8,hasVoted:false}]);
+  assert.equal(JSON.stringify(data).includes('"choice"'),false);
+ });
+});
+
+test("delegate floor status reveals only whether their own vote was recorded",async()=>{
+ const sittingId="5f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("delegate",async(sql)=>{
+  if(sql.includes("FROM motions m")&&sql.includes("vote_opened_at IS NOT NULL"))return {rows:[{id:motionId,title:"School safety motion",vote_opened_at:new Date(),eligible_count:3,votes_cast:2,yes_count:1,no_count:1,abstain_count:0}]};
+  if(sql.includes("SELECT 1 FROM votes WHERE motion_id=$1 AND user_id=$2"))return {rowCount:1,rows:[{exists:true}]};
+  throw Error("Unexpected floor-status query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/floor-status",{headers:{cookie}});
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.division.ownHasVoted,true);
+  assert.deepEqual(data.seatStatuses,[]);
+  assert.equal(JSON.stringify(data).includes('"choice"'),false);
+ });
+});
+
 test("verified delegate receives a stable chamber seat during active-sitting check-in",async()=>{
  const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
  let inserted=false,seatAssigned=false,committed=false;
