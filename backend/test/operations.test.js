@@ -46,7 +46,7 @@ test("public child cannot read the coordinator triage queue",async()=>{
 
 test("coordinator review queue omits the submitting child's identity",async()=>{
  let sqlSeen="";
- const pool=poolFor("coordinator",async sql=>{sqlSeen=sql;return {rows:[{id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",title:"Safer school crossings",description:"Children need safer crossings."}]};});
+ const pool=poolFor("coordinator",async sql=>{if(sql.includes("FROM concerns")){sqlSeen=sql;return {rows:[{id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",title:"Safer school crossings",description:"Children need safer crossings."}]};}return {rows:[]};});
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const res=await fetch(base+"/auth/operations/review/voices",{headers:{cookie}});
   assert.equal(res.status,200);assert.equal((await res.json()).voices.length,1);
@@ -174,10 +174,11 @@ test("protection-related contributions are separated from routine coordinator re
   assert.equal(normal.status,200);
   const restricted=await fetch(base+"/auth/operations/review/safeguarding",{headers:{cookie}});
   assert.equal(restricted.status,200);
-  assert.equal(seen.length,3);
+  assert.equal(seen.length,4);
   assert.match(seen[0],/theme <> 'protection'/);
-  assert.match(seen[1],/theme='protection'/);
-  assert.match(seen[2],/INSERT INTO audit_logs/);
+  assert.match(seen[1],/INSERT INTO audit_logs/);
+  assert.match(seen[2],/theme='protection'/);
+  assert.match(seen[3],/INSERT INTO audit_logs/);
  });
 });
 
