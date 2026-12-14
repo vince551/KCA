@@ -2383,6 +2383,19 @@ export function createOperationsRouter({ pool }) {
 
   const visitorParams = z.object({ sittingId: uuid, visitorId: uuid });
 
+  router.get("/sittings/:sittingId/gallery-status", async (request,response) => {
+    if (!allowed(request,response,"assembly:read")) return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_sitting_id"});
+    try{
+      const result=await pool.query(
+        "SELECT seat_number FROM assembly_gallery_visitors WHERE sitting_id=$1 AND status='checked_in' AND seat_number IS NOT NULL ORDER BY seat_number",
+        [params.data.sittingId]
+      );
+      return response.json({occupiedSeats:result.rows.map(row=>Number(row.seat_number)),capacity:16});
+    }catch{return response.status(503).json({error:"gallery_status_unavailable"});}
+  });
+
   router.get("/sittings/:sittingId/visitors", async (request,response) => {
     if (!allowed(request,response,"gallery:manage")) return;
     const params=z.object({sittingId:uuid}).safeParse(request.params);
