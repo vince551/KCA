@@ -963,7 +963,7 @@ test("sitting cannot be concluded with unresolved motions, active speaker reques
   if(sql==="BEGIN")return {rows:[]};
   if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
   if(sql.includes("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
-  if(sql.includes("AS unresolved_motions"))return {rowCount:1,rows:[{unresolved_motions:1,active_speaker_requests:1,verified_minutes:0,attendance_count:3,agenda_item_count:2,motion_count:1,votes_cast:0,resolutions_count:0}]};
+  if(sql.includes("AS unresolved_motions"))return {rowCount:1,rows:[{unresolved_motions:1,active_speaker_requests:1,open_divisions:1,verified_minutes:0,attendance_count:3,agenda_item_count:2,motion_count:1,votes_cast:0,resolutions_count:0}]};
   if(sql.includes("UPDATE sittings SET status=$1")){updated=true;return {rows:[{id:sittingId,status:"concluded"}]};}
   throw Error("Unexpected query "+sql);
  });
@@ -971,7 +971,7 @@ test("sitting cannot be concluded with unresolved motions, active speaker reques
   const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"concluded"})});
   const body=await res.json();
   assert.equal(res.status,409);assert.equal(body.error,"sitting_closeout_incomplete");
-  assert.deepEqual(body.blockers,["unresolved_motions","active_speaker_requests","verified_minutes_required"]);
+  assert.deepEqual(body.blockers,["unresolved_motions","active_speaker_requests","open_divisions","verified_minutes_required"]);
   assert.equal(rolledBack,true);assert.equal(updated,false);
  });
 });
