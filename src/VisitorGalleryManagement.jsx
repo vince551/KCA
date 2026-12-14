@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useState} from "react";
+import React,{useEffect,useMemo,useRef,useState} from "react";
 import QRCode from "qrcode";
 import {Html5QrcodeScanner} from "html5-qrcode";
 
@@ -12,6 +12,7 @@ export default function VisitorGalleryManagement({sittings=[],csrfToken,notify})
  const [form,setForm]=useState({visitorName:"",organisation:"",visitPurpose:""});
  const [qr,setQr]=useState({});
  const [scannerOpen,setScannerOpen]=useState(false);
+ const visitorsRef=useRef(visitors);visitorsRef.current=visitors;
  const [busy,setBusy]=useState("");
  const [error,setError]=useState("");
  const [loading,setLoading]=useState(false);
@@ -70,19 +71,20 @@ export default function VisitorGalleryManagement({sittings=[],csrfToken,notify})
  };
  useEffect(()=>{
   if(!scannerOpen)return;
-  let scanner=null,cancelled=false;
+  let scanner=null,scanned=false;
   try{
    scanner=new Html5QrcodeScanner("kca-visitor-qr-reader",{fps:10,qrbox:{width:220,height:220},rememberLastUsedCamera:true},false);
    scanner.render(decodedText=>{
+    if(scanned)return;scanned=true;
     const passCode=decodedText.startsWith("KCA-VISITOR:")?decodedText.slice("KCA-VISITOR:".length):decodedText.trim();
-    const visitor=visitors.find(item=>item.pass_code===passCode);
+    const visitor=visitorsRef.current.find(item=>item.pass_code===passCode);
     if(!visitor){setError("This QR code is not in the selected sitting's visitor register.");return;}
     if(visitor.status!=="approved"){setError("This visitor pass has not been approved or has already been used.");return;}
     scanner.clear().catch(()=>{});setScannerOpen(false);checkIn(visitor);
-   },()=>{});
+   },(scanError)=>{if(String(scanError).toLowerCase().includes("permission"))setError("Camera permission is required to scan visitor passes.");});
   }catch{setError("Camera scanner could not start. Check browser camera permission.");}
-  return ()=>{cancelled=true;if(scanner)scanner.clear().catch(()=>{});};
- },[scannerOpen,visitors,sittingId]);
+  return ()=>{if(scanner)scanner.clear().catch(()=>{});};
+ },[scannerOpen,sittingId]);
  const occupiedSeats=new Map(visitors.filter(v=>v.status==="checked_in"&&v.seat_number).map(v=>[Number(v.seat_number),v]));
  const currentSitting=availableSittings.find(s=>s.id===sittingId);
  return <div className="visitor-gallery-management">
