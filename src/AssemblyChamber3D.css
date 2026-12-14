@@ -49,3 +49,10 @@
 @keyframes kca-speaking-glow{from{filter:drop-shadow(0 0 5px #4df0a1)}to{filter:drop-shadow(0 0 15px #4df0a1)}}
 @media(max-width:720px){.kca-glass-gallery{height:215px;top:55px}.kca-floor-aisle{top:205px;height:235px}}
 @media(prefers-reduced-motion:reduce){.kca-3d-seat.speaking{animation:none}}
+
+.kca-chamber3d-canvas{height:610px;position:relative;overflow:hidden;border-radius:15px;border:1px solid #ffffff20;margin-top:12px;background:#091b2d}
+.kca-chamber3d-canvas canvas{display:block;touch-action:pan-y}
+.kca-chamber3d-hint{position:absolute;right:12px;bottom:10px;padding:7px 9px;border-radius:7px;background:#06172bcc;border:1px solid #ffffff22;color:#b7cce0;font-size:8px;letter-spacing:.13em;pointer-events:none}
+.kca-chamber3d-legend i.vacant{background:#173e5b;border-color:#6d91aa}
+@media(max-width:720px){.kca-chamber3d-canvas{height:470px}}
+@media(max-width:460px){.kca-chamber3d-canvas{height:390px}.kca-chamber3d-hint{font-size:7px;left:8px;right:8px;text-align:center}}
