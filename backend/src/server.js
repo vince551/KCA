@@ -96,7 +96,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
            JOIN resolutions r ON r.id=sa.resolution_id
            JOIN motions m ON m.id=r.motion_id
            WHERE su.publication_status='published'
-           ORDER BY su.reviewed_at DESC NULLS LAST,su.created_at DESC LIMIT 10`
+           ORDER BY su.reviewed_at DESC NULLS LAST,su.created_at DESC LIMIT 200`
         ),
         pool.query(
           `SELECT r.resolution_number,r.result,r.approved_at,
