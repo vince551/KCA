@@ -5,7 +5,7 @@ const ROWS=[6,8,10,12,12,12];
 const formatTime=value=>{const seconds=Math.max(0,Number(value)||0);return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");};
 
 export default function AssemblyChamber3D({attendance=[],preview=false,status="in_progress",onCheckIn,canCheckIn=false,busy=false}){
- const [view,setView]=useState("perspective");
+ const [view,setView]=useState("perspective");\n const [rotation,setRotation]=useState(0);\n const [zoom,setZoom]=useState(0.94);
  const [selected,setSelected]=useState(null);
  const seats=useMemo(()=>{
   const bySeat=new Map((attendance||[]).filter(a=>a.seat_number).map(a=>[Number(a.seat_number),a]));
@@ -23,7 +23,7 @@ export default function AssemblyChamber3D({attendance=[],preview=false,status="i
    <div><span className="kca-chamber3d-kicker">KCA · SAUTI YETU</span><h3>{preview?"The Assembly Chamber":"Live Assembly Chamber"}</h3><p>{preview?"A 60-seat parliamentary chamber preview":"Live seating connected to the official sitting register"}</p></div>
    <div className="kca-chamber3d-views" aria-label="Chamber camera view">
     <button type="button" className={view==="perspective"?"active":""} onClick={()=>setView("perspective")}>3D view</button>
-    <button type="button" className={view==="top"?"active":""} onClick={()=>setView("top")}>Top view</button>
+    <button type="button" className={view==="top"?"active":""} onClick={()=>setView("top")}>Top view</button><button type="button" onClick={()=>setRotation(v=>Math.max(-24,v-8))} aria-label="Rotate chamber left">↶</button><button type="button" onClick={()=>setRotation(v=>Math.min(24,v+8))} aria-label="Rotate chamber right">↷</button><button type="button" onClick={()=>setZoom(v=>Math.max(0.72,Number((v-0.08).toFixed(2))))} aria-label="Zoom out">−</button><button type="button" onClick={()=>setZoom(v=>Math.min(1.12,Number((v+0.08).toFixed(2))))} aria-label="Zoom in">+</button>
    </div>
   </div>
   <div className="kca-chamber3d-status">
@@ -31,7 +31,7 @@ export default function AssemblyChamber3D({attendance=[],preview=false,status="i
    <b>{checkedIn.length} <small>/ 60 DELEGATES SEATED</small></b>
    {active?<strong className="kca-active-floor">● {active.full_name||"Delegate"} · {formatTime(active.seconds_remaining)} remaining</strong>:<strong className="kca-open-floor">Floor open · no active speaker</strong>}
   </div>
-  <div className="kca-chamber3d-viewport">
+  <div className="kca-chamber3d-viewport" style={{"--chamber-rotation":rotation+"deg","--chamber-zoom":zoom}}>
    <div className="kca-chamber3d-world">
     <div className="kca-back-wall"><div className="kca-wall-emblem">KCA</div><span>KENYA CHILDREN’S ASSEMBLY</span><i/><small>SAUTI YETU · YOUR VOICE MATTERS</small></div>
     <div className="kca-side-wall left"/><div className="kca-side-wall right"/>
