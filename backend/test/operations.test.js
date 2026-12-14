@@ -733,7 +733,7 @@ test("sitting lifecycle rejects skipping from draft directly to concluded",async
  });
 });
 
-test("sitting cannot open until at least one agenda item is published",async()=>{
+test("Clerk cannot bypass the Speaker to open a sitting",async()=>{
  const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
  let rolledBack=false,updated=false;
  const pool=poolFor("clerk",async(sql)=>{
@@ -747,7 +747,7 @@ test("sitting cannot open until at least one agenda item is published",async()=>
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"in_progress"})});
   assert.equal(res.status,409);
-  assert.equal((await res.json()).error,"published_agenda_required");
+  assert.equal((await res.json()).error,"invalid_sitting_transition");
   assert.equal(rolledBack,true);
   assert.equal(updated,false);
  });
