@@ -24,7 +24,9 @@ function Seat({seat,selected,onSelect}){
   <mesh position={[0,.31,.72]}><boxGeometry args={[.08,.42,.08]}/><meshStandardMaterial color="#b99a60" metalness={.65} roughness={.3}/></mesh>
   <mesh position={[0,.72,.92]}><cylinderGeometry args={[.018,.025,.34,8]}/><meshStandardMaterial color="#b9c9d6" metalness={.8} roughness={.22}/></mesh>
   <mesh position={[0,.89,.92]}><sphereGeometry args={[.045,10,8]}/><meshStandardMaterial color="#d9b56d" emissive="#6d4b18" emissiveIntensity={.4}/></mesh>
-  <Text position={[0,.67,1.05]} fontSize={.075} color="#f0d89d" anchorX="center">DELEGATE</Text>
+  <mesh position={[0,.7,1.025]} castShadow><boxGeometry args={[.94,.24,.055]}/><meshStandardMaterial color="#102b43" metalness={.45} roughness={.3}/></mesh>
+  <Text position={[0,.73,1.06]} fontSize={.075} maxWidth={.9} color="#f0d89d" anchorX="center" anchorY="middle">{member?.full_name||"DELEGATE"}</Text>
+  <Text position={[0,.64,1.06]} fontSize={.047} maxWidth={.9} color="#b9d0e2" anchorX="center" anchorY="middle">{member?([member.ward,member.sub_county,member.county].filter(Boolean).join(" · ")||("SEAT "+String(seat.seatNumber).padStart(2,"0"))):"AVAILABLE · SEAT "+String(seat.seatNumber).padStart(2,"0")}</Text>
   <mesh position={[0,1.02,-.115]}><sphereGeometry args={[.055,12,10]}/><meshStandardMaterial color={speaking?"#8affc2":occupied?"#d9b56d":"#6d91aa"} emissive={speaking?"#22e889":"#000000"} emissiveIntensity={speaking?2:0}/></mesh>
   {selected&&<mesh position={[0,.03,.05]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[.48,.58,32]}/><meshBasicMaterial color="#ffffff" transparent opacity={.9}/></mesh>}
   <Text position={[0,.78,.015]} fontSize={.11} color="#f4f8fc" anchorX="center" anchorY="middle">{String(seat.seatNumber).padStart(2,"0")}</Text>
@@ -84,7 +86,7 @@ export default function AssemblyChamber3D({attendance=[],preview=false,status="i
    const seatNumber=++number,spread=7+row*2;
    const x=count===1?0:(column-(count-1)/2)*(spread/(count-1));
    const z=1.2+row*1.5+Math.abs(x)*.045;
-   return {seatNumber,row,column,member:bySeat.get(seatNumber)||null,position:[x,0,z],rotation:Math.PI+Math.atan2(-x,10)*.18};
+   return {seatNumber,row,column,member:bySeat.get(seatNumber)||null,position:[x,0,z],rotation:Math.atan2(-x,-(z+8.4))};
   }));
  },[attendance]);
  const checkedIn=(attendance||[]).filter(a=>a.seat_number),active=checkedIn.find(a=>a.is_speaking),selectedSeat=seats.find(s=>s.seatNumber===selected);
