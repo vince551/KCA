@@ -1366,3 +1366,68 @@ test("Clerk cannot publish minutes before Speaker approval",async()=>{
   assert.equal(res.status,409);assert.deepEqual(await res.json(),{error:"minutes_not_approved"});
  });
 });
+
+
+test("quorum remains explicitly unconfigured until a Clerk sets an Assembly rule",async()=>{
+ const sittingId="9f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ let sqlSeen="";
+ const pool=poolFor("delegate",async(sql)=>{sqlSeen=sql;return {rows:[{
+  sitting_id:sittingId,status:"published",quorum_rule_type:null,quorum_rule_value:null,
+  eligible_delegate_count:60,present_delegate_count:18
+ }]};});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/quorum",{headers:{cookie}});
+  assert.equal(res.status,200);
+  const body=await res.json();
+  assert.equal(body.quorum.configured,false);
+  assert.equal(body.quorum.satisfied,null);
+  assert.equal(body.quorum.requiredCount,null);
+  assert.match(sqlSeen,/role='delegate'/);
+ });
+});
+
+test("Clerk can configure and audit a sitting quorum rule before the sitting starts",async()=>{
+ const sittingId="9f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const statements=[];
+ const pool=poolFor("clerk",async(sql,params=[])=>{
+  statements.push(sql);
+  if(sql.includes("SELECT id,status FROM sittings"))return {rows:[{id:sittingId,status:"draft"}]};
+  if(sql.includes("UPDATE sittings SET quorum_rule_type"))return {rows:[{
+   id:sittingId,quorum_rule_type:params[0],quorum_rule_value:params[1],
+   quorum_configured_by:params[2],quorum_configured_at:"2026-12-14T00:00:00.000Z"
+  }]};
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  return {rows:[]};
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/quorum",{
+   method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},
+   body:JSON.stringify({ruleType:"percentage",ruleValue:50})
+  });
+  assert.equal(res.status,200);
+  const body=await res.json();
+  assert.equal(body.quorumRule.quorum_rule_type,"percentage");
+  assert.equal(body.quorumRule.quorum_rule_value,50);
+  assert.ok(statements.some(sql=>sql.includes("INSERT INTO audit_logs")));
+ });
+});
+
+test("non-Clerk cannot configure quorum and invalid percentages are rejected",async()=>{
+ const sittingId="9f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("delegate");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const denied=await fetch(base+"/auth/operations/sittings/"+sittingId+"/quorum",{
+   method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},
+   body:JSON.stringify({ruleType:"percentage",ruleValue:50})
+  });
+  assert.equal(denied.status,403);
+ });
+ const clerkPool=poolFor("clerk");
+ await serve(createApp({pool:clerkPool,fingerprintSecret:secret}),async base=>{
+  const invalid=await fetch(base+"/auth/operations/sittings/"+sittingId+"/quorum",{
+   method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},
+   body:JSON.stringify({ruleType:"percentage",ruleValue:101})
+  });
+  assert.equal(invalid.status,400);
+ });
+});
