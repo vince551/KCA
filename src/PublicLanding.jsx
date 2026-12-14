@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import './public-landing.css';
 import PublicReportCentre from './PublicReportCentre.jsx';
+import PublicResolutionsRegister from './PublicResolutionsRegister.jsx';
 
 const API_BASE=(import.meta.env.VITE_API_BASE_URL||'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/,'');
 
@@ -34,7 +35,7 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
       </a>
       <button className="public-menu-toggle" onClick={()=>setMenuOpen(!menuOpen)} aria-label={menuOpen?'Close menu':'Open menu'} aria-expanded={menuOpen} aria-controls="public-navigation">{menuOpen?<X/>:<Menu/>}</button>
       <nav id="public-navigation" className={menuOpen?'public-nav open':'public-nav'} aria-label="Main navigation">
-        <button onClick={()=>go('home')}>Home</button><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('updates')}>Updates</button><button onClick={()=>go('annual-reports')}>Annual reports</button><button onClick={()=>go('safety')}>Safety</button>
+        <button onClick={()=>go('home')}>Home</button><button onClick={()=>go('about')}>About</button><button onClick={()=>go('pillars')}>How it works</button><button onClick={()=>go('updates')}>Updates</button><button onClick={()=>go('resolutions')}>Resolutions</button><button onClick={()=>go('annual-reports')}>Annual reports</button><button onClick={()=>go('safety')}>Safety</button>
         <button className="public-nav-login" onClick={()=>{closeMenu();onEnterWorkspace();}}>Secure sign in <ArrowRight size={15}/></button>
       </nav>
     </header>
@@ -94,6 +95,8 @@ export default function PublicLanding({ onEnterWorkspace, onRegister }) {
         </div>
         <p className="public-data-note"><span/> Only information approved for public release is published here. Sitting dates, Assembly records and stakeholder updates appear after formal confirmation.</p>
       </section>
+
+      <PublicResolutionsRegister resolutions={publicInfo.resolutions} updates={publicInfo.stakeholderUpdates} loading={infoLoading} error={infoError} />
 
       <PublicReportCentre />
 
