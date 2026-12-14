@@ -7,7 +7,7 @@ const ROWS=[8,10,12,14,16,18,22];
 const formatTime=value=>{const seconds=Math.max(0,Number(value)||0);return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");};
 const gold="#d9b56d",navy="#102b4d";
 
-function Seat({seat,selected,onSelect}){
+function Seat({seat,selected,onSelect,voteStatus,divisionOpen,ownHasVoted}){
  const member=seat.member,speaking=!!member?.is_speaking,occupied=!!member;
  const material= speaking?"#16a66a":occupied?"#286b8e":"#173e5b";
  return <group position={seat.position} rotation={[0,seat.rotation,0]} onClick={e=>{e.stopPropagation();onSelect(seat.seatNumber);}}>
@@ -24,16 +24,17 @@ function Seat({seat,selected,onSelect}){
   <mesh position={[0,.31,.72]}><boxGeometry args={[.08,.42,.08]}/><meshStandardMaterial color="#b99a60" metalness={.65} roughness={.3}/></mesh>
   <mesh position={[0,.72,.92]}><cylinderGeometry args={[.018,.025,.34,8]}/><meshStandardMaterial color="#b9c9d6" metalness={.8} roughness={.22}/></mesh>
   <mesh position={[0,.89,.92]}><sphereGeometry args={[.045,10,8]}/><meshStandardMaterial color="#d9b56d" emissive="#6d4b18" emissiveIntensity={.4}/></mesh>
-  <mesh position={[0,.7,1.025]} castShadow><boxGeometry args={[.94,.24,.055]}/><meshStandardMaterial color="#102b43" metalness={.45} roughness={.3}/></mesh>
+  <mesh position={[0,.68,1.025]} castShadow><boxGeometry args={[.94,.38,.055]}/><meshStandardMaterial color="#102b43" metalness={.45} roughness={.3}/></mesh>
   <Text position={[0,.73,1.06]} fontSize={.075} maxWidth={.9} color="#f0d89d" anchorX="center" anchorY="middle">{member?.full_name||"DELEGATE"}</Text>
   <Text position={[0,.64,1.06]} fontSize={.047} maxWidth={.9} color="#b9d0e2" anchorX="center" anchorY="middle">{member?([member.ward,member.sub_county,member.county].filter(Boolean).join(" · ")||("SEAT "+String(seat.seatNumber).padStart(2,"0"))):"AVAILABLE · SEAT "+String(seat.seatNumber).padStart(2,"0")}</Text>
+  <Text position={[0,.54,1.06]} fontSize={.038} maxWidth={.9} color={member?.is_speaking?"#8affc2":divisionOpen?(voteStatus?.hasVoted|| (member?.is_own&&ownHasVoted)?"#8affc2":"#f3cf83"):"#9eb9ca"} anchorX="center" anchorY="middle">{member?(member.is_speaking?"MIC LIVE":member.microphone_status==="requested"?"REQUEST QUEUED":member.microphone_status==="recognised"?"MIC READY":"MIC OFF"):"SEAT AVAILABLE"}{divisionOpen&&member?" · "+(voteStatus?.hasVoted|| (member.is_own&&ownHasVoted)?"VOTED":voteStatus?"AWAITING":"DIVISION"):""}</Text>
   <mesh position={[0,1.02,-.115]}><sphereGeometry args={[.055,12,10]}/><meshStandardMaterial color={speaking?"#8affc2":occupied?"#d9b56d":"#6d91aa"} emissive={speaking?"#22e889":"#000000"} emissiveIntensity={speaking?2:0}/></mesh>
   {selected&&<mesh position={[0,.03,.05]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[.48,.58,32]}/><meshBasicMaterial color="#ffffff" transparent opacity={.9}/></mesh>}
   <Text position={[0,.78,.015]} fontSize={.11} color="#f4f8fc" anchorX="center" anchorY="middle">{String(seat.seatNumber).padStart(2,"0")}</Text>
   {speaking&&<Text position={[0,1.28,0]} fontSize={.16} color="#9affc8" outlineWidth={.012} outlineColor="#063d2b" anchorX="center">{formatTime(member.seconds_remaining)}</Text>}
  </group>;
 }
-function ChamberScene({seats,selected,onSelect,view,visitors=[]}){
+function ChamberScene({seats,selected,onSelect,view,visitors=[],divisionOpen=false,seatVoteStatuses={},ownHasVoted=false}){
  const top=view==="top";
  return <Canvas fallback={<div className="kca-chamber3d-fallback"><strong>3D view is unavailable on this device.</strong><span>Showing the live 100-seat chamber layout instead.</span><div className="kca-fallback-seats">{ROWS.map((count,row)=><div key={row}>{seats.filter(seat=>seat.row===row).map(seat=><i key={seat.seatNumber} className={seat.member?.is_speaking?"speaking":seat.member?"occupied":""} title={"Seat "+seat.seatNumber}/>)}</div>)}</div></div>} shadows dpr={[1,1.7]} camera={{position:top?[0,30,.1]:[0,19,25],fov:42}} gl={{antialias:true,alpha:false}}>
   <color attach="background" args={["#091b2d"]}/>
@@ -71,14 +72,14 @@ function ChamberScene({seats,selected,onSelect,view,visitors=[]}){
    <Text position={[side*10.85,1.85,0]} rotation={[0,-side*Math.PI/2,0]} fontSize={.22} color="#d9e8f5" anchorX="center">PUBLIC GALLERY</Text>
    <mesh position={[side*10.85,1.65,6.05]}><boxGeometry args={[2.15,.08,.08]}/><meshStandardMaterial color={gold} metalness={.7}/></mesh>
   </group>)}
-  {seats.map(seat=><Seat key={seat.seatNumber} seat={seat} selected={selected===seat.seatNumber} onSelect={onSelect}/>)}
+  {seats.map(seat=><Seat key={seat.seatNumber} seat={seat} selected={selected===seat.seatNumber} onSelect={onSelect} voteStatus={seatVoteStatuses[seat.seatNumber]} divisionOpen={divisionOpen} ownHasVoted={ownHasVoted}/>) }
   <ContactShadows position={[0,-.09,0]} opacity={.35} scale={34} blur={2.4} far={12}/>
   <Suspense fallback={null}><Environment preset="city"/></Suspense>
   <OrbitControls makeDefault enablePan={false} minDistance={12} maxDistance={40} maxPolarAngle={Math.PI/2.05} minPolarAngle={.25} target={[0,1,0]} enableDamping dampingFactor={.08}/>
  </Canvas>;
 }
 
-export default function AssemblyChamber3D({attendance=[],visitors=[],preview=false,status="in_progress",onCheckIn,canCheckIn=false,busy=false}){
+export default function AssemblyChamber3D({attendance=[],visitors=[],floorStatus,preview=false,status="in_progress",onCheckIn,canCheckIn=false,busy=false}){
  const [view,setView]=useState("perspective"),[selected,setSelected]=useState(null);
  const seats=useMemo(()=>{
   const bySeat=new Map((attendance||[]).filter(a=>a.seat_number).map(a=>[Number(a.seat_number),a]));
@@ -91,12 +92,14 @@ export default function AssemblyChamber3D({attendance=[],visitors=[],preview=fal
   }));
  },[attendance]);
  const checkedIn=(attendance||[]).filter(a=>a.seat_number),active=checkedIn.find(a=>a.is_speaking),selectedSeat=seats.find(s=>s.seatNumber===selected);
+ const division=floorStatus?.division,seatVoteStatuses=Object.fromEntries((floorStatus?.seatStatuses||[]).map(item=>[item.seatNumber,item]));
  return <section className="kca-chamber3d" aria-label="Interactive 3D KCA Assembly chamber">
   <div className="kca-chamber3d-toolbar"><div><span className="kca-chamber3d-kicker">KCA · SAUTI YETU</span><h3>{preview?"The Assembly Chamber":"Live Assembly Chamber"}</h3><p>{preview?"A 100-seat parliamentary chamber · interactive 3D model":"Live seating connected to the official sitting register"}</p></div>
    <div className="kca-chamber3d-views"><button type="button" className={view==="perspective"?"active":""} onClick={()=>setView("perspective")}>3D view</button><button type="button" className={view==="top"?"active":""} onClick={()=>setView("top")}>Top view</button></div>
   </div>
   <div className="kca-chamber3d-status"><span><i className={preview?"preview":""}/>{preview?"PREVIEW":status==="in_progress"?"SITTING LIVE":String(status||"").replaceAll("_"," ").toUpperCase()}</span><b>{checkedIn.length} <small>/ 100 DELEGATES SEATED</small></b>{active?<strong className="kca-active-floor">● {active.full_name||"Delegate"} · {formatTime(active.seconds_remaining)} remaining</strong>:<strong className="kca-open-floor">Floor open · no active speaker</strong>}</div>
-  <div className="kca-chamber3d-canvas"><ChamberScene seats={seats} visitors={visitors} selected={selected} onSelect={setSelected} view={view}/><div className="kca-chamber3d-hint">DRAG TO ROTATE · SCROLL TO ZOOM · SELECT A SEAT</div></div>
+  {division&&<div className="kca-chamber3d-division"><b>HOUSE DIVISION · {division.title}</b><span>{division.votesCast}/{division.eligibleCount} votes recorded</span><span>YES {division.yesCount} · NO {division.noCount} · ABSTAIN {division.abstainCount}</span></div>}
+  <div className="kca-chamber3d-canvas"><ChamberScene seats={seats} visitors={visitors} selected={selected} onSelect={setSelected} view={view} divisionOpen={!!division} seatVoteStatuses={seatVoteStatuses} ownHasVoted={!!division?.ownHasVoted}/><div className="kca-chamber3d-hint">DRAG TO ROTATE · SCROLL TO ZOOM · SELECT A SEAT</div></div>
   <div className="kca-chamber3d-legend"><span><i className="vacant"/> Available seat</span><span><i className="occupied"/> Checked in</span><span><i className="speaking"/> Speaking</span><span><i className="own"/> Your seat</span></div>
   {selectedSeat&&<div className="kca-seat-detail"><div><b>Seat {String(selectedSeat.seatNumber).padStart(2,"0")}</b><span>{selectedSeat.member?(selectedSeat.member.full_name||"Delegate"):"Available seat"}</span></div><small>{selectedSeat.member?(selectedSeat.member.is_speaking?"Currently recognised by the Speaker":selectedSeat.member.is_own?"Your assigned seat":"Checked-in delegate"):"No delegate has checked in to this seat."}</small><button type="button" onClick={()=>setSelected(null)} aria-label="Close seat details">×</button></div>}
   {canCheckIn&&<div className="kca-chamber3d-checkin"><span>Your seat is assigned automatically when you check in.</span><button type="button" disabled={busy} onClick={onCheckIn}>{busy?"Checking in…":"Check in and take my seat"}</button></div>}
