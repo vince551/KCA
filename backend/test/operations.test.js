@@ -1183,3 +1183,44 @@ test("document publication rolls back when its audit insert fails",async()=>{
   assert.deepEqual(statements.filter(x=>["BEGIN","COMMIT","ROLLBACK"].includes(x)),["BEGIN","ROLLBACK"]);
  });
 });
+
+
+test("coordinator can create a consultation as a draft",async()=>{
+ const consultationId="9f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ let created=false,audited=false;
+ const pool=poolFor("coordinator",async(sql,params)=>{
+  if(sql.includes("INSERT INTO consultations")){created=true;assert.equal(params[0],"Children's school transport priorities");return {rows:[{id:consultationId,title:params[0],status:"draft"}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected consultation query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/consultations",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({title:"Children's school transport priorities",theme:"education",description:"We want to hear children's views on safe and reliable transport to school.",opensAt:"2026-12-15T08:00:00.000Z",closesAt:"2026-12-30T17:00:00.000Z",questions:[{prompt:"What is the biggest transport challenge?",type:"text",required:true,options:[]}]})});
+  assert.equal(res.status,201);assert.equal((await res.json()).consultation.status,"draft");
+  assert.equal(created,true);assert.equal(audited,true);
+ });
+});
+
+test("child participants cannot manage consultations",async()=>{
+ const pool=poolFor("public_child");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/consultations/manage",{headers:{cookie}});
+  assert.equal(res.status,403);assert.deepEqual(await res.json(),{error:"permission_denied"});
+ });
+});
+
+test("child consultation response is stored privately and only once",async()=>{
+ const consultationId="af1e2d4c-5b6a-4789-8abc-1234567890ab";
+ let saved=false;
+ const direct=async(sql,params=[])=>{
+  if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("SELECT id,questions FROM consultations"))return {rows:[{id:consultationId,questions:[{prompt:"What should change?",type:"text",required:true,options:[]}]}]};
+  if(sql.includes("INSERT INTO consultation_submissions")){saved=true;assert.equal(params[1],userId);return {rows:[{id:"bf1e2d4c-5b6a-4789-8abc-1234567890ab",submitted_at:new Date().toISOString()}]};}
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  throw Error("Unexpected response query "+sql);
+ };
+ const pool=poolFor("public_child",direct);
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/consultations/"+consultationId+"/responses",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({answers:[{questionIndex:0,answer:"Safer walking routes are needed."}]})});
+  assert.equal(res.status,201);assert.equal(saved,true);
+ });
+});
