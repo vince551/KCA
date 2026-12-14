@@ -668,6 +668,86 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+  router.get("/sittings/:sittingId/quorum", async (request, response) => {
+    if (!allowed(request, response, "assembly:read")) return;
+    const params = z.object({ sittingId: uuid }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_sitting_id" });
+    try {
+      const result = await pool.query(
+        `SELECT s.id AS sitting_id,s.status,s.quorum_rule_type,s.quorum_rule_value,
+          s.quorum_configured_at,s.quorum_configured_by,
+          (SELECT count(*)::int FROM users u WHERE u.role='delegate' AND u.status='active') AS eligible_delegate_count,
+          (SELECT count(DISTINCT sa.user_id)::int FROM sitting_attendance sa
+           JOIN users u ON u.id=sa.user_id
+           WHERE sa.sitting_id=s.id AND u.role='delegate' AND u.status='active' AND sa.left_at IS NULL) AS present_delegate_count
+         FROM sittings s WHERE s.id=$1`,
+        [params.data.sittingId]
+      );
+      if (!result.rowCount) return response.status(404).json({ error: "sitting_not_found" });
+      const row = result.rows[0];
+      const configured = Boolean(row.quorum_rule_type && row.quorum_rule_value !== null);
+      const required = !configured ? null : row.quorum_rule_type === "percentage"
+        ? Math.ceil(Number(row.eligible_delegate_count) * Number(row.quorum_rule_value) / 100)
+        : Number(row.quorum_rule_value);
+      return response.json({ quorum: {
+        configured, ruleType: row.quorum_rule_type, ruleValue: row.quorum_rule_value,
+        eligibleDelegateCount: Number(row.eligible_delegate_count),
+        presentDelegateCount: Number(row.present_delegate_count),
+        requiredCount: required,
+        satisfied: configured ? Number(row.present_delegate_count) >= required : null,
+        configuredAt: row.quorum_configured_at,
+        configuredBy: row.quorum_configured_by
+      }});
+    } catch {
+      return response.status(503).json({ error: "quorum_status_unavailable" });
+    }
+  });
+
+  router.patch("/sittings/:sittingId/quorum", async (request, response) => {
+    if (!allowed(request, response, "sittings:manage")) return;
+    const params = z.object({ sittingId: uuid }).safeParse(request.params);
+    const body = z.object({
+      ruleType: z.enum(["percentage", "count"]),
+      ruleValue: z.number().int().positive()
+    }).strict().superRefine((value, ctx) => {
+      if (value.ruleType === "percentage" && value.ruleValue > 100) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "percentage_must_not_exceed_100" });
+      }
+      if (value.ruleType === "count" && value.ruleValue > 1000) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: "count_must_not_exceed_1000" });
+      }
+    }).safeParse(request.body);
+    if (!params.success || !body.success) return response.status(400).json({ error: "invalid_quorum_rule" });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const sitting = await client.query("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE", [params.data.sittingId]);
+      if (!sitting.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(404).json({ error: "sitting_not_found" });
+      }
+      if (!["draft", "published"].includes(sitting.rows[0].status)) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "quorum_rule_locked_after_sitting_starts" });
+      }
+      const updated = await client.query(
+        `UPDATE sittings SET quorum_rule_type=$1,quorum_rule_value=$2,
+          quorum_configured_by=$3,quorum_configured_at=now(),updated_at=now()
+         WHERE id=$4 RETURNING id,quorum_rule_type,quorum_rule_value,quorum_configured_by,quorum_configured_at`,
+        [body.data.ruleType, body.data.ruleValue, request.auth.user_id, params.data.sittingId]
+      );
+      await audit(client, request.auth.user_id, "assembly_quorum_rule_configured", "sitting", params.data.sittingId, {
+        rule_type: body.data.ruleType, rule_value: body.data.ruleValue
+      });
+      await client.query("COMMIT");
+      return response.json({ quorumRule: updated.rows[0] });
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "quorum_rule_update_unavailable" });
+    } finally { client?.release(); }
+  });
+
   router.patch("/sittings/:sittingId/status", async (request, response) => {
     if (!allowed(request, response, "sittings:manage")) return;
     const params = z.object({ sittingId: uuid }).safeParse(request.params);
