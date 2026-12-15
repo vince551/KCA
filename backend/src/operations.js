@@ -2881,9 +2881,9 @@ export function createOperationsRouter({ pool }) {
     try{
       const sitting=await pool.query("SELECT id,title,status FROM sittings WHERE id=$1",[params.data.sittingId]);
       if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
-      const saved=await pool.query("SELECT checks,updated_at,updated_by FROM assembly_broadcast_readiness WHERE sitting_id=$1",[params.data.sittingId]);
+      const saved=await pool.query("SELECT checks,updated_at,updated_by,rehearsal_outcome,rehearsal_notes,rehearsed_at FROM assembly_broadcast_readiness WHERE sitting_id=$1",[params.data.sittingId]);
       const checks=saved.rows[0]?.checks||{};
-      return response.json({readiness:{sittingId:params.data.sittingId,title:sitting.rows[0].title,status:sitting.rows[0].status,items:broadcastChecklistItems.map((label,index)=>({id:String(index),label,checked:!!checks[String(index)]})),updatedAt:saved.rows[0]?.updated_at||null,complete:broadcastChecklistItems.every((_,index)=>!!checks[String(index)])}});
+      return response.json({readiness:{sittingId:params.data.sittingId,title:sitting.rows[0].title,status:sitting.rows[0].status,items:broadcastChecklistItems.map((label,index)=>({id:String(index),label,checked:!!checks[String(index)]})),updatedAt:saved.rows[0]?.updated_at||null,complete:broadcastChecklistItems.every((_,index)=>!!checks[String(index)]),rehearsal:{outcome:saved.rows[0]?.rehearsal_outcome||null,notes:saved.rows[0]?.rehearsal_notes||"",at:saved.rows[0]?.rehearsed_at||null}}});
     }catch{return response.status(503).json({error:"broadcast_readiness_unavailable"});}
   });
   router.put("/sittings/:sittingId/broadcast-readiness",async(request,response)=>{
@@ -2901,6 +2901,23 @@ export function createOperationsRouter({ pool }) {
       const checks=saved.rows[0].checks||{};
       return response.json({readiness:{sittingId:params.data.sittingId,items:broadcastChecklistItems.map((label,index)=>({id:String(index),label,checked:!!checks[String(index)]})),updatedAt:saved.rows[0].updated_at,complete:broadcastChecklistItems.every((_,index)=>!!checks[String(index)])}});
     }catch{return response.status(503).json({error:"broadcast_readiness_update_unavailable"});}
+  });
+
+  router.post("/sittings/:sittingId/broadcast-rehearsal",async(request,response)=>{
+    if(!allowed(request,response,"broadcast:manage"))return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    const body=z.object({outcome:z.enum(["passed","needs_follow_up"]),notes:z.string().trim().min(5).max(2000)}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_broadcast_rehearsal"});
+    try{
+      const sitting=await pool.query("SELECT id FROM sittings WHERE id=$1",[params.data.sittingId]);
+      if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
+      const saved=await pool.query(`INSERT INTO assembly_broadcast_readiness(sitting_id,rehearsal_outcome,rehearsal_notes,rehearsed_by,rehearsed_at)
+        VALUES($1,$2,$3,$4,now()) ON CONFLICT(sitting_id) DO UPDATE SET rehearsal_outcome=EXCLUDED.rehearsal_outcome,
+        rehearsal_notes=EXCLUDED.rehearsal_notes,rehearsed_by=EXCLUDED.rehearsed_by,rehearsed_at=now()
+        RETURNING rehearsal_outcome,rehearsal_notes,rehearsed_at`,[params.data.sittingId,body.data.outcome,body.data.notes,request.auth.user_id]);
+      await audit(pool,request.auth.user_id,"assembly_broadcast_rehearsal_recorded","sitting",params.data.sittingId,{outcome:body.data.outcome});
+      return response.json({rehearsal:{outcome:saved.rows[0].rehearsal_outcome,notes:saved.rows[0].rehearsal_notes,at:saved.rows[0].rehearsed_at}});
+    }catch{return response.status(503).json({error:"broadcast_rehearsal_unavailable"});}
   });
 
   return router;
