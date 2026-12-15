@@ -2816,6 +2816,7 @@ export function createOperationsRouter({ pool }) {
         return response.status(409).json({error:"recording_requires_concluded_sitting_and_source"});
       const previous=await pool.query("SELECT live_url,recording_url,live_published,recording_published FROM assembly_broadcast_sources WHERE sitting_id=$1",[params.data.sittingId]);
       const before=previous.rows[0]||{};
+      const livePublished=body.data.livePublished&&sitting.rows[0].status==="in_progress";
       const saved=await pool.query(`INSERT INTO assembly_broadcast_sources
         (sitting_id,live_url,recording_url,live_published,recording_published,updated_by)
         VALUES($1,$2,$3,$4,$5,$6)
@@ -2824,12 +2825,9 @@ export function createOperationsRouter({ pool }) {
           updated_by=EXCLUDED.updated_by,updated_at=now()
         RETURNING sitting_id,live_url,recording_url,live_published,recording_published,updated_at`,
         [params.data.sittingId,live?.sourceUrl||null,recording?.sourceUrl||null,livePublished,body.data.recordingPublished,request.auth.user_id]);
-      const livePublished=body.data.livePublished&&sitting.rows[0].status==="in_progress";
       await audit(pool,request.auth.user_id,"assembly_broadcast_source_updated","sitting",params.data.sittingId,
         {live_published:livePublished,recording_published:body.data.recordingPublished,
          live_provider:live?.provider||null,recording_provider:recording?.provider||null});
-      const previous=await pool.query("SELECT live_url,recording_url,live_published,recording_published FROM assembly_broadcast_sources WHERE sitting_id=$1",[params.data.sittingId]);
-      const before=previous.rows[0]||{};
       const events=[];
       if((before.live_url||null)!==(live?.sourceUrl||null))events.push(["live_source_changed",{provider:live?.provider||null}]);
       if((before.recording_url||null)!==(recording?.sourceUrl||null))events.push(["recording_source_changed",{provider:recording?.provider||null}]);
