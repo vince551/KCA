@@ -56,6 +56,7 @@ test("Clerk can save a supported video source and the setting is audited",async(
   if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
   if(sql.includes("SELECT checks FROM assembly_broadcast_readiness"))return {rows:[{checks:{"0":true,"1":true,"2":true,"3":true,"4":true,"5":true,"6":true}}]};
    if(sql.includes("SELECT rehearsal_outcome FROM assembly_broadcast_readiness"))return {rows:[{rehearsal_outcome:"passed"}]};
+  if(sql.includes("SELECT count(*)::int AS count FROM assembly_broadcast_duty_roster"))return {rows:[{count:3}]};
   if(sql.includes("INSERT INTO assembly_broadcast_sources")){savedParams=params;return {rows:[{sitting_id:sittingId,live_url:params[1],recording_url:null,live_published:true,recording_published:false}]};}
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
   if(sql.includes("SELECT live_url,recording_url,live_published,recording_published"))return {rows:[]};
@@ -357,5 +358,20 @@ test("broadcast duty roster rejects duplicate operators and a non-Clerk clerk as
   const headers={cookie,"x-csrf-token":csrf,"content-type":"application/json"};
   const duplicate=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster",{method:"PUT",headers,body:JSON.stringify({assignments:[{dutyRole:"clerk",userId},{dutyRole:"technical_operator",userId},{dutyRole:"backup_operator",userId}]})});
   assert.equal(duplicate.status,400);assert.deepEqual(await duplicate.json(),{error:"invalid_broadcast_roster"});
+ });
+});
+
+
+test("live publication is blocked until all three broadcast duty positions are assigned",async()=>{
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("SELECT checks FROM assembly_broadcast_readiness"))return {rows:[{checks:{"0":true,"1":true,"2":true,"3":true,"4":true,"5":true,"6":true}}]};
+  if(sql.includes("SELECT rehearsal_outcome FROM assembly_broadcast_readiness"))return {rows:[{rehearsal_outcome:"passed"}]};
+  if(sql.includes("SELECT count(*)::int AS count FROM assembly_broadcast_duty_roster"))return {rows:[{count:2}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast",{method:"PUT",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({liveUrl:"https://youtu.be/AbCdEf12345",livePublished:true})});
+  assert.equal(response.status,409);assert.deepEqual(await response.json(),{error:"broadcast_roster_incomplete"});
  });
 });
