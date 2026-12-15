@@ -177,9 +177,10 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
       );
       const sitting=sittingResult.rows[0]||null;
       if(!sitting)return response.json({sitting:null,agenda:[],floor:null,divisions:[],proceedings:[],minutes:null,attendanceCount:0,broadcast:null});
-      const broadcastResult=await pool.query("SELECT live_url,recording_url,live_published,recording_published FROM assembly_broadcast_sources WHERE sitting_id=$1",[sitting.id]);
+      const broadcastResult=await pool.query("SELECT live_url,backup_live_url,active_live_source,recording_url,live_published,recording_published FROM assembly_broadcast_sources WHERE sitting_id=$1",[sitting.id]);
       const broadcastRow=broadcastResult.rows[0]||null;
-      const broadcast=sitting.status==="in_progress"&&broadcastRow?.live_published?{type:"live",embedUrl:publicVideoEmbed(broadcastRow.live_url)}:sitting.status==="concluded"&&broadcastRow?.recording_published?{type:"recording",embedUrl:publicVideoEmbed(broadcastRow.recording_url)}:null;
+      const activeLiveUrl=broadcastRow?.active_live_source==="backup"?broadcastRow.backup_live_url:broadcastRow?.live_url;
+      const broadcast=sitting.status==="in_progress"&&broadcastRow?.live_published?{type:"live",embedUrl:publicVideoEmbed(activeLiveUrl),source: broadcastRow?.active_live_source==="backup"?"backup":"primary"}:sitting.status==="concluded"&&broadcastRow?.recording_published?{type:"recording",embedUrl:publicVideoEmbed(broadcastRow.recording_url)}:null;
       const [agendaResult,floorResult,divisionResult,proceedingsResult,minutesResult,attendanceResult]=await Promise.all([
         pool.query(
           `SELECT id,item_number,title,estimated_minutes,linked_motion_id
