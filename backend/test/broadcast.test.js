@@ -54,6 +54,7 @@ test("Clerk can save a supported video source and the setting is audited",async(
  let savedParams,audited=false;
  const pool=poolFor("clerk",async(sql,params)=>{
   if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("SELECT checks FROM assembly_broadcast_readiness"))return {rows:[{checks:{"0":true,"1":true,"2":true,"3":true,"4":true,"5":true,"6":true}}]};
   if(sql.includes("INSERT INTO assembly_broadcast_sources")){savedParams=params;return {rows:[{sitting_id:sittingId,live_url:params[1],recording_url:null,live_published:true,recording_published:false}]};}
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
   if(sql.includes("SELECT live_url,recording_url,live_published,recording_published"))return {rows:[]};
@@ -147,5 +148,18 @@ test("Clerk can save readiness checks and invalid checklist keys are rejected",a
   assert.equal(response.status,200);const data=await response.json();assert.equal(data.readiness.complete,true);assert.equal(saved,true);assert.equal(audited,true);
   const invalid=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-readiness",{method:"PUT",headers,body:JSON.stringify({checks:{"99":true}})});
   assert.equal(invalid.status,400);
+ });
+});
+
+test("live publication is blocked until all seven readiness checks are complete",async()=>{
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("SELECT checks FROM assembly_broadcast_readiness"))return {rows:[{checks:{"0":true,"1":true}}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast",{method:"PUT",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({liveUrl:"https://youtu.be/AbCdEf12345",livePublished:true})});
+  assert.equal(response.status,409);const data=await response.json();
+  assert.equal(data.error,"broadcast_readiness_incomplete");assert.deepEqual(data.missingChecks,["2","3","4","5","6"]);
  });
 });
