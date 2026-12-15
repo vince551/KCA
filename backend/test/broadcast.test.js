@@ -53,7 +53,7 @@ test("public archive removes an untrusted recording URL rather than publishing i
 test("Clerk can save a supported video source and the setting is audited",async()=>{
  let savedParams,audited=false;
  const pool=poolFor("clerk",async(sql,params)=>{
-  if(sql.includes("SELECT id,status FROM sittings"))return {rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
   if(sql.includes("INSERT INTO assembly_broadcast_sources")){savedParams=params;return {rows:[{sitting_id:sittingId,live_url:params[1],recording_url:null,live_published:true,recording_published:false}]};}
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
   throw Error("Unexpected query "+sql);
