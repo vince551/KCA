@@ -864,6 +864,18 @@ export function createOperationsRouter({ pool }) {
           return response.status(409).json({ error: "sitting_closeout_incomplete", blockers, counts: closeoutSnapshot });
         }
       }
+      if (to === "concluded") {
+        const retired = await client.query(
+          "UPDATE assembly_broadcast_sources SET live_published=false,updated_by=$2,updated_at=now() WHERE sitting_id=$1 AND live_published=true RETURNING sitting_id",
+          [params.data.sittingId,request.auth.user_id]
+        );
+        if (retired.rowCount) {
+          await client.query(
+            "INSERT INTO assembly_broadcast_events (sitting_id,actor_user_id,event_type,details) VALUES ($1,$2,'live_retired',$3::jsonb)",
+            [params.data.sittingId,request.auth.user_id,JSON.stringify({reason:"sitting_concluded"})]
+          );
+        }
+      }
       const result = await client.query(
         `UPDATE sittings SET status=$1,
           published_at=CASE WHEN $1='published' AND published_at IS NULL THEN now() ELSE published_at END,
@@ -2810,7 +2822,7 @@ export function createOperationsRouter({ pool }) {
     try {
       const sitting=await pool.query("SELECT id,status FROM sittings WHERE id=$1",[params.data.sittingId]);
       if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
-      if(body.data.livePublished&&(!live||!["in_progress","concluded"].includes(sitting.rows[0].status)))
+      if(body.data.livePublished&&(!live||sitting.rows[0].status!=="in_progress"))
         return response.status(409).json({error:"live_stream_requires_active_sitting_and_source"});
       if(body.data.recordingPublished&&(!recording||sitting.rows[0].status!=="concluded"))
         return response.status(409).json({error:"recording_requires_concluded_sitting_and_source"});
