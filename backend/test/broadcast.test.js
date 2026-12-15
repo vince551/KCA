@@ -119,3 +119,33 @@ test("live broadcast cannot be published after a sitting has concluded",async()=
   assert.deepEqual(await response.json(),{error:"live_stream_requires_active_sitting_and_source"});
  });
 });
+
+test("Clerk can load the per-sitting broadcast readiness checklist",async()=>{
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id,title,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,title:"Test sitting",status:"scheduled"}]};
+  if(sql.includes("FROM assembly_broadcast_readiness"))return {rows:[{checks:{"0":true,"1":true},updated_at:new Date()}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-readiness",{headers:{cookie}});
+  assert.equal(response.status,200);const data=await response.json();
+  assert.equal(data.readiness.items.length,7);assert.equal(data.readiness.items[0].checked,true);assert.equal(data.readiness.complete,false);
+ });
+});
+
+test("Clerk can save readiness checks and invalid checklist keys are rejected",async()=>{
+ let saved=false,audited=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id FROM sittings"))return {rowCount:1,rows:[{id:sittingId}]};
+  if(sql.includes("INSERT INTO assembly_broadcast_readiness")){saved=true;return {rows:[{checks:{"0":true,"1":true,"2":true,"3":true,"4":true,"5":true,"6":true},updated_at:new Date()}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const headers={cookie,"x-csrf-token":csrf,"content-type":"application/json"};
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-readiness",{method:"PUT",headers,body:JSON.stringify({checks:{"0":true,"1":true,"2":true,"3":true,"4":true,"5":true,"6":true}})});
+  assert.equal(response.status,200);const data=await response.json();assert.equal(data.readiness.complete,true);assert.equal(saved,true);assert.equal(audited,true);
+  const invalid=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-readiness",{method:"PUT",headers,body:JSON.stringify({checks:{"99":true}})});
+  assert.equal(invalid.status,400);
+ });
+});
