@@ -303,6 +303,25 @@ test("Clerk attendance register returns the full sitting roster",async()=>{
 });
 
 
+test("live chamber attendance refresh returns current seat state without generating audit noise",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let audited=false,paramsSeen;
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql.includes("UPDATE debate_requests dr SET speaking_ended_at"))return {rowCount:0,rows:[]};
+  if(sql.includes("FROM sitting_attendance sa")){paramsSeen=params;return {rows:[{user_id:userId,full_name:"Test delegate",role:"delegate",seat_number:5,is_speaking:true,seconds_remaining:42,microphone_status:"active"}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/attendance?live=1",{headers:{cookie}});
+  assert.equal(res.status,200);
+  const body=await res.json();
+  assert.equal(body.attendance[0].seconds_remaining,42);
+  assert.equal(body.attendance[0].microphone_status,"active");
+  assert.equal(paramsSeen[1],true);
+  assert.equal(audited,false);
+ });
+});
+
 test("expired speaking turns are closed automatically when attendance is refreshed",async()=>{
  const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
  let closed=false,recorded=false;
