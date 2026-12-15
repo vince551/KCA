@@ -175,3 +175,17 @@ test("recording publication requires the recording review check",async()=>{
   assert.equal(response.status,409);assert.deepEqual(await response.json(),{error:"recording_verification_required"});
  });
 });
+
+test("Clerk can record an audited broadcast rehearsal",async()=>{
+ let audited=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id FROM sittings"))return {rowCount:1,rows:[{id:sittingId}]};
+  if(sql.includes("INSERT INTO assembly_broadcast_readiness"))return {rows:[{rehearsal_outcome:"passed",rehearsal_notes:"Camera, audio and stream playback verified.",rehearsed_at:new Date()}]};
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-rehearsal",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({outcome:"passed",notes:"Camera, audio and stream playback verified."})});
+  assert.equal(response.status,200);const data=await response.json();assert.equal(data.rehearsal.outcome,"passed");assert.equal(audited,true);
+ });
+});
