@@ -302,3 +302,59 @@ test("operator can append a follow-up note to an open broadcast incident",async(
   assert.equal(response.status,201);assert.equal((await response.json()).update.update_type,"follow_up");assert.equal(history,true);assert.equal(audited,true);
  });
 });
+
+
+test("broadcast roster is private to authorised broadcast operators",async()=>{
+ const pool=poolFor("coordinator");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster",{headers:{cookie}});
+  assert.equal(response.status,403);assert.deepEqual(await response.json(),{error:"permission_denied"});
+ });
+});
+
+test("Clerk can load active broadcast operators and the sitting duty roster",async()=>{
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id,title,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,title:"Test sitting",status:"scheduled"}]};
+  if(sql.includes("SELECT id,full_name,role FROM users"))return {rows:[{id:userId,full_name:"Test Clerk",role:"clerk"}]};
+  if(sql.includes("FROM assembly_broadcast_duty_roster"))return {rows:[{duty_role:"clerk",user_id:userId,full_name:"Test Clerk",role:"clerk"}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster",{headers:{cookie}});
+  assert.equal(response.status,200);const data=await response.json();
+  assert.equal(data.roster.operators.length,1);assert.equal(data.roster.assignments[0].duty_role,"clerk");assert.equal(data.roster.complete,false);
+ });
+});
+
+test("Clerk can save a complete unique broadcast duty roster",async()=>{
+ const ids=["4f1e2d4c-5b6a-4789-8abc-1234567890ab","5f1e2d4c-5b6a-4789-8abc-1234567890ab","6f1e2d4c-5b6a-4789-8abc-1234567890ab"];
+ let committed=false,audited=false;
+ const direct=async(sql,params=[])=>{
+  if(sql.includes("SELECT id FROM sittings"))return {rowCount:1,rows:[{id:sittingId}]};
+  if(sql.includes("SELECT id,role FROM users"))return {rowCount:3,rows:ids.map((id,index)=>({id,role:index===0?"clerk":"secretariat"}))};
+  if(sql.includes("INSERT INTO assembly_broadcast_duty_roster"))return {rows:[]};
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  if(sql==="COMMIT"){committed=true;return {rows:[]};}
+  if(sql.includes("FROM assembly_broadcast_duty_roster"))return {rows:ids.map((id,index)=>({duty_role:["clerk","technical_operator","backup_operator"][index],user_id:id,full_name:"Operator "+index,role:index===0?"clerk":"secretariat"}))};
+  if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
+  throw Error("Unexpected query "+sql);
+ };
+ const pool=poolFor("clerk",direct);pool.connect=async()=>({query:direct,release(){}});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster",{method:"PUT",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({assignments:[{dutyRole:"clerk",userId:ids[0]},{dutyRole:"technical_operator",userId:ids[1]},{dutyRole:"backup_operator",userId:ids[2]}]})});
+  assert.equal(response.status,200);const data=await response.json();assert.equal(data.roster.complete,true);assert.equal(data.roster.assignments.length,3);assert.equal(committed,true);assert.equal(audited,true);
+ });
+});
+
+test("broadcast duty roster rejects duplicate operators and a non-Clerk clerk assignment",async()=>{
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id FROM sittings"))return {rowCount:1,rows:[{id:sittingId}]};
+  if(sql.includes("SELECT id,role FROM users"))return {rowCount:3,rows:[{id:userId,role:"secretariat"}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const headers={cookie,"x-csrf-token":csrf,"content-type":"application/json"};
+  const duplicate=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster",{method:"PUT",headers,body:JSON.stringify({assignments:[{dutyRole:"clerk",userId},{dutyRole:"technical_operator",userId},{dutyRole:"backup_operator",userId}]})});
+  assert.equal(duplicate.status,400);assert.deepEqual(await duplicate.json(),{error:"invalid_broadcast_roster"});
+ });
+});
