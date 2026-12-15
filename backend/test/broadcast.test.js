@@ -55,6 +55,7 @@ test("Clerk can save a supported video source and the setting is audited",async(
  const pool=poolFor("clerk",async(sql,params)=>{
   if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
   if(sql.includes("SELECT checks FROM assembly_broadcast_readiness"))return {rows:[{checks:{"0":true,"1":true,"2":true,"3":true,"4":true,"5":true,"6":true}}]};
+   if(sql.includes("SELECT rehearsal_outcome FROM assembly_broadcast_readiness"))return {rows:[{rehearsal_outcome:"passed"}]};
   if(sql.includes("INSERT INTO assembly_broadcast_sources")){savedParams=params;return {rows:[{sitting_id:sittingId,live_url:params[1],recording_url:null,live_published:true,recording_published:false}]};}
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
   if(sql.includes("SELECT live_url,recording_url,live_published,recording_published"))return {rows:[]};
@@ -187,5 +188,18 @@ test("Clerk can record an audited broadcast rehearsal",async()=>{
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-rehearsal",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({outcome:"passed",notes:"Camera, audio and stream playback verified."})});
   assert.equal(response.status,200);const data=await response.json();assert.equal(data.rehearsal.outcome,"passed");assert.equal(audited,true);
+ });
+});
+
+test("live publication is blocked unless rehearsal has passed",async()=>{
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("SELECT checks FROM assembly_broadcast_readiness"))return {rows:[{checks:{"0":true,"1":true,"2":true,"3":true,"4":true,"5":true,"6":true}}]};
+  if(sql.includes("SELECT rehearsal_outcome FROM assembly_broadcast_readiness"))return {rows:[{rehearsal_outcome:"needs_follow_up"}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast",{method:"PUT",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({liveUrl:"https://youtu.be/AbCdEf12345",livePublished:true})});
+  assert.equal(response.status,409);assert.deepEqual(await response.json(),{error:"broadcast_rehearsal_not_passed"});
  });
 });
