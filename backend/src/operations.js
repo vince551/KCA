@@ -2922,5 +2922,65 @@ export function createOperationsRouter({ pool }) {
     }catch{return response.status(503).json({error:"broadcast_rehearsal_unavailable"});}
   });
 
+  // Private incident register for broadcast operators; never exposed through public Assembly feeds.
+  router.get("/sittings/:sittingId/broadcast-incidents",async(request,response)=>{
+    if(!allowed(request,response,"broadcast:manage"))return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_sitting_id"});
+    try{
+      const sitting=await pool.query("SELECT id FROM sittings WHERE id=$1",[params.data.sittingId]);
+      if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
+      const result=await pool.query(`SELECT i.id,i.severity,i.category,i.summary,i.details,i.status,i.corrective_action,
+        i.opened_at,i.resolved_at,opened.full_name AS opened_by_name,resolved.full_name AS resolved_by_name
+        FROM assembly_broadcast_incidents i
+        LEFT JOIN users opened ON opened.id=i.actor_user_id
+        LEFT JOIN users resolved ON resolved.id=i.resolved_by
+        WHERE i.sitting_id=$1 ORDER BY CASE i.status WHEN 'open' THEN 0 ELSE 1 END,i.opened_at DESC
+        LIMIT 100`,[params.data.sittingId]);
+      return response.json({incidents:result.rows});
+    }catch{return response.status(503).json({error:"broadcast_incidents_unavailable"});}
+  });
+
+  router.post("/sittings/:sittingId/broadcast-incidents",async(request,response)=>{
+    if(!allowed(request,response,"broadcast:manage"))return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    const body=z.object({
+      severity:z.enum(["low","medium","high","critical"]),
+      category:z.string().trim().min(2).max(80),
+      summary:z.string().trim().min(5).max(200),
+      details:z.string().trim().min(10).max(3000)
+    }).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_broadcast_incident"});
+    try{
+      const sitting=await pool.query("SELECT id FROM sittings WHERE id=$1",[params.data.sittingId]);
+      if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
+      const saved=await pool.query(`INSERT INTO assembly_broadcast_incidents
+        (sitting_id,actor_user_id,severity,category,summary,details)
+        VALUES($1,$2,$3,$4,$5,$6)
+        RETURNING id,severity,category,summary,details,status,opened_at`,
+        [params.data.sittingId,request.auth.user_id,body.data.severity,body.data.category,body.data.summary,body.data.details]);
+      await audit(pool,request.auth.user_id,"assembly_broadcast_incident_opened","assembly_broadcast_incident",saved.rows[0].id,{sitting_id:params.data.sittingId,severity:body.data.severity,category:body.data.category});
+      return response.status(201).json({incident:saved.rows[0]});
+    }catch{return response.status(503).json({error:"broadcast_incident_create_unavailable"});}
+  });
+
+  router.patch("/sittings/:sittingId/broadcast-incidents/:incidentId/resolve",async(request,response)=>{
+    if(!allowed(request,response,"broadcast:manage"))return;
+    const params=z.object({sittingId:uuid,incidentId:uuid}).safeParse(request.params);
+    const body=z.object({correctiveAction:z.string().trim().min(5).max(2000)}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_broadcast_incident_resolution"});
+    try{
+      const result=await pool.query(`UPDATE assembly_broadcast_incidents
+        SET status='resolved',corrective_action=$3,resolved_at=now(),resolved_by=$4
+        WHERE id=$1 AND sitting_id=$2 AND status='open'
+        RETURNING id,status,corrective_action,resolved_at`,
+        [params.data.incidentId,params.data.sittingId,body.data.correctiveAction,request.auth.user_id]);
+      if(!result.rowCount)return response.status(404).json({error:"open_broadcast_incident_not_found"});
+      await audit(pool,request.auth.user_id,"assembly_broadcast_incident_resolved","assembly_broadcast_incident",params.data.incidentId,{sitting_id:params.data.sittingId});
+      return response.json({incident:result.rows[0]});
+    }catch{return response.status(503).json({error:"broadcast_incident_resolution_unavailable"});}
+  });
+
+
   return router;
 }
