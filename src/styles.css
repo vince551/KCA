@@ -1038,3 +1038,20 @@ input,textarea,select{accent-color:#0757ad}
 .broadcast-handover-history{margin:12px 0;padding:12px;border:1px solid var(--border-color,#d7dee8);border-radius:10px}
 .broadcast-handover-history summary{cursor:pointer;font-weight:600}
 .broadcast-handover-history p{padding:8px 0;border-bottom:1px solid var(--border-color,#d7dee8)}
+
+
+/* Consolidated Assembly broadcast operations dashboard */
+.broadcast-ops-dashboard{border:1px solid rgba(73,135,185,.28);background:linear-gradient(145deg,rgba(12,35,59,.96),rgba(8,23,41,.96))}
+.broadcast-dashboard-sitting{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 16px;margin:16px 0;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:12px;background:rgba(255,255,255,.035)}
+.broadcast-dashboard-sitting>div{display:grid;gap:4px}.broadcast-dashboard-sitting small{color:var(--muted,#9aabba)}
+.broadcast-dashboard-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.broadcast-dashboard-grid article{min-width:0;display:flex;flex-direction:column;gap:7px;padding:15px;border:1px solid var(--border,rgba(255,255,255,.12));border-radius:12px;background:rgba(255,255,255,.035)}
+.broadcast-dashboard-grid article>span{font-size:.78rem;color:var(--muted,#9aabba)}
+.broadcast-dashboard-grid article>b{font-size:1.2rem;line-height:1.25;overflow-wrap:anywhere}
+.broadcast-dashboard-grid article>small{font-size:.76rem;color:var(--muted,#9aabba);line-height:1.45}
+.broadcast-dashboard-alerts{margin-top:16px;padding:14px 16px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid var(--border,rgba(255,255,255,.12))}
+.broadcast-dashboard-alerts>b{display:block;margin-bottom:8px}.broadcast-dashboard-alerts p{margin:7px 0;color:#e9c78a;font-size:.88rem}
+.broadcast-dashboard-alerts p.broadcast-alert-critical{color:#ff9999;font-weight:650}
+.broadcast-dashboard-alerts p.broadcast-alert-ok{color:#8ce0b0}
+@media(max-width:760px){.broadcast-dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.broadcast-dashboard-sitting{align-items:flex-start;flex-direction:column}}
+@media(max-width:460px){.broadcast-dashboard-grid{grid-template-columns:1fr}.broadcast-dashboard-grid article{padding:12px}}
