@@ -2905,7 +2905,7 @@ export function createOperationsRouter({ pool }) {
       await client.query("UPDATE assembly_broadcast_sources SET active_live_source=$2,updated_by=$3,updated_at=now() WHERE sitting_id=$1",[params.data.sittingId,target,request.auth.user_id]);
       if(target==="backup"){
         await client.query("INSERT INTO assembly_broadcast_incidents(sitting_id,actor_user_id,severity,category,summary,details,escalated_at) VALUES($1,$2,'critical','stream_continuity','Primary stream interrupted; backup stream activated',$3,now())",[params.data.sittingId,request.auth.user_id,body.data.reason]);
-        await client.query("INSERT INTO user_notifications (user_id,category,title,message,href) SELECT id,'broadcast_incident',$1,$2,'Assembly Operations' FROM users WHERE role=ANY($3::text[]) AND status='active'",["CRITICAL broadcast failover · "+row.sitting_title,"The primary Assembly stream was interrupted. The backup stream has been activated. "+body.data.reason,["clerk","secretariat"]]);
+        await client.query("INSERT INTO user_notifications (user_id,category,title,message,href) SELECT id,'broadcast_incident',$1,$2,'Assembly Operations' FROM users WHERE role=ANY($3::text[]) AND status='active'",["CRITICAL broadcast failover · "+row.sitting_title,"The primary Assembly stream was interrupted. The backup stream has been activated. "+body.data.reason.slice(0,350),["clerk","secretariat"]]);
       }else{
         await client.query("UPDATE assembly_broadcast_incidents SET status='resolved',resolved_at=now(),resolved_by=$2,corrective_action=$3 WHERE sitting_id=$1 AND category='stream_continuity' AND status='open'",[params.data.sittingId,request.auth.user_id,body.data.reason]);
       }
