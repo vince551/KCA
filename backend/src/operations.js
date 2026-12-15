@@ -2814,6 +2814,8 @@ export function createOperationsRouter({ pool }) {
         return response.status(409).json({error:"live_stream_requires_active_sitting_and_source"});
       if(body.data.recordingPublished&&(!recording||sitting.rows[0].status!=="concluded"))
         return response.status(409).json({error:"recording_requires_concluded_sitting_and_source"});
+      const previous=await pool.query("SELECT live_url,recording_url,live_published,recording_published FROM assembly_broadcast_sources WHERE sitting_id=$1",[params.data.sittingId]);
+      const before=previous.rows[0]||{};
       const saved=await pool.query(`INSERT INTO assembly_broadcast_sources
         (sitting_id,live_url,recording_url,live_published,recording_published,updated_by)
         VALUES($1,$2,$3,$4,$5,$6)
