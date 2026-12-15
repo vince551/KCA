@@ -56,7 +56,7 @@ test("Clerk can save a supported video source and the setting is audited",async(
   if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
   if(sql.includes("SELECT checks FROM assembly_broadcast_readiness"))return {rows:[{checks:{"0":true,"1":true,"2":true,"3":true,"4":true,"5":true,"6":true}}]};
    if(sql.includes("SELECT rehearsal_outcome FROM assembly_broadcast_readiness"))return {rows:[{rehearsal_outcome:"passed"}]};
-  if(sql.includes("SELECT count(*)::int AS count FROM assembly_broadcast_duty_roster"))return {rows:[{count:3}]};
+  if(sql.includes("SELECT count(*)::int AS count,count(acknowledged_at)::int AS acknowledged FROM assembly_broadcast_duty_roster"))return {rows:[{count:3,acknowledged:3}]};
   if(sql.includes("INSERT INTO assembly_broadcast_sources")){savedParams=params;return {rows:[{sitting_id:sittingId,live_url:params[1],recording_url:null,live_published:true,recording_published:false}]};}
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
   if(sql.includes("SELECT live_url,recording_url,live_published,recording_published"))return {rows:[]};
@@ -318,6 +318,7 @@ test("Clerk can load active broadcast operators and the sitting duty roster",asy
   if(sql.includes("SELECT id,title,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,title:"Test sitting",status:"scheduled"}]};
   if(sql.includes("SELECT id,full_name,role FROM users"))return {rows:[{id:userId,full_name:"Test Clerk",role:"clerk"}]};
   if(sql.includes("FROM assembly_broadcast_duty_roster"))return {rows:[{duty_role:"clerk",user_id:userId,full_name:"Test Clerk",role:"clerk"}]};
+  if(sql.includes("FROM assembly_broadcast_duty_handovers"))return {rows:[]};
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
@@ -373,5 +374,54 @@ test("live publication is blocked until all three broadcast duty positions are a
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast",{method:"PUT",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({liveUrl:"https://youtu.be/AbCdEf12345",livePublished:true})});
   assert.equal(response.status,409);assert.deepEqual(await response.json(),{error:"broadcast_roster_incomplete"});
+ });
+});
+
+
+test("assigned broadcast operator can acknowledge their own duty",async()=>{
+ let audited=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("UPDATE assembly_broadcast_duty_roster SET acknowledged_at"))return {rowCount:1,rows:[{duty_role:"clerk",user_id:userId,acknowledged_at:"2026-12-15T10:00:00Z",acknowledgement_note:"Ready"}]};
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster/clerk/acknowledge",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({note:"Ready"})});
+  assert.equal(response.status,200);assert.equal((await response.json()).acknowledgement.duty_role,"clerk");assert.equal(audited,true);
+ });
+});
+
+test("operator can hand over an assigned duty and replacement must re-acknowledge",async()=>{
+ const replacementId="4f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ let committed=false,history=false,reset=false;
+ const direct=async(sql)=>{
+  if(sql.includes("SELECT user_id FROM assembly_broadcast_duty_roster"))return {rowCount:1,rows:[{user_id:userId}]};
+  if(sql.includes("SELECT id,role FROM users"))return {rowCount:1,rows:[{id:replacementId,role:"secretariat"}]};
+  if(sql.includes("UPDATE assembly_broadcast_duty_roster SET user_id")){reset=true;return {rowCount:1,rows:[{duty_role:"technical_operator"}]};}
+  if(sql.includes("INSERT INTO assembly_broadcast_duty_handovers")){history=true;return {rows:[]};}
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  if(sql==="COMMIT"){committed=true;return {rows:[]};}
+  if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
+  throw Error("Unexpected query "+sql);
+ };
+ const pool=poolFor("clerk",direct);pool.connect=async()=>({query:direct,release(){}});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster/technical_operator/handover",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({replacementUserId:replacementId,note:"Taking over the audio desk."})});
+  assert.equal(response.status,200);assert.equal((await response.json()).acknowledgementRequired,true);assert.equal(committed,true);assert.equal(history,true);assert.equal(reset,true);
+ });
+});
+
+test("only the assigned operator may acknowledge or hand over a duty",async()=>{
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("UPDATE assembly_broadcast_duty_roster SET acknowledged_at"))return {rowCount:0,rows:[]};
+  if(sql.includes("SELECT user_id FROM assembly_broadcast_duty_roster"))return {rowCount:1,rows:[{user_id:"4f1e2d4c-5b6a-4789-8abc-1234567890ab"}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const headers={cookie,"x-csrf-token":csrf,"content-type":"application/json"};
+  const ack=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster/clerk/acknowledge",{method:"POST",headers,body:JSON.stringify({})});
+  assert.equal(ack.status,403);assert.deepEqual(await ack.json(),{error:"only_assigned_operator_can_acknowledge"});
+  const handover=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster/clerk/handover",{method:"POST",headers,body:JSON.stringify({replacementUserId:userId,note:"Change of shift requested."})});
+  assert.equal(handover.status,403);assert.deepEqual(await handover.json(),{error:"only_assigned_operator_can_handover"});
  });
 });
