@@ -263,7 +263,7 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
          WHERE s.status='concluded' AND s.scheduled_at>=now()-interval '5 years'
          ORDER BY s.scheduled_at DESC LIMIT 30`
       );
-      return response.json({sittings:result.rows});
+      return response.json({sittings:result.rows.map(row=>({...row,published_recording_url:publicVideoEmbed(row.published_recording_url)}))});
     }catch{return response.status(503).json({error:"assembly_archive_unavailable"});}
   });
 
