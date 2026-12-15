@@ -83,3 +83,39 @@ test("coordinator cannot manage Assembly broadcast sources",async()=>{
   assert.equal(response.status,403);assert.deepEqual(await response.json(),{error:"permission_denied"});
  });
 });
+
+
+test("broadcast diagnostics return safe configuration state and recent operator history",async()=>{
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("FROM sittings s LEFT JOIN assembly_broadcast_sources"))return {rowCount:1,rows:[{
+   sitting_id:sittingId,title:"Test sitting",status:"in_progress",
+   live_url:"https://youtu.be/AbCdEf12345",recording_url:null,
+   live_published:true,recording_published:false,updated_at:new Date(),
+   history:[{id:"event-1",event_type:"live_published",details:{},created_at:new Date(),actor_name:"Test Clerk"}]
+  }]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast",{headers:{cookie}});
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.equal(data.broadcast.diagnostics.liveSource,"valid");
+  assert.equal(data.broadcast.diagnostics.livePublication,"published");
+  assert.equal(data.broadcast.history[0].event_type,"live_published");
+ });
+});
+
+test("live broadcast cannot be published after a sitting has concluded",async()=>{
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"concluded"}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast",{
+   method:"PUT",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},
+   body:JSON.stringify({liveUrl:"https://youtu.be/AbCdEf12345",livePublished:true})
+  });
+  assert.equal(response.status,409);
+  assert.deepEqual(await response.json(),{error:"live_stream_requires_active_sitting_and_source"});
+ });
+});
