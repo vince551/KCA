@@ -10,6 +10,22 @@ import { createAuthRouter } from "./auth.js";
 import { configureBucketCors, presignObject } from "./storage.js";
 
 const { Pool } = pg;
+function publicVideoEmbed(value) {
+  if (!value) return null;
+  try {
+    const url=new URL(value); if(url.protocol!=="https:")return null;
+    const host=url.hostname.toLowerCase();
+    if(["youtube.com","www.youtube.com","m.youtube.com","youtu.be","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)){
+      const id=host==="youtu.be"?url.pathname.split("/").filter(Boolean)[0]||"":url.pathname==="/watch"?url.searchParams.get("v")||"":url.pathname.match(/^\/(?:live|embed|shorts)\/([^/?]+)/)?.[1]||"";
+      return /^[A-Za-z0-9_-]{6,20}$/.test(id)?"https://www.youtube-nocookie.com/embed/"+id:null;
+    }
+    if(["vimeo.com","www.vimeo.com","player.vimeo.com"].includes(host)){
+      const id=url.pathname.split("/").filter(Boolean).filter(part=>/^\d+$/.test(part)).pop();
+      return id?"https://player.vimeo.com/video/"+id:null;
+    }
+  }catch{} return null;
+}
+
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -160,7 +176,10 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
          LIMIT 1`
       );
       const sitting=sittingResult.rows[0]||null;
-      if(!sitting)return response.json({sitting:null,agenda:[],floor:null,divisions:[],proceedings:[],minutes:null,attendanceCount:0});
+      if(!sitting)return response.json({sitting:null,agenda:[],floor:null,divisions:[],proceedings:[],minutes:null,attendanceCount:0,broadcast:null});
+      const broadcastResult=await pool.query("SELECT live_url,recording_url,live_published,recording_published FROM assembly_broadcast_sources WHERE sitting_id=$1",[sitting.id]);
+      const broadcastRow=broadcastResult.rows[0]||null;
+      const broadcast=sitting.status==="in_progress"&&broadcastRow?.live_published?{type:"live",embedUrl:publicVideoEmbed(broadcastRow.live_url)}:sitting.status==="concluded"&&broadcastRow?.recording_published?{type:"recording",embedUrl:publicVideoEmbed(broadcastRow.recording_url)}:null;
       const [agendaResult,floorResult,divisionResult,proceedingsResult,minutesResult,attendanceResult]=await Promise.all([
         pool.query(
           `SELECT id,item_number,title,estimated_minutes,linked_motion_id
@@ -214,7 +233,8 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
         })),
         proceedings:proceedingsResult.rows,
         minutes:minutesResult.rows[0]||null,
-        attendanceCount:Number(attendanceResult.rows[0]?.count||0)
+        attendanceCount:Number(attendanceResult.rows[0]?.count||0),
+        broadcast:broadcast?.embedUrl?broadcast:null
       });
     } catch {
       return response.status(503).json({error:"live_assembly_unavailable"});
@@ -231,13 +251,15 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
           (SELECT count(*)::int FROM assembly_proceedings p
            WHERE p.sitting_id=s.id AND p.status='published') AS published_proceedings_count,
           (SELECT count(DISTINCT m.id)::int FROM motions m
-           WHERE m.sitting_id=s.id AND m.vote_closed_at IS NOT NULL) AS closed_divisions_count
+           WHERE m.sitting_id=s.id AND m.vote_closed_at IS NOT NULL) AS closed_divisions_count,
+          CASE WHEN b.recording_published THEN b.recording_url ELSE NULL END AS published_recording_url
          FROM sittings s
          LEFT JOIN LATERAL (
            SELECT minutes_text,signer_name,signed_at,published_at
            FROM sitting_minutes WHERE sitting_id=s.id AND status='published'
            ORDER BY published_at DESC NULLS LAST LIMIT 1
          ) minutes ON true
+         LEFT JOIN assembly_broadcast_sources b ON b.sitting_id=s.id
          WHERE s.status='concluded' AND s.scheduled_at>=now()-interval '5 years'
          ORDER BY s.scheduled_at DESC LIMIT 30`
       );
