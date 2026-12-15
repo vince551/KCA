@@ -2830,6 +2830,8 @@ export function createOperationsRouter({ pool }) {
         const required=7;
         const missing=Array.from({length:required},(_,index)=>String(index)).filter(key=>checks[key]!==true);
         if(missing.length)return response.status(409).json({error:"broadcast_readiness_incomplete",missingChecks:missing});
+        const rehearsal=await pool.query("SELECT rehearsal_outcome FROM assembly_broadcast_readiness WHERE sitting_id=$1",[params.data.sittingId]);
+        if(rehearsal.rows[0]?.rehearsal_outcome!=="passed")return response.status(409).json({error:"broadcast_rehearsal_not_passed"});
       }
       if(body.data.recordingPublished&&(!recording||sitting.rows[0].status!=="concluded"))
         return response.status(409).json({error:"recording_requires_concluded_sitting_and_source"});
