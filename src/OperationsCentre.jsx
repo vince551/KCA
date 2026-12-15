@@ -226,7 +226,7 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
  const broadcastRehearsalPassed=broadcastControlReadiness?.rehearsal?.outcome==="passed";
  const broadcastDiagnostics=broadcastDashboardData.broadcast?.diagnostics||broadcastControlDraft.diagnostics||{};
  const broadcastLivePublished=!!(broadcastDashboardData.broadcast?.livePublished??broadcastControlDraft.livePublished);
- const broadcastHealthReady=!!(broadcastControlSitting&&broadcastDashboardData.loadedAt&&broadcastDashboardData.broadcast&&broadcastDashboardData.readiness&&broadcastDashboardData.roster&&broadcastIncidentsAvailable&&broadcastDiagnostics.liveSource==="valid"&&broadcastReadinessCount>=7&&broadcastRehearsalPassed&&broadcastControlRoster?.complete&&broadcastControlRoster?.acknowledged&&broadcastOpenIncidents.length===0&&broadcastLivePublished);
+ const broadcastHealthReady=!!(controlSitting&&broadcastDashboardData.loadedAt&&broadcastDashboardData.broadcast&&broadcastDashboardData.readiness&&broadcastDashboardData.roster&&broadcastIncidentsAvailable&&broadcastDiagnostics.liveSource==="valid"&&broadcastReadinessCount>=7&&broadcastRehearsalPassed&&broadcastControlRoster?.complete&&broadcastControlRoster?.acknowledged&&broadcastOpenIncidents.length===0&&broadcastLivePublished);
  return <div className="ops-centre">
   <div className="ops-intro"><Activity/><div><span className="eyebrow">SAUTI YETU · OPERATIONAL WORKFLOW</span><h2>{section}</h2><p>Move children’s contributions through review, Assembly action and accountable follow-up.</p></div><button className="button button-light" onClick={load}><RefreshCw size={15}/> Refresh</button></div>
 
