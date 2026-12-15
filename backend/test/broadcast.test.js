@@ -368,7 +368,7 @@ test("live publication is blocked until all three broadcast duty positions are a
   if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
   if(sql.includes("SELECT checks FROM assembly_broadcast_readiness"))return {rows:[{checks:{"0":true,"1":true,"2":true,"3":true,"4":true,"5":true,"6":true}}]};
   if(sql.includes("SELECT rehearsal_outcome FROM assembly_broadcast_readiness"))return {rows:[{rehearsal_outcome:"passed"}]};
-  if(sql.includes("SELECT count(*)::int AS count FROM assembly_broadcast_duty_roster"))return {rows:[{count:2}]};
+  if(sql.includes("SELECT count(*)::int AS count,count(acknowledged_at)::int AS acknowledged FROM assembly_broadcast_duty_roster"))return {rows:[{count:2,acknowledged:2}]};
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
@@ -392,7 +392,7 @@ test("assigned broadcast operator can acknowledge their own duty",async()=>{
 });
 
 test("operator can hand over an assigned duty and replacement must re-acknowledge",async()=>{
- const replacementId="4f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const replacementId="5f1e2d4c-5b6a-4789-8abc-1234567890ab";
  let committed=false,history=false,reset=false;
  const direct=async(sql)=>{
   if(sql.includes("SELECT user_id FROM assembly_broadcast_duty_roster"))return {rowCount:1,rows:[{user_id:userId}]};
@@ -421,7 +421,7 @@ test("only the assigned operator may acknowledge or hand over a duty",async()=>{
   const headers={cookie,"x-csrf-token":csrf,"content-type":"application/json"};
   const ack=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster/clerk/acknowledge",{method:"POST",headers,body:JSON.stringify({})});
   assert.equal(ack.status,403);assert.deepEqual(await ack.json(),{error:"only_assigned_operator_can_acknowledge"});
-  const handover=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster/clerk/handover",{method:"POST",headers,body:JSON.stringify({replacementUserId:userId,note:"Change of shift requested."})});
+  const handover=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster/clerk/handover",{method:"POST",headers,body:JSON.stringify({replacementUserId:"5f1e2d4c-5b6a-4789-8abc-1234567890ab",note:"Change of shift requested."})});
   assert.equal(handover.status,403);assert.deepEqual(await handover.json(),{error:"only_assigned_operator_can_handover"});
  });
 });
