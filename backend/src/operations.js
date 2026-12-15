@@ -2833,6 +2833,11 @@ export function createOperationsRouter({ pool }) {
       }
       if(body.data.recordingPublished&&(!recording||sitting.rows[0].status!=="concluded"))
         return response.status(409).json({error:"recording_requires_concluded_sitting_and_source"});
+      if(body.data.recordingPublished){
+        const readiness=await pool.query("SELECT checks FROM assembly_broadcast_readiness WHERE sitting_id=$1",[params.data.sittingId]);
+        const checks=readiness.rows[0]?.checks||{};
+        if(checks["7"]!==true)return response.status(409).json({error:"recording_verification_required"});
+      }
       const previous=await pool.query("SELECT live_url,recording_url,live_published,recording_published FROM assembly_broadcast_sources WHERE sitting_id=$1",[params.data.sittingId]);
       const before=previous.rows[0]||{};
       const livePublished=body.data.livePublished&&sitting.rows[0].status==="in_progress";
@@ -2868,7 +2873,7 @@ export function createOperationsRouter({ pool }) {
 
 
   // Per-sitting operational readiness checklist, restricted to broadcast operators.
-  const broadcastChecklistItems = ["Network connection tested","Camera framing and focus checked","Microphones and audio levels tested","Public display and chamber view checked","Stream privacy and permissions reviewed","Recording destination confirmed","Clerk, Secretariat and technical roles assigned"];
+  const broadcastChecklistItems = ["Network connection tested","Camera framing and focus checked","Microphones and audio levels tested","Public display and chamber view checked","Stream privacy and permissions reviewed","Recording destination confirmed","Clerk, Secretariat and technical roles assigned","Recording reviewed and playback verified"];
   router.get("/sittings/:sittingId/broadcast-readiness",async(request,response)=>{
     if(!allowed(request,response,"broadcast:manage"))return;
     const params=z.object({sittingId:uuid}).safeParse(request.params);
