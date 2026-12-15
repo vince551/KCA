@@ -1062,3 +1062,12 @@ input,textarea,select{accent-color:#0757ad}
 .broadcast-ops-dashboard .pill{background:rgba(255,255,255,.12);color:#dce8f5}
 .broadcast-ops-dashboard .pill-success{background:#d9f7e6!important;color:#12633c!important}
 .broadcast-ops-dashboard .pill-danger{background:#fee2e2!important;color:#991b1b!important}
+
+
+/* Emergency broadcast continuity controls */
+.broadcast-failover{display:grid;gap:10px;margin:16px 0;padding:16px;border:1px solid rgba(220,160,70,.35);border-radius:12px;background:rgba(104,73,22,.13)}
+.broadcast-failover>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.broadcast-failover>label{display:grid;gap:6px;font-size:.86rem}
+.broadcast-failover textarea{width:100%;min-height:68px;padding:10px 12px;border-radius:9px;border:1px solid var(--border,rgba(255,255,255,.16));background:rgba(0,0,0,.18);color:inherit;resize:vertical}
+.broadcast-failover .pill-success{background:#d9f7e6!important;color:#12633c!important}
+.broadcast-failover .pill-danger{background:#fee2e2!important;color:#991b1b!important}
