@@ -3042,7 +3042,7 @@ export function createOperationsRouter({ pool }) {
         pool.query("SELECT h.duty_role,h.outgoing_user_id,old.full_name AS outgoing_name,h.incoming_user_id,new.full_name AS incoming_name,h.handover_note,h.handed_over_at FROM assembly_broadcast_duty_handovers h LEFT JOIN users old ON old.id=h.outgoing_user_id LEFT JOIN users new ON new.id=h.incoming_user_id WHERE h.sitting_id=$1 ORDER BY h.handed_over_at DESC LIMIT 20",[params.data.sittingId])
       ]);
       const rows=assignments.rows.map(row=>({...row,isCurrentUser:row.user_id===request.auth.user_id}));
-      return response.json({roster:{sittingId:params.data.sittingId,title:sitting.rows[0].title,status:sitting.rows[0].status,operators:operators.rows,assignments:rows,handovers:handovers.rows,complete:["clerk","technical_operator","backup_operator"].every(slot=>rows.some(row=>row.duty_role===slot)),acknowledged:rows.length===3&&rows.every(row=>!!row.acknowledged_at)}}));
+      return response.json({roster:{sittingId:params.data.sittingId,title:sitting.rows[0].title,status:sitting.rows[0].status,operators:operators.rows,assignments:rows,handovers:handovers.rows,complete:["clerk","technical_operator","backup_operator"].every(slot=>rows.some(row=>row.duty_role===slot)),acknowledged:rows.length===3&&rows.every(row=>!!row.acknowledged_at)}});
     }catch{return response.status(503).json({error:"broadcast_roster_unavailable"});}
   });
 
