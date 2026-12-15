@@ -130,7 +130,7 @@ test("Clerk can load the per-sitting broadcast readiness checklist",async()=>{
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-readiness",{headers:{cookie}});
   assert.equal(response.status,200);const data=await response.json();
-  assert.equal(data.readiness.items.length,7);assert.equal(data.readiness.items[0].checked,true);assert.equal(data.readiness.complete,false);
+  assert.equal(data.readiness.items.length,8);assert.equal(data.readiness.items[0].checked,true);assert.equal(data.readiness.complete,false);
  });
 });
 
@@ -161,5 +161,17 @@ test("live publication is blocked until all seven readiness checks are complete"
   const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast",{method:"PUT",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({liveUrl:"https://youtu.be/AbCdEf12345",livePublished:true})});
   assert.equal(response.status,409);const data=await response.json();
   assert.equal(data.error,"broadcast_readiness_incomplete");assert.deepEqual(data.missingChecks,["2","3","4","5","6"]);
+ });
+});
+
+test("recording publication requires the recording review check",async()=>{
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"concluded"}]};
+  if(sql.includes("SELECT checks FROM assembly_broadcast_readiness"))return {rows:[{checks:{"0":true,"1":true,"2":true,"3":true,"4":true,"5":true,"6":true}}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast",{method:"PUT",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({recordingUrl:"https://youtu.be/AbCdEf12345",recordingPublished:true})});
+  assert.equal(response.status,409);assert.deepEqual(await response.json(),{error:"recording_verification_required"});
  });
 });
