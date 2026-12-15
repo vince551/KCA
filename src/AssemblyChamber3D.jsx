@@ -6,6 +6,7 @@ import "./AssemblyChamber3D.css";
 const ROWS=[8,10,12,14,16,18,22];
 const formatTime=value=>{const seconds=Math.max(0,Number(value)||0);return Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");};
 const gold="#d9b56d",navy="#102b4d";
+const labelStatus=value=>(value||"").replaceAll("_"," ").toUpperCase();
 
 function Seat({seat,selected,onSelect,voteStatus,divisionOpen,ownHasVoted}){
  const member=seat.member,speaking=!!member?.is_speaking,occupied=!!member,micReady=member?.microphone_status==="requested"||member?.microphone_status==="recognised";
@@ -49,10 +50,10 @@ function ChamberScene({seats,selected,onSelect,view,visitors=[],divisionOpen=fal
   <mesh position={[0,2.1,-12.2]}><boxGeometry args={[25,4.2,.55]}/><meshStandardMaterial color="#163654" metalness={.28} roughness={.42}/></mesh>
   <mesh position={[0,2.2,-11.88]}><boxGeometry args={[15,.045,.035]}/><meshStandardMaterial color={gold} emissive={gold} emissiveIntensity={.35}/></mesh>
   <Text position={[0,2.65,-11.82]} fontSize={.43} color="#f1d99d" anchorX="center">KENYA CHILDREN'S ASSEMBLY</Text>
-  <mesh position={[0,4.35,-11.72]}><boxGeometry args={[10.8,2.35,.28]}/><meshStandardMaterial color="#061522" emissive="#0b2940" emissiveIntensity={.65} metalness={.35} roughness={.25}/></mesh>
-  <mesh position={[0,4.35,-11.55]}><boxGeometry args={[10.5,2.08,.035]}/><meshBasicMaterial color="#0b2336"/></mesh>
-  <Text position={[0,5.15,-11.5]} fontSize={.22} color="#e7c783" anchorX="center">HOUSE INFORMATION DISPLAY</Text>
-  {displayLines.slice(0,4).map((line,index)=><Text key={index} position={[0,4.75-index*.43,-11.49]} fontSize={index===0?.19:.145} maxWidth={9.9} color={index===0?"#ffffff":index===1?"#a8dcff":index===2?"#9affc8":"#e7c783"} anchorX="center" anchorY="middle">{line}</Text>)}
+  <mesh position={[0,4.35,-11.72]}><boxGeometry args={[10.8,2.85,.28]}/><meshStandardMaterial color="#061522" emissive="#0b2940" emissiveIntensity={.65} metalness={.35} roughness={.25}/></mesh>
+  <mesh position={[0,4.35,-11.55]}><boxGeometry args={[10.5,2.58,.035]}/><meshBasicMaterial color="#0b2336"/></mesh>
+  <Text position={[0,5.48,-11.5]} fontSize={.22} color="#e7c783" anchorX="center">HOUSE INFORMATION DISPLAY</Text>
+  {displayLines.slice(0,5).map((line,index)=><Text key={index} position={[0,5.08-index*.39,-11.49]} fontSize={index===0?.16:index===1?.17:.135} maxWidth={9.9} color={index===0?"#e7c783":index===1?"#ffffff":index===2?"#a8dcff":index===3?"#9affc8":"#e7c783"} anchorX="center" anchorY="middle">{line}</Text>)}
   <Text position={[0,2.05,-11.82]} fontSize={.19} color="#c0d3e4" anchorX="center">SAUTI YETU · YOUR VOICE MATTERS</Text>
   {[-1,1].map(side=><group key={side} position={[side*12.1,0,1]}>
    <mesh position={[0,2.2,0]}><boxGeometry args={[.22,4.4,26]}/><meshStandardMaterial color="#a9d9ec" transparent opacity={.22} metalness={.5} roughness={.15}/></mesh>
@@ -84,7 +85,7 @@ function ChamberScene({seats,selected,onSelect,view,visitors=[],divisionOpen=fal
  </Canvas>;
 }
 
-export default function AssemblyChamber3D({attendance=[],visitors=[],floorStatus,agenda=[],motions=[],debateQueue=[],preview=false,status="in_progress",onCheckIn,canCheckIn=false,busy=false}){
+export default function AssemblyChamber3D({attendance=[],visitors=[],floorStatus,agenda=[],motions=[],debateQueue=[],sittingTitle="",preview=false,status="in_progress",onCheckIn,canCheckIn=false,busy=false}){
  const [view,setView]=useState("perspective"),[selected,setSelected]=useState(null);
  const seats=useMemo(()=>{
   const bySeat=new Map((attendance||[]).filter(a=>a.seat_number).map(a=>[Number(a.seat_number),a]));
@@ -101,7 +102,9 @@ export default function AssemblyChamber3D({attendance=[],visitors=[],floorStatus
  const activeMotion=motions.find(m=>m.status==="under_debate")||motions.find(m=>m.vote_opened_at&&!m.vote_closed_at)||motions.find(m=>m.status==="committee_review");
  const activeAgenda=agenda.find(a=>a.status==="in_progress")||agenda.find(a=>a.status==="published");
  const nextSpeakers=debateQueue.filter(q=>!q.speaking_ended_at&&["approved","pending"].includes(q.status)).sort((a,b)=>(a.status==="approved"?0:1)-(b.status==="approved"?0:1)).slice(0,2);
- const displayLines=[activeAgenda?"AGENDA · "+activeAgenda.title:"AGENDA · "+(agenda.find(a=>a.status==="published")?.title||"Order paper awaiting publication"),activeMotion?"MOTION · "+activeMotion.title:"MOTION · No motion currently before the House",active?"ON THE FLOOR · "+(active.full_name||"Recognised delegate")+" · "+formatTime(active.seconds_remaining):"FLOOR · Open — no active speaker",division?"DIVISION · YES "+(division.yesCount||0)+"  NO "+(division.noCount||0)+"  ABSTAIN "+(division.abstainCount||0)+" · "+(division.votesCast||0)+"/"+(division.eligibleCount||0)+" votes":nextSpeakers.length?"NEXT · "+nextSpeakers.map(q=>q.speaker_name||"Delegate").join("  →  "):"NEXT · No speaking requests"];
+ const agendaPosition=activeAgenda?("ITEM "+(activeAgenda.item_number||"—")+" · "+activeAgenda.title):"Order paper awaiting publication";
+ const motionStatus=activeMotion?(activeMotion.vote_opened_at&&!activeMotion.vote_closed_at?"DIVISION OPEN":activeMotion.status==="under_debate"?"DEBATE IN PROGRESS":labelStatus(activeMotion.status)):"No motion currently before the House";
+ const displayLines=[sittingTitle?"SITTING · "+sittingTitle:"KENYA CHILDREN’S ASSEMBLY · SAUTI YETU", "ORDER PAPER · "+agendaPosition, "MOTION · "+(activeMotion?.title||"No motion before the House")+" · "+motionStatus, active?"FLOOR · "+(active.full_name||"Recognised delegate")+" · "+formatTime(active.seconds_remaining)+" remaining":"FLOOR · Open — no active speaker", division?"HOUSE DIVISION · YES "+(division.yesCount||0)+"  NO "+(division.noCount||0)+"  ABSTAIN "+(division.abstainCount||0)+" · "+(division.votesCast||0)+"/"+(division.eligibleCount||0)+" votes":nextSpeakers.length?"NEXT SPEAKERS · "+nextSpeakers.map(q=>q.speaker_name||"Delegate").join("  →  "):"NEXT SPEAKERS · No requests in queue"];
  return <section className="kca-chamber3d" aria-label="Interactive 3D KCA Assembly chamber">
   <div className="kca-chamber3d-toolbar"><div><span className="kca-chamber3d-kicker">KCA · SAUTI YETU</span><h3>{preview?"The Assembly Chamber":"Live Assembly Chamber"}</h3><p>{preview?"A 100-seat parliamentary chamber · interactive 3D model":"Live seating connected to the official sitting register"}</p></div>
    <div className="kca-chamber3d-views"><button type="button" className={view==="perspective"?"active":""} onClick={()=>setView("perspective")}>3D view</button><button type="button" className={view==="top"?"active":""} onClick={()=>setView("top")}>Top view</button></div>
