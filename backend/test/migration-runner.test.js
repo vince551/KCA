@@ -25,8 +25,9 @@ function fakePool(initial = []) {
   const client = {
     async query(sql, params = []) {
       calls.push({ sql: sql.trim(), params });
-      if (sql.includes("SELECT migration_name, checksum")) {
-        return { rows: [...applied].map(([migration_name, checksum]) => ({ migration_name, checksum })) };
+      if (sql.includes("SELECT checksum FROM sauti_yetu_schema_migrations WHERE migration_name=$1")) {
+        const checksum = applied.get(params[0]);
+        return { rows: checksum ? [{ checksum }] : [] };
       }
       if (sql.startsWith("INSERT INTO sauti_yetu_schema_migrations")) {
         applied.set(params[0], params[1]);
@@ -97,6 +98,9 @@ test("applies each migration once and records it", async () => {
     assert.equal(pool.applied.size, 2);
     assert.equal(pool.inTransaction, false);
     assert.equal(pool.calls.filter((call) => call.released).length, 2);
+    assert.equal(pool.calls.some((call) => call.sql.includes("pg_advisory_lock(")), false);
+    assert.equal(pool.calls.some((call) => call.sql.includes("pg_advisory_unlock")), false);
+    assert.ok(pool.calls.filter((call) => call.sql.includes("pg_advisory_xact_lock")).length >= 4);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -112,7 +116,8 @@ test("refuses to run when an applied migration checksum changes", async () => {
       runMigrations(pool, { directory }),
       /has changed\. Create a new migration/
     );
-    assert.equal(pool.calls.some((call) => call.sql === "BEGIN"), false);
+    assert.equal(pool.calls.some((call) => call.sql === "SELECT 1"), false);
+    assert.equal(pool.calls.some((call) => call.sql.includes("INSERT INTO sauti_yetu_schema_migrations")), false);
     assert.equal(pool.calls.filter((call) => call.released).length, 1);
   } finally {
     await rm(directory, { recursive: true, force: true });
