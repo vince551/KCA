@@ -2798,7 +2798,7 @@ export function createOperationsRouter({ pool }) {
     try {
       const sitting=await pool.query("SELECT id,status FROM sittings WHERE id=$1",[params.data.sittingId]);
       if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
-      if(body.data.livePublished&&(!live||sitting.rows[0].status!=="in_progress"))
+      if(body.data.livePublished&&(!live||!["in_progress","concluded"].includes(sitting.rows[0].status)))
         return response.status(409).json({error:"live_stream_requires_active_sitting_and_source"});
       if(body.data.recordingPublished&&(!recording||sitting.rows[0].status!=="concluded"))
         return response.status(409).json({error:"recording_requires_concluded_sitting_and_source"});
@@ -2809,9 +2809,9 @@ export function createOperationsRouter({ pool }) {
           live_published=EXCLUDED.live_published,recording_published=EXCLUDED.recording_published,
           updated_by=EXCLUDED.updated_by,updated_at=now()
         RETURNING sitting_id,live_url,recording_url,live_published,recording_published,updated_at`,
-        [params.data.sittingId,live?.sourceUrl||null,recording?.sourceUrl||null,body.data.livePublished,body.data.recordingPublished,request.auth.user_id]);
+        [params.data.sittingId,live?.sourceUrl||null,recording?.sourceUrl||null,(body.data.livePublished&&sitting.rows[0].status==="in_progress"),body.data.recordingPublished,request.auth.user_id]);
       await audit(pool,request.auth.user_id,"assembly_broadcast_source_updated","sitting",params.data.sittingId,
-        {live_published:body.data.livePublished,recording_published:body.data.recordingPublished,
+        {live_published:(body.data.livePublished&&sitting.rows[0].status==="in_progress"),recording_published:body.data.recordingPublished,
          live_provider:live?.provider||null,recording_provider:recording?.provider||null});
       const row=saved.rows[0];
       return response.json({broadcast:{sittingId:row.sitting_id,liveUrl:row.live_url||"",recordingUrl:row.recording_url||"",
