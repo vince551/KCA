@@ -2832,8 +2832,9 @@ export function createOperationsRouter({ pool }) {
         if(missing.length)return response.status(409).json({error:"broadcast_readiness_incomplete",missingChecks:missing});
         const rehearsal=await pool.query("SELECT rehearsal_outcome FROM assembly_broadcast_readiness WHERE sitting_id=$1",[params.data.sittingId]);
         if(rehearsal.rows[0]?.rehearsal_outcome!=="passed")return response.status(409).json({error:"broadcast_rehearsal_not_passed"});
-        const roster=await pool.query("SELECT count(*)::int AS count FROM assembly_broadcast_duty_roster WHERE sitting_id=$1",[params.data.sittingId]);
+        const roster=await pool.query("SELECT count(*)::int AS count,count(acknowledged_at)::int AS acknowledged FROM assembly_broadcast_duty_roster WHERE sitting_id=$1",[params.data.sittingId]);
         if(Number(roster.rows[0]?.count||0)!==3)return response.status(409).json({error:"broadcast_roster_incomplete"});
+        if(Number(roster.rows[0]?.acknowledged||0)!==3)return response.status(409).json({error:"broadcast_operator_acknowledgements_incomplete"});
       }
       if(body.data.recordingPublished&&(!recording||sitting.rows[0].status!=="concluded"))
         return response.status(409).json({error:"recording_requires_concluded_sitting_and_source"});
@@ -3035,11 +3036,13 @@ export function createOperationsRouter({ pool }) {
     try{
       const sitting=await pool.query("SELECT id,title,status FROM sittings WHERE id=$1",[params.data.sittingId]);
       if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
-      const [operators,assignments]=await Promise.all([
+      const [operators,assignments,handovers]=await Promise.all([
         pool.query("SELECT id,full_name,role FROM users WHERE status='active' AND role IN ('clerk','secretariat') ORDER BY role,full_name"),
-        pool.query("SELECT r.duty_role,r.user_id,u.full_name,u.role,r.assigned_at,r.notes FROM assembly_broadcast_duty_roster r JOIN users u ON u.id=r.user_id WHERE r.sitting_id=$1 ORDER BY r.duty_role",[params.data.sittingId])
+        pool.query("SELECT r.duty_role,r.user_id,u.full_name,u.role,r.assigned_at,r.notes,r.acknowledged_at,r.acknowledgement_note FROM assembly_broadcast_duty_roster r JOIN users u ON u.id=r.user_id WHERE r.sitting_id=$1 ORDER BY r.duty_role",[params.data.sittingId]),
+        pool.query("SELECT h.duty_role,h.outgoing_user_id,old.full_name AS outgoing_name,h.incoming_user_id,new.full_name AS incoming_name,h.handover_note,h.handed_over_at FROM assembly_broadcast_duty_handovers h LEFT JOIN users old ON old.id=h.outgoing_user_id LEFT JOIN users new ON new.id=h.incoming_user_id WHERE h.sitting_id=$1 ORDER BY h.handed_over_at DESC LIMIT 20",[params.data.sittingId])
       ]);
-      return response.json({roster:{sittingId:params.data.sittingId,title:sitting.rows[0].title,status:sitting.rows[0].status,operators:operators.rows,assignments:assignments.rows,complete:["clerk","technical_operator","backup_operator"].every(slot=>assignments.rows.some(row=>row.duty_role===slot))}});
+      const rows=assignments.rows.map(row=>({...row,isCurrentUser:row.user_id===request.auth.user_id}));
+      return response.json({roster:{sittingId:params.data.sittingId,title:sitting.rows[0].title,status:sitting.rows[0].status,operators:operators.rows,assignments:rows,handovers:handovers.rows,complete:["clerk","technical_operator","backup_operator"].every(slot=>rows.some(row=>row.duty_role===slot)),acknowledged:rows.length===3&&rows.every(row=>!!row.acknowledged_at)}}));
     }catch{return response.status(503).json({error:"broadcast_roster_unavailable"});}
   });
 
@@ -3071,6 +3074,48 @@ export function createOperationsRouter({ pool }) {
     }catch{
       if(client)try{await client.query("ROLLBACK");}catch{}
       return response.status(503).json({error:"broadcast_roster_update_unavailable"});
+    }finally{client?.release();}
+  });
+
+
+  router.post("/sittings/:sittingId/broadcast-roster/:dutyRole/acknowledge",async(request,response)=>{
+    if(!allowed(request,response,"broadcast:manage"))return;
+    const params=z.object({sittingId:uuid,dutyRole:z.enum(["clerk","technical_operator","backup_operator"])}).safeParse(request.params);
+    const body=z.object({note:z.string().trim().max(500).optional().default("")}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_duty_acknowledgement"});
+    try{
+      const result=await pool.query("UPDATE assembly_broadcast_duty_roster SET acknowledged_at=COALESCE(acknowledged_at,now()),acknowledgement_note=$4 WHERE sitting_id=$1 AND duty_role=$2 AND user_id=$3 RETURNING duty_role,user_id,acknowledged_at,acknowledgement_note",[params.data.sittingId,params.data.dutyRole,request.auth.user_id,body.data.note]);
+      if(!result.rowCount)return response.status(403).json({error:"only_assigned_operator_can_acknowledge"});
+      await audit(pool,request.auth.user_id,"assembly_broadcast_duty_acknowledged","sitting",params.data.sittingId,{duty_role:params.data.dutyRole});
+      return response.json({acknowledgement:result.rows[0]});
+    }catch{return response.status(503).json({error:"broadcast_duty_acknowledgement_unavailable"});}
+  });
+
+  router.post("/sittings/:sittingId/broadcast-roster/:dutyRole/handover",async(request,response)=>{
+    if(!allowed(request,response,"broadcast:manage"))return;
+    const params=z.object({sittingId:uuid,dutyRole:z.enum(["clerk","technical_operator","backup_operator"])}).safeParse(request.params);
+    const body=z.object({replacementUserId:uuid,note:z.string().trim().min(5).max(1000)}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_duty_handover"});
+    let client;
+    try{
+      const current=await pool.query("SELECT user_id FROM assembly_broadcast_duty_roster WHERE sitting_id=$1 AND duty_role=$2",[params.data.sittingId,params.data.dutyRole]);
+      if(!current.rowCount)return response.status(404).json({error:"broadcast_duty_assignment_not_found"});
+      if(current.rows[0].user_id!==request.auth.user_id)return response.status(403).json({error:"only_assigned_operator_can_handover"});
+      if(body.data.replacementUserId===request.auth.user_id)return response.status(400).json({error:"replacement_must_be_another_operator"});
+      const replacement=await pool.query("SELECT id,role FROM users WHERE id=$1 AND status='active' AND role IN ('clerk','secretariat')",[body.data.replacementUserId]);
+      if(!replacement.rowCount)return response.status(400).json({error:"broadcast_operator_unavailable"});
+      if(params.data.dutyRole==="clerk"&&replacement.rows[0].role!=="clerk")return response.status(400).json({error:"clerk_duty_requires_clerk_account"});
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const changed=await client.query("UPDATE assembly_broadcast_duty_roster SET user_id=$3,assigned_by=$4,assigned_at=now(),acknowledged_at=NULL,acknowledgement_note='' WHERE sitting_id=$1 AND duty_role=$2 AND user_id=$5 RETURNING duty_role",[params.data.sittingId,params.data.dutyRole,body.data.replacementUserId,request.auth.user_id,request.auth.user_id]);
+      if(!changed.rowCount){await client.query("ROLLBACK");return response.status(409).json({error:"broadcast_duty_assignment_changed"});}
+      await client.query("INSERT INTO assembly_broadcast_duty_handovers(sitting_id,duty_role,outgoing_user_id,incoming_user_id,initiated_by,handover_note) VALUES($1,$2,$3,$4,$5,$6)",[params.data.sittingId,params.data.dutyRole,request.auth.user_id,body.data.replacementUserId,request.auth.user_id,body.data.note]);
+      await audit(client,request.auth.user_id,"assembly_broadcast_duty_handed_over","sitting",params.data.sittingId,{duty_role:params.data.dutyRole,replacement_user_id:body.data.replacementUserId});
+      await client.query("COMMIT");
+      return response.json({success:true,dutyRole:params.data.dutyRole,replacementUserId:body.data.replacementUserId,acknowledgementRequired:true});
+    }catch{
+      if(client)try{await client.query("ROLLBACK");}catch{}
+      return response.status(503).json({error:"broadcast_duty_handover_unavailable"});
     }finally{client?.release();}
   });
 
