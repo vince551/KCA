@@ -1564,7 +1564,7 @@ export function createOperationsRouter({ pool }) {
          ORDER BY ads.seat_number NULLS LAST,sa.joined_at ASC,sa.user_id ASC`,
         [params.data.sittingId, manager, request.auth.user_id]
       );
-      if(manager) await audit(pool,request.auth.user_id,"assembly_attendance_register_accessed","sitting",params.data.sittingId,{returned_count:result.rows.length});
+      if(manager && request.query.live!=="1") await audit(pool,request.auth.user_id,"assembly_attendance_register_accessed","sitting",params.data.sittingId,{returned_count:result.rows.length});
       return response.json({ attendance: result.rows });
     } catch {
       return response.status(503).json({ error: "attendance_unavailable" });
