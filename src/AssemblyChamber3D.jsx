@@ -8,7 +8,7 @@ const formatTime=value=>{const seconds=Math.max(0,Number(value)||0);return Math.
 const gold="#d9b56d",navy="#102b4d";
 const labelStatus=value=>(value||"").replaceAll("_"," ").toUpperCase();
 
-function Seat({seat,selected,onSelect,voteStatus,divisionOpen,ownHasVoted}){
+function Seat({seat,selected,onSelect,voteStatus,divisionOpen,ownHasVoted,publicView=false}){
  const member=seat.member,speaking=!!member?.is_speaking,occupied=!!member,micReady=member?.microphone_status==="requested"||member?.microphone_status==="recognised";
  const material= speaking?"#16a66a":occupied?"#286b8e":"#173e5b";
  return <group position={seat.position} rotation={[0,seat.rotation,0]} onClick={e=>{e.stopPropagation();onSelect(seat.seatNumber);}}>
@@ -26,17 +26,17 @@ function Seat({seat,selected,onSelect,voteStatus,divisionOpen,ownHasVoted}){
   <mesh position={[0,.72,.92]}><cylinderGeometry args={[.018,.025,.34,8]}/><meshStandardMaterial color={speaking?"#22e889":micReady?"#e7b85e":"#b9c9d6"} metalness={.8} roughness={.22}/></mesh>
   <mesh position={[0,.89,.92]}><sphereGeometry args={[.045,10,8]}/><meshStandardMaterial color={speaking?"#8affc2":micReady?"#ffd27a":"#6d91aa"} emissive={speaking?"#22e889":micReady?"#9b641b":"#000000"} emissiveIntensity={speaking ? 2 : micReady ? .65 : 0}/></mesh>
   <mesh position={[0,.70,1.025]} castShadow><boxGeometry args={[.94,.48,.055]}/><meshStandardMaterial color={speaking?"#0d3b35":"#102b43"} emissive={speaking?"#064b37":"#071c2d"} emissiveIntensity={speaking ? .22 : 0} metalness={.45} roughness={.3}/></mesh>
-  <Text position={[0,.84,1.06]} fontSize={.075} maxWidth={.9} color="#f0d89d" anchorX="center" anchorY="middle">{member?.full_name||"DELEGATE"}</Text>
-  <Text position={[0,.75,1.06]} fontSize={.047} maxWidth={.9} color="#b9d0e2" anchorX="center" anchorY="middle">{member?([member.ward,member.sub_county,member.county].filter(Boolean).join(" · ")||("SEAT "+String(seat.seatNumber).padStart(2,"0"))):"AVAILABLE · SEAT "+String(seat.seatNumber).padStart(2,"0")}</Text>
-  <Text position={[0,.65,1.06]} fontSize={.038} maxWidth={.9} color={speaking?"#8affc2":divisionOpen?(voteStatus?.hasVoted|| (member?.is_own&&ownHasVoted)?"#8affc2":"#f3cf83"):"#9eb9ca"} anchorX="center" anchorY="middle">{member?(speaking?"MIC LIVE":member.microphone_status==="requested"?"REQUEST QUEUED":member.microphone_status==="recognised"?"MIC READY":"MIC OFF"):"SEAT AVAILABLE"}{divisionOpen&&member?" · "+(voteStatus?.hasVoted|| (member.is_own&&ownHasVoted)?"VOTED":voteStatus?"AWAITING":"DIVISION"):""}</Text>
-  <Text position={[0,.55,1.06]} fontSize={.045} maxWidth={.9} color={speaking?"#8affc2":divisionOpen&&member?(voteStatus?.hasVoted||(member.is_own&&ownHasVoted)?"#8affc2":"#f3cf83"):"#b9d0e2"} anchorX="center" anchorY="middle">{speaking?"TIME LEFT · "+formatTime(member.seconds_remaining):divisionOpen&&member?(voteStatus?(voteStatus.hasVoted?"BALLOT RECORDED":"BALLOT DUE"):member.is_own?(ownHasVoted?"YOUR BALLOT RECORDED":"YOUR BALLOT DUE"):"VOTING IN PROGRESS"):member?(member.microphone_status==="requested"?"WAITING FOR RECOGNITION":member.microphone_status==="recognised"?"READY FOR THE FLOOR":"READY"):"AWAITING DELEGATE"}</Text>
+  <Text position={[0,.84,1.06]} fontSize={.075} maxWidth={.9} color="#f0d89d" anchorX="center" anchorY="middle">{publicView?(occupied?"IN SESSION":"AVAILABLE"):member?.full_name||"DELEGATE"}</Text>
+  <Text position={[0,.75,1.06]} fontSize={.047} maxWidth={.9} color="#b9d0e2" anchorX="center" anchorY="middle">{publicView?(occupied?"ASSEMBLY DELEGATE":"OPEN SEAT"):member?([member.ward,member.sub_county,member.county].filter(Boolean).join(" · ")||("SEAT "+String(seat.seatNumber).padStart(2,"0"))):"AVAILABLE · SEAT "+String(seat.seatNumber).padStart(2,"0")}</Text>
+  <Text position={[0,.65,1.06]} fontSize={.038} maxWidth={.9} color={speaking?"#8affc2":divisionOpen?(voteStatus?.hasVoted|| (member?.is_own&&ownHasVoted)?"#8affc2":"#f3cf83"):"#9eb9ca"} anchorX="center" anchorY="middle">{publicView?(occupied?"SEATED":"AVAILABLE"):member?(speaking?"MIC LIVE":member.microphone_status==="requested"?"REQUEST QUEUED":member.microphone_status==="recognised"?"MIC READY":"MIC OFF"):"SEAT AVAILABLE"}{divisionOpen&&member?" · "+(voteStatus?.hasVoted|| (member.is_own&&ownHasVoted)?"VOTED":voteStatus?"AWAITING":"DIVISION"):""}</Text>
+  <Text position={[0,.55,1.06]} fontSize={.045} maxWidth={.9} color={speaking?"#8affc2":divisionOpen&&member?(voteStatus?.hasVoted||(member.is_own&&ownHasVoted)?"#8affc2":"#f3cf83"):"#b9d0e2"} anchorX="center" anchorY="middle">{publicView?(occupied?"PARTICIPATING":"AWAITING DELEGATE"):speaking?"TIME LEFT · "+formatTime(member.seconds_remaining):divisionOpen&&member?(voteStatus?(voteStatus.hasVoted?"BALLOT RECORDED":"BALLOT DUE"):member.is_own?(ownHasVoted?"YOUR BALLOT RECORDED":"YOUR BALLOT DUE"):"VOTING IN PROGRESS"):member?(member.microphone_status==="requested"?"WAITING FOR RECOGNITION":member.microphone_status==="recognised"?"READY FOR THE FLOOR":"READY"):"AWAITING DELEGATE"}</Text>
   <mesh position={[0,1.02,-.115]}><sphereGeometry args={[.055,12,10]}/><meshStandardMaterial color={speaking?"#8affc2":occupied?"#d9b56d":"#6d91aa"} emissive={speaking?"#22e889":"#000000"} emissiveIntensity={speaking?2:0}/></mesh>
   {selected&&<mesh position={[0,.03,.05]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[.48,.58,32]}/><meshBasicMaterial color="#ffffff" transparent opacity={.9}/></mesh>}
   <Text position={[0,.78,.015]} fontSize={.11} color="#f4f8fc" anchorX="center" anchorY="middle">{String(seat.seatNumber).padStart(2,"0")}</Text>
   {speaking&&<Text position={[0,1.28,0]} fontSize={.16} color="#9affc8" outlineWidth={.012} outlineColor="#063d2b" anchorX="center">{formatTime(member.seconds_remaining)}</Text>}
  </group>;
 }
-function ChamberScene({seats,selected,onSelect,view,visitors=[],divisionOpen=false,seatVoteStatuses={},ownHasVoted=false,displayLines=[],broadcast=false}){
+function ChamberScene({seats,selected,onSelect,view,visitors=[],divisionOpen=false,seatVoteStatuses={},ownHasVoted=false,displayLines=[],broadcast=false,publicView=false}){
  const top=view==="top";
  return <Canvas fallback={<div className="kca-chamber3d-fallback"><strong>3D view is unavailable on this device.</strong><span>Showing the live 100-seat chamber layout instead.</span><div className="kca-fallback-seats">{ROWS.map((count,row)=><div key={row}>{seats.filter(seat=>seat.row===row).map(seat=><i key={seat.seatNumber} className={seat.member?.is_speaking?"speaking":seat.member?"occupied":""} title={"Seat "+seat.seatNumber}/>)}</div>)}</div></div>} shadows dpr={[1,1.7]} camera={{position:broadcast?[0,22,30]:top?[0,30,.1]:[0,19,25],fov:broadcast?48:42}} gl={{antialias:true,alpha:false}}>
   <color attach="background" args={["#091b2d"]}/>
@@ -78,7 +78,7 @@ function ChamberScene({seats,selected,onSelect,view,visitors=[],divisionOpen=fal
    <Text position={[side*10.85,1.85,0]} rotation={[0,-side*Math.PI/2,0]} fontSize={.22} color="#d9e8f5" anchorX="center">PUBLIC GALLERY</Text>
    <mesh position={[side*10.85,1.65,6.05]}><boxGeometry args={[2.15,.08,.08]}/><meshStandardMaterial color={gold} metalness={.7}/></mesh>
   </group>)}
-  {seats.map(seat=><Seat key={seat.seatNumber} seat={seat} selected={selected===seat.seatNumber} onSelect={onSelect} voteStatus={seatVoteStatuses[seat.seatNumber]} divisionOpen={divisionOpen} ownHasVoted={ownHasVoted}/>) }
+  {seats.map(seat=><Seat key={seat.seatNumber} seat={seat} selected={selected===seat.seatNumber} onSelect={onSelect} voteStatus={seatVoteStatuses[seat.seatNumber]} divisionOpen={divisionOpen} ownHasVoted={ownHasVoted} publicView={publicView}/>) }
   <ContactShadows position={[0,-.09,0]} opacity={.35} scale={34} blur={2.4} far={12}/>
   <Suspense fallback={null}><Environment preset="city"/></Suspense>
   <OrbitControls makeDefault enabled={!broadcast} enablePan={false} minDistance={12} maxDistance={40} maxPolarAngle={Math.PI/2.05} minPolarAngle={.25} target={[0,1,0]} enableDamping dampingFactor={.08}/>
@@ -119,5 +119,27 @@ export default function AssemblyChamber3D({attendance=[],visitors=[],floorStatus
   {selectedSeat&&<div className="kca-seat-detail"><div><b>Seat {String(selectedSeat.seatNumber).padStart(2,"0")}</b><span>{selectedSeat.member?(selectedSeat.member.full_name||"Delegate"):"Available seat"}</span></div><small>{selectedSeat.member?(selectedSeat.member.is_speaking?"Currently recognised by the Speaker":selectedSeat.member.is_own?"Your assigned seat":"Checked-in delegate"):"No delegate has checked in to this seat."}</small><button type="button" onClick={()=>setSelected(null)} aria-label="Close seat details">×</button></div>}
   {canCheckIn&&<div className="kca-chamber3d-checkin"><span>Your seat is assigned automatically when you check in.</span><button type="button" disabled={busy} onClick={onCheckIn}>{busy?"Checking in…":"Check in and take my seat"}</button></div>}
   <div className="kca-chamber3d-foot">100 DELEGATE SEATS <span>•</span> PUBLIC GALLERY <span>•</span> SPEAKER’S DAIS</div>
+ </section>;
+}
+
+
+export function PublicAssemblyChamber3D({attendanceCount=0,floor=null,agenda=[],divisions=[]}){
+ const [view,setView]=useState("perspective"),[expanded,setExpanded]=useState(false);
+ const chamberRef=useRef(null);
+ useEffect(()=>{const sync=()=>setExpanded(document.fullscreenElement===chamberRef.current);document.addEventListener("fullscreenchange",sync);return()=>document.removeEventListener("fullscreenchange",sync);},[]);
+ const seats=useMemo(()=>{
+  let number=0;const occupied=Math.max(0,Math.min(100,Number(attendanceCount)||0));
+  return ROWS.flatMap((count,row)=>Array.from({length:count},(_,column)=>{
+   const seatNumber=++number,spread=7+row*2,x=count===1?0:(column-(count-1)/2)*(spread/(count-1)),z=1.2+row*1.5+Math.abs(x)*.045;
+   return {seatNumber,row,column,member:seatNumber<=occupied?{full_name:"",is_speaking:false}:null,position:[x,0,z],rotation:Math.atan2(-x,-(z+8.4))};
+  }));
+ },[attendanceCount]);
+ const division=divisions?.[0];
+ const lines=["KENYA CHILDREN'S ASSEMBLY · PUBLIC CHAMBER",agenda?.[0]?"ORDER PAPER · "+agenda[0].title:"ORDER PAPER · No published item",floor?"FLOOR · A delegate is speaking":"FLOOR · Open",division?"CLOSED DIVISION · YES "+division.yesCount+" · NO "+division.noCount+" · ABSTAIN "+division.abstainCount:"HOUSE DIVISION · No published result","PUBLIC VIEW · DELEGATE IDENTITIES AND BALLOTS HIDDEN"];
+ const toggleFullscreen=async()=>{if(document.fullscreenElement===chamberRef.current){await document.exitFullscreen();return;}try{await chamberRef.current?.requestFullscreen();}catch{setExpanded(true);}};
+ return <section ref={chamberRef} className={"kca-public-chamber"+(expanded?" is-expanded":"")} aria-label="Public 3D Assembly chamber">
+  <div className="kca-public-chamber-head"><div><span>LIVE CHAMBER · 3D VIEW</span><b>Inside the Assembly</b><small>100 delegate seats · Speaker’s dais · public gallery</small></div><div className="kca-public-chamber-actions"><button type="button" className={view==="perspective"?"active":""} onClick={()=>setView("perspective")}>3D view</button><button type="button" className={view==="top"?"active":""} onClick={()=>setView("top")}>Top view</button><button type="button" onClick={toggleFullscreen}>{expanded?"Exit full screen":"Full screen"}</button></div></div>
+  <div className="kca-public-chamber-canvas"><ChamberScene seats={seats} selected={null} onSelect={()=>{}} view={view} displayLines={lines} broadcast={expanded} publicView/><div className="kca-public-chamber-overlay"><span><i className={floor?"live":""}/>{floor?"FLOOR ACTIVE":"PUBLIC CHAMBER VIEW"}</span><b>{Math.max(0,Math.min(100,Number(attendanceCount)||0))} / 100 DELEGATES SEATED</b></div></div>
+  <div className="kca-public-chamber-legend"><span><i className="occupied"/> Seated delegate</span><span><i className="vacant"/> Available seat</span><span><i className="speaking"/> Active floor status is shown separately</span></div>
  </section>;
 }
