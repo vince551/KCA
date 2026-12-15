@@ -56,6 +56,8 @@ test("Clerk can save a supported video source and the setting is audited",async(
   if(sql.includes("SELECT id,status FROM sittings"))return {rowCount:1,rows:[{id:sittingId,status:"in_progress"}]};
   if(sql.includes("INSERT INTO assembly_broadcast_sources")){savedParams=params;return {rows:[{sitting_id:sittingId,live_url:params[1],recording_url:null,live_published:true,recording_published:false}]};}
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  if(sql.includes("SELECT live_url,recording_url,live_published,recording_published"))return {rows:[]};
+  if(sql.includes("INSERT INTO assembly_broadcast_events"))return {rows:[]};
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
