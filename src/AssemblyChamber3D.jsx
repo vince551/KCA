@@ -89,7 +89,7 @@ export default function AssemblyChamber3D({attendance=[],visitors=[],floorStatus
  const [view,setView]=useState("perspective"),[selected,setSelected]=useState(null),[broadcast,setBroadcast]=useState(false);
  const chamberRef=useRef(null);
  useEffect(()=>{const sync=()=>setBroadcast(document.fullscreenElement===chamberRef.current);document.addEventListener("fullscreenchange",sync);return()=>document.removeEventListener("fullscreenchange",sync);},[]);
- const toggleBroadcast=async()=>{if(document.fullscreenElement===chamberRef.current){await document.exitFullscreen();return;}if(chamberRef.current?.requestFullscreen){try{await chamberRef.current.requestFullscreen();setView("perspective");setSelected(null);}catch{setBroadcast(true);}}else setBroadcast(value=>!value);};
+ const toggleBroadcast=async()=>{if(broadcast){if(document.fullscreenElement===chamberRef.current){await document.exitFullscreen();}else setBroadcast(false);return;}if(chamberRef.current?.requestFullscreen){try{setView("perspective");setSelected(null);await chamberRef.current.requestFullscreen();}catch{setBroadcast(true);}}else setBroadcast(true);};
  const seats=useMemo(()=>{
   const bySeat=new Map((attendance||[]).filter(a=>a.seat_number).map(a=>[Number(a.seat_number),a]));
   let number=0;
