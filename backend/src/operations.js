@@ -15,6 +15,29 @@ export function createOperationsRouter({ pool }) {
     return true;
   };
   const uuid = z.string().uuid();
+  function safeBroadcastUrl(value) {
+    if (value === null || value === undefined || value === "") return null;
+    try {
+      const url = new URL(value);
+      if (url.protocol !== "https:") return undefined;
+      const host = url.hostname.toLowerCase();
+      if (["youtube.com","www.youtube.com","m.youtube.com","youtu.be","youtube-nocookie.com","www.youtube-nocookie.com"].includes(host)) {
+        let id = "";
+        if (host === "youtu.be") id = url.pathname.split("/").filter(Boolean)[0] || "";
+        else if (url.pathname === "/watch") id = url.searchParams.get("v") || "";
+        else id = url.pathname.match(/^\/(?:live|embed|shorts)\/([^/?]+)/)?.[1] || "";
+        if (!/^[A-Za-z0-9_-]{6,20}$/.test(id)) return undefined;
+        return { provider: "YouTube", sourceUrl: url.toString(), embedUrl: "https://www.youtube-nocookie.com/embed/" + id };
+      }
+      if (["vimeo.com","www.vimeo.com","player.vimeo.com"].includes(host)) {
+        const id = url.pathname.split("/").filter(Boolean).filter(part => /^\d+$/.test(part)).pop();
+        if (!id) return undefined;
+        return { provider: "Vimeo", sourceUrl: url.toString(), embedUrl: "https://player.vimeo.com/video/" + id };
+      }
+      return undefined;
+    } catch { return undefined; }
+  }
+
   const voiceSchema = z.object({
     theme: z.enum(["education", "health", "protection", "water_sanitation", "participation", "environment", "other"]),
     title: z.string().trim().min(5).max(200),
@@ -2740,6 +2763,60 @@ export function createOperationsRouter({ pool }) {
       await audit(pool,request.auth.user_id,"gallery_visitor_checked_out","assembly_gallery_visitor",params.data.visitorId,{});
       return response.json({visitor:result.rows[0]});
     } catch { return response.status(503).json({error:"visitor_checkout_unavailable"}); }
+  });
+
+
+  // Controlled video sources. Only Clerk and Secretariat have broadcast publication authority.
+  router.get("/sittings/:sittingId/broadcast", async (request,response) => {
+    if (!allowed(request,response,"broadcast:manage")) return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_sitting_id"});
+    try {
+      const result=await pool.query(`SELECT s.id AS sitting_id,s.title,s.status,b.live_url,b.recording_url,
+        b.live_published,b.recording_published,b.updated_at
+        FROM sittings s LEFT JOIN assembly_broadcast_sources b ON b.sitting_id=s.id WHERE s.id=$1`,[params.data.sittingId]);
+      if(!result.rowCount)return response.status(404).json({error:"sitting_not_found"});
+      const row=result.rows[0];
+      return response.json({broadcast:{sittingId:row.sitting_id,title:row.title,sittingStatus:row.status,
+        liveUrl:row.live_url||"",recordingUrl:row.recording_url||"",livePublished:!!row.live_published,
+        recordingPublished:!!row.recording_published,updatedAt:row.updated_at}});
+    } catch { return response.status(503).json({error:"broadcast_configuration_unavailable"}); }
+  });
+
+  router.put("/sittings/:sittingId/broadcast", async (request,response) => {
+    if (!allowed(request,response,"broadcast:manage")) return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    const body=z.object({
+      liveUrl:z.string().trim().max(2048).optional().default(""),
+      recordingUrl:z.string().trim().max(2048).optional().default(""),
+      livePublished:z.boolean().default(false),
+      recordingPublished:z.boolean().default(false)
+    }).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_broadcast_configuration"});
+    const live=safeBroadcastUrl(body.data.liveUrl), recording=safeBroadcastUrl(body.data.recordingUrl);
+    if(live===undefined||recording===undefined)return response.status(400).json({error:"unsupported_video_url"});
+    try {
+      const sitting=await pool.query("SELECT id,status FROM sittings WHERE id=$1",[params.data.sittingId]);
+      if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
+      if(body.data.livePublished&&(!live||sitting.rows[0].status!=="in_progress"))
+        return response.status(409).json({error:"live_stream_requires_active_sitting_and_source"});
+      if(body.data.recordingPublished&&(!recording||sitting.rows[0].status!=="concluded"))
+        return response.status(409).json({error:"recording_requires_concluded_sitting_and_source"});
+      const saved=await pool.query(`INSERT INTO assembly_broadcast_sources
+        (sitting_id,live_url,recording_url,live_published,recording_published,updated_by)
+        VALUES($1,$2,$3,$4,$5,$6)
+        ON CONFLICT(sitting_id) DO UPDATE SET live_url=EXCLUDED.live_url,recording_url=EXCLUDED.recording_url,
+          live_published=EXCLUDED.live_published,recording_published=EXCLUDED.recording_published,
+          updated_by=EXCLUDED.updated_by,updated_at=now()
+        RETURNING sitting_id,live_url,recording_url,live_published,recording_published,updated_at`,
+        [params.data.sittingId,live?.sourceUrl||null,recording?.sourceUrl||null,body.data.livePublished,body.data.recordingPublished,request.auth.user_id]);
+      await audit(pool,request.auth.user_id,"assembly_broadcast_source_updated","sitting",params.data.sittingId,
+        {live_published:body.data.livePublished,recording_published:body.data.recordingPublished,
+         live_provider:live?.provider||null,recording_provider:recording?.provider||null});
+      const row=saved.rows[0];
+      return response.json({broadcast:{sittingId:row.sitting_id,liveUrl:row.live_url||"",recordingUrl:row.recording_url||"",
+        livePublished:row.live_published,recordingPublished:row.recording_published,updatedAt:row.updated_at}});
+    } catch { return response.status(503).json({error:"broadcast_configuration_update_unavailable"}); }
   });
 
   return router;
