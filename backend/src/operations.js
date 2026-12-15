@@ -2931,10 +2931,14 @@ export function createOperationsRouter({ pool }) {
       const sitting=await pool.query("SELECT id FROM sittings WHERE id=$1",[params.data.sittingId]);
       if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
       const result=await pool.query(`SELECT i.id,i.severity,i.category,i.summary,i.details,i.status,i.corrective_action,
-        i.opened_at,i.resolved_at,opened.full_name AS opened_by_name,resolved.full_name AS resolved_by_name
+        i.opened_at,i.resolved_at,i.acknowledged_at,i.escalated_at,
+        opened.full_name AS opened_by_name,resolved.full_name AS resolved_by_name,acknowledged.full_name AS acknowledged_by_name,
+        COALESCE((SELECT json_agg(json_build_object('id',u.id,'update_type',u.update_type,'note',u.note,'created_at',u.created_at,'actor_name',operator.full_name) ORDER BY u.created_at ASC)
+          FROM assembly_broadcast_incident_updates u LEFT JOIN users operator ON operator.id=u.actor_user_id WHERE u.incident_id=i.id),'[]'::json) AS updates
         FROM assembly_broadcast_incidents i
         LEFT JOIN users opened ON opened.id=i.actor_user_id
         LEFT JOIN users resolved ON resolved.id=i.resolved_by
+        LEFT JOIN users acknowledged ON acknowledged.id=i.acknowledged_by
         WHERE i.sitting_id=$1 ORDER BY CASE i.status WHEN 'open' THEN 0 ELSE 1 END,i.opened_at DESC
         LIMIT 100`,[params.data.sittingId]);
       return response.json({incidents:result.rows});
@@ -2952,16 +2956,54 @@ export function createOperationsRouter({ pool }) {
     }).strict().safeParse(request.body);
     if(!params.success||!body.success)return response.status(400).json({error:"invalid_broadcast_incident"});
     try{
-      const sitting=await pool.query("SELECT id FROM sittings WHERE id=$1",[params.data.sittingId]);
+      const sitting=await pool.query("SELECT id,title FROM sittings WHERE id=$1",[params.data.sittingId]);
       if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
       const saved=await pool.query(`INSERT INTO assembly_broadcast_incidents
-        (sitting_id,actor_user_id,severity,category,summary,details)
-        VALUES($1,$2,$3,$4,$5,$6)
-        RETURNING id,severity,category,summary,details,status,opened_at`,
+        (sitting_id,actor_user_id,severity,category,summary,details,escalated_at)
+        VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $3='critical' THEN now() ELSE NULL END)
+        RETURNING id,severity,category,summary,details,status,opened_at,escalated_at`,
         [params.data.sittingId,request.auth.user_id,body.data.severity,body.data.category,body.data.summary,body.data.details]);
-      await audit(pool,request.auth.user_id,"assembly_broadcast_incident_opened","assembly_broadcast_incident",saved.rows[0].id,{sitting_id:params.data.sittingId,severity:body.data.severity,category:body.data.category});
-      return response.status(201).json({incident:saved.rows[0]});
+      if(body.data.severity==="critical"){
+        await pool.query(`INSERT INTO user_notifications (user_id,category,title,message,href)
+          SELECT id,'broadcast_incident',$1,$2,'Assembly Operations'
+          FROM users WHERE role=ANY($3::text[]) AND status='active'`,
+          ["CRITICAL broadcast incident · "+sitting.rows[0].title,body.data.summary+" — "+body.data.category+" incident requires immediate operator attention.",["clerk","secretariat"]]);
+      }
+      await audit(pool,request.auth.user_id,"assembly_broadcast_incident_opened","assembly_broadcast_incident",saved.rows[0].id,{sitting_id:params.data.sittingId,severity:body.data.severity,category:body.data.category,escalated:body.data.severity==="critical"});
+      return response.status(201).json({incident:{...saved.rows[0],updates:[]}});
     }catch{return response.status(503).json({error:"broadcast_incident_create_unavailable"});}
+  });
+
+
+  router.patch("/sittings/:sittingId/broadcast-incidents/:incidentId/acknowledge",async(request,response)=>{
+    if(!allowed(request,response,"broadcast:manage"))return;
+    const params=z.object({sittingId:uuid,incidentId:uuid}).safeParse(request.params);
+    const body=z.object({note:z.string().trim().min(5).max(1000)}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_broadcast_incident_acknowledgement"});
+    try{
+      const result=await pool.query(`UPDATE assembly_broadcast_incidents
+        SET acknowledged_at=now(),acknowledged_by=$3
+        WHERE id=$1 AND sitting_id=$2 AND status='open' AND acknowledged_at IS NULL
+        RETURNING id,acknowledged_at`,[params.data.incidentId,params.data.sittingId,request.auth.user_id]);
+      if(!result.rowCount)return response.status(409).json({error:"broadcast_incident_already_acknowledged_or_closed"});
+      await pool.query("INSERT INTO assembly_broadcast_incident_updates (incident_id,actor_user_id,update_type,note) VALUES ($1,$2,'acknowledged',$3)",[params.data.incidentId,request.auth.user_id,body.data.note]);
+      await audit(pool,request.auth.user_id,"assembly_broadcast_incident_acknowledged","assembly_broadcast_incident",params.data.incidentId,{sitting_id:params.data.sittingId});
+      return response.json({acknowledgement:{at:result.rows[0].acknowledged_at,by:request.auth.user_id}});
+    }catch{return response.status(503).json({error:"broadcast_incident_acknowledgement_unavailable"});}
+  });
+
+  router.post("/sittings/:sittingId/broadcast-incidents/:incidentId/updates",async(request,response)=>{
+    if(!allowed(request,response,"broadcast:manage"))return;
+    const params=z.object({sittingId:uuid,incidentId:uuid}).safeParse(request.params);
+    const body=z.object({note:z.string().trim().min(5).max(2000)}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_broadcast_incident_update"});
+    try{
+      const incident=await pool.query("SELECT id FROM assembly_broadcast_incidents WHERE id=$1 AND sitting_id=$2 AND status='open'",[params.data.incidentId,params.data.sittingId]);
+      if(!incident.rowCount)return response.status(404).json({error:"open_broadcast_incident_not_found"});
+      const saved=await pool.query("INSERT INTO assembly_broadcast_incident_updates (incident_id,actor_user_id,update_type,note) VALUES ($1,$2,'follow_up',$3) RETURNING id,update_type,note,created_at",[params.data.incidentId,request.auth.user_id,body.data.note]);
+      await audit(pool,request.auth.user_id,"assembly_broadcast_incident_follow_up_added","assembly_broadcast_incident",params.data.incidentId,{sitting_id:params.data.sittingId});
+      return response.status(201).json({update:{...saved.rows[0],actor_name:request.auth.full_name||"Operator"}});
+    }catch{return response.status(503).json({error:"broadcast_incident_update_unavailable"});}
   });
 
   router.patch("/sittings/:sittingId/broadcast-incidents/:incidentId/resolve",async(request,response)=>{
@@ -2976,6 +3018,7 @@ export function createOperationsRouter({ pool }) {
         RETURNING id,status,corrective_action,resolved_at`,
         [params.data.incidentId,params.data.sittingId,body.data.correctiveAction,request.auth.user_id]);
       if(!result.rowCount)return response.status(404).json({error:"open_broadcast_incident_not_found"});
+      await pool.query("INSERT INTO assembly_broadcast_incident_updates (incident_id,actor_user_id,update_type,note) VALUES ($1,$2,'resolved',$3)",[params.data.incidentId,request.auth.user_id,body.data.correctiveAction]);
       await audit(pool,request.auth.user_id,"assembly_broadcast_incident_resolved","assembly_broadcast_incident",params.data.incidentId,{sitting_id:params.data.sittingId});
       return response.json({incident:result.rows[0]});
     }catch{return response.status(503).json({error:"broadcast_incident_resolution_unavailable"});}
