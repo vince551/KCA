@@ -8,7 +8,7 @@ const formatTime=value=>{const seconds=Math.max(0,Number(value)||0);return Math.
 const gold="#d9b56d",navy="#102b4d";
 
 function Seat({seat,selected,onSelect,voteStatus,divisionOpen,ownHasVoted}){
- const member=seat.member,speaking=!!member?.is_speaking,occupied=!!member;
+ const member=seat.member,speaking=!!member?.is_speaking,occupied=!!member,micReady=member?.microphone_status==="requested"||member?.microphone_status==="recognised";
  const material= speaking?"#16a66a":occupied?"#286b8e":"#173e5b";
  return <group position={seat.position} rotation={[0,seat.rotation,0]} onClick={e=>{e.stopPropagation();onSelect(seat.seatNumber);}}>
   <mesh position={[0,.48,-.12]} castShadow receiveShadow>
@@ -22,9 +22,9 @@ function Seat({seat,selected,onSelect,voteStatus,divisionOpen,ownHasVoted}){
   <mesh position={[0,.025,.04]} receiveShadow><boxGeometry args={[.8,.06,.78]}/><meshStandardMaterial color="#102b43" roughness={.7}/></mesh>
   <mesh position={[0,.55,.72]} castShadow><boxGeometry args={[1.05,.09,.62]}/><meshStandardMaterial color="#17334b" metalness={.42} roughness={.3}/></mesh>
   <mesh position={[0,.31,.72]}><boxGeometry args={[.08,.42,.08]}/><meshStandardMaterial color="#b99a60" metalness={.65} roughness={.3}/></mesh>
-  <mesh position={[0,.72,.92]}><cylinderGeometry args={[.018,.025,.34,8]}/><meshStandardMaterial color={speaking?"#22e889":member?.microphone_status==="requested"||member?.microphone_status==="recognised"?"#e7b85e":"#b9c9d6"} metalness={.8} roughness={.22}/></mesh>
-  <mesh position={[0,.89,.92]}><sphereGeometry args={[.045,10,8]}/><meshStandardMaterial color={speaking?"#8affc2":member?.microphone_status==="requested"||member?.microphone_status==="recognised"?"#ffd27a":"#6d91aa"} emissive={speaking?"#22e889":member?.microphone_status==="requested"||member?.microphone_status==="recognised"?"#9b641b":"#000000"} emissiveIntensity={speaking?2:member?.microphone_status==="requested"||member?.microphone_status==="recognised"?.65:0}/></mesh>
-  <mesh position={[0,.70,1.025]} castShadow><boxGeometry args={[.94,.48,.055]}/><meshStandardMaterial color={speaking?"#0d3b35":"#102b43"} emissive={speaking?"#064b37":"#071c2d"} emissiveIntensity={speaking?.22:0} metalness={.45} roughness={.3}/></mesh>
+  <mesh position={[0,.72,.92]}><cylinderGeometry args={[.018,.025,.34,8]}/><meshStandardMaterial color={speaking?"#22e889":micReady?"#e7b85e":"#b9c9d6"} metalness={.8} roughness={.22}/></mesh>
+  <mesh position={[0,.89,.92]}><sphereGeometry args={[.045,10,8]}/><meshStandardMaterial color={speaking?"#8affc2":micReady?"#ffd27a":"#6d91aa"} emissive={speaking?"#22e889":micReady?"#9b641b":"#000000"} emissiveIntensity={speaking ? 2 : micReady ? .65 : 0}/></mesh>
+  <mesh position={[0,.70,1.025]} castShadow><boxGeometry args={[.94,.48,.055]}/><meshStandardMaterial color={speaking?"#0d3b35":"#102b43"} emissive={speaking?"#064b37":"#071c2d"} emissiveIntensity={speaking ? .22 : 0} metalness={.45} roughness={.3}/></mesh>
   <Text position={[0,.84,1.06]} fontSize={.075} maxWidth={.9} color="#f0d89d" anchorX="center" anchorY="middle">{member?.full_name||"DELEGATE"}</Text>
   <Text position={[0,.75,1.06]} fontSize={.047} maxWidth={.9} color="#b9d0e2" anchorX="center" anchorY="middle">{member?([member.ward,member.sub_county,member.county].filter(Boolean).join(" · ")||("SEAT "+String(seat.seatNumber).padStart(2,"0"))):"AVAILABLE · SEAT "+String(seat.seatNumber).padStart(2,"0")}</Text>
   <Text position={[0,.65,1.06]} fontSize={.038} maxWidth={.9} color={speaking?"#8affc2":divisionOpen?(voteStatus?.hasVoted|| (member?.is_own&&ownHasVoted)?"#8affc2":"#f3cf83"):"#9eb9ca"} anchorX="center" anchorY="middle">{member?(speaking?"MIC LIVE":member.microphone_status==="requested"?"REQUEST QUEUED":member.microphone_status==="recognised"?"MIC READY":"MIC OFF"):"SEAT AVAILABLE"}{divisionOpen&&member?" · "+(voteStatus?.hasVoted|| (member.is_own&&ownHasVoted)?"VOTED":voteStatus?"AWAITING":"DIVISION"):""}</Text>
