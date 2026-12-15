@@ -3025,5 +3025,52 @@ export function createOperationsRouter({ pool }) {
   });
 
 
+  // Sitting-specific broadcast duty roster. Only active Clerk/Secretariat accounts may be assigned.
+  router.get("/sittings/:sittingId/broadcast-roster",async(request,response)=>{
+    if(!allowed(request,response,"broadcast:manage"))return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_sitting_id"});
+    try{
+      const sitting=await pool.query("SELECT id,title,status FROM sittings WHERE id=$1",[params.data.sittingId]);
+      if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
+      const [operators,assignments]=await Promise.all([
+        pool.query("SELECT id,full_name,role FROM users WHERE status='active' AND role IN ('clerk','secretariat') ORDER BY role,full_name"),
+        pool.query("SELECT r.duty_role,r.user_id,u.full_name,u.role,r.assigned_at,r.notes FROM assembly_broadcast_duty_roster r JOIN users u ON u.id=r.user_id WHERE r.sitting_id=$1 ORDER BY r.duty_role",[params.data.sittingId])
+      ]);
+      return response.json({roster:{sittingId:params.data.sittingId,title:sitting.rows[0].title,status:sitting.rows[0].status,operators:operators.rows,assignments:assignments.rows,complete:["clerk","technical_operator","backup_operator"].every(slot=>assignments.rows.some(row=>row.duty_role===slot))}});
+    }catch{return response.status(503).json({error:"broadcast_roster_unavailable"});}
+  });
+
+  router.put("/sittings/:sittingId/broadcast-roster",async(request,response)=>{
+    if(!allowed(request,response,"broadcast:manage"))return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    const body=z.object({assignments:z.array(z.object({dutyRole:z.enum(["clerk","technical_operator","backup_operator"]),userId:uuid,notes:z.string().trim().max(500).optional().default("")}).strict()).length(3)}).strict().safeParse(request.body);
+    if(!params.success||!body.success||new Set(body.data.assignments.map(item=>item.dutyRole)).size!==3||new Set(body.data.assignments.map(item=>item.userId)).size!==3)return response.status(400).json({error:"invalid_broadcast_roster"});
+    let client;
+    try{
+      const sitting=await pool.query("SELECT id FROM sittings WHERE id=$1",[params.data.sittingId]);
+      if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
+      const users=await pool.query("SELECT id,role FROM users WHERE id=ANY($1::uuid[]) AND status='active' AND role IN ('clerk','secretariat')",[body.data.assignments.map(item=>item.userId)]);
+      if(users.rowCount!==3)return response.status(400).json({error:"broadcast_operator_unavailable"});
+      const byId=new Map(users.rows.map(user=>[user.id,user]));
+      if(body.data.assignments.some(item=>item.dutyRole==="clerk"&&byId.get(item.userId)?.role!=="clerk"))return response.status(400).json({error:"clerk_duty_requires_clerk_account"});
+      client=await pool.connect();
+      await client.query("BEGIN");
+      for(const item of body.data.assignments){
+        await client.query(`INSERT INTO assembly_broadcast_duty_roster(sitting_id,duty_role,user_id,assigned_by,notes)
+          VALUES($1,$2,$3,$4,$5) ON CONFLICT(sitting_id,duty_role) DO UPDATE SET user_id=EXCLUDED.user_id,assigned_by=EXCLUDED.assigned_by,notes=EXCLUDED.notes,assigned_at=now()`,
+          [params.data.sittingId,item.dutyRole,item.userId,request.auth.user_id,item.notes]);
+      }
+      await audit(client,request.auth.user_id,"assembly_broadcast_roster_updated","sitting",params.data.sittingId,{roles:body.data.assignments.map(item=>item.dutyRole)});
+      await client.query("COMMIT");
+      const saved=await pool.query("SELECT r.duty_role,r.user_id,u.full_name,u.role,r.assigned_at,r.notes FROM assembly_broadcast_duty_roster r JOIN users u ON u.id=r.user_id WHERE r.sitting_id=$1 ORDER BY r.duty_role",[params.data.sittingId]);
+      return response.json({roster:{sittingId:params.data.sittingId,assignments:saved.rows,complete:saved.rows.length===3}});
+    }catch{
+      if(client)try{await client.query("ROLLBACK");}catch{}
+      return response.status(503).json({error:"broadcast_roster_update_unavailable"});
+    }finally{client?.release();}
+  });
+
+
   return router;
 }
