@@ -119,3 +119,8 @@
 .public-video-frame{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:12px;background:#081827}
 .public-video-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .public-recording-link{display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border-radius:9px;background:#edf4fa;color:#214f75;text-decoration:none;font-weight:700}
+
+.public-video-unavailable{display:flex;align-items:center;gap:12px;margin:14px 0;padding:13px 15px;border:1px dashed #b9c9d8;border-radius:12px;background:#f5f8fb;color:#45627d}
+.public-video-unavailable span{display:flex;flex-direction:column;gap:4px}
+.public-video-unavailable b{font-size:11px;letter-spacing:.08em}
+.public-video-unavailable small{font-size:11px;color:#71859a}
