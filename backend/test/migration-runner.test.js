@@ -98,9 +98,9 @@ test("applies each migration once and records it", async () => {
     assert.equal(pool.applied.size, 2);
     assert.equal(pool.inTransaction, false);
     assert.equal(pool.calls.filter((call) => call.released).length, 2);
-    assert.equal(pool.calls.some((call) => call.sql.includes("pg_advisory_lock(")), false);
-    assert.equal(pool.calls.some((call) => call.sql.includes("pg_advisory_unlock")), false);
-    assert.ok(pool.calls.filter((call) => call.sql.includes("pg_advisory_xact_lock")).length >= 4);
+    assert.equal(pool.calls.some((call) => call.sql?.includes("pg_advisory_lock(")), false);
+    assert.equal(pool.calls.some((call) => call.sql?.includes("pg_advisory_unlock")), false);
+    assert.ok(pool.calls.filter((call) => call.sql?.includes("pg_advisory_xact_lock")).length >= 4);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -117,7 +117,7 @@ test("refuses to run when an applied migration checksum changes", async () => {
       /has changed\. Create a new migration/
     );
     assert.equal(pool.calls.some((call) => call.sql === "SELECT 1"), false);
-    assert.equal(pool.calls.some((call) => call.sql.includes("INSERT INTO sauti_yetu_schema_migrations")), false);
+    assert.equal(pool.calls.some((call) => call.sql?.includes("INSERT INTO sauti_yetu_schema_migrations")), false);
     assert.equal(pool.calls.filter((call) => call.released).length, 1);
   } finally {
     await rm(directory, { recursive: true, force: true });
