@@ -456,6 +456,7 @@ test("Clerk can activate the backup stream and open an audited continuity incide
   assert.equal(data.failover.activeLiveSource,"backup");
   assert.equal(data.failover.embedUrl,"https://player.vimeo.com/video/123456789");
   assert.equal(calls.some(x=>x.sql.includes("INSERT INTO assembly_broadcast_incidents")),true);
+  assert.equal(calls.some(x=>x.sql.includes("INSERT INTO user_notifications")),true);
   assert.equal(calls.some(x=>x.sql.includes("INSERT INTO audit_logs")),true);
  });
 });
