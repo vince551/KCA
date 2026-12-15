@@ -3056,6 +3056,7 @@ export function createOperationsRouter({ pool }) {
       if(body.data.assignments.some(item=>item.dutyRole==="clerk"&&byId.get(item.userId)?.role!=="clerk"))return response.status(400).json({error:"clerk_duty_requires_clerk_account"});
       client=await pool.connect();
       await client.query("BEGIN");
+      await client.query("DELETE FROM assembly_broadcast_duty_roster WHERE sitting_id=$1",[params.data.sittingId]);
       for(const item of body.data.assignments){
         await client.query(`INSERT INTO assembly_broadcast_duty_roster(sitting_id,duty_role,user_id,assigned_by,notes)
           VALUES($1,$2,$3,$4,$5) ON CONFLICT(sitting_id,duty_role) DO UPDATE SET user_id=EXCLUDED.user_id,assigned_by=EXCLUDED.assigned_by,notes=EXCLUDED.notes,assigned_at=now()`,
