@@ -2777,9 +2777,10 @@ export function createOperationsRouter({ pool }) {
         FROM sittings s LEFT JOIN assembly_broadcast_sources b ON b.sitting_id=s.id WHERE s.id=$1`,[params.data.sittingId]);
       if(!result.rowCount)return response.status(404).json({error:"sitting_not_found"});
       const row=result.rows[0];
+      const live=safeBroadcastUrl(row.live_url),recording=safeBroadcastUrl(row.recording_url);
       return response.json({broadcast:{sittingId:row.sitting_id,title:row.title,sittingStatus:row.status,
-        liveUrl:row.live_url||"",recordingUrl:row.recording_url||"",livePublished:!!row.live_published,
-        recordingPublished:!!row.recording_published,updatedAt:row.updated_at}});
+        liveUrl:row.live_url||"",recordingUrl:row.recording_url||"",liveEmbedUrl:live?.embedUrl||"",recordingEmbedUrl:recording?.embedUrl||"",
+        livePublished:!!row.live_published,recordingPublished:!!row.recording_published,updatedAt:row.updated_at}});
     } catch { return response.status(503).json({error:"broadcast_configuration_unavailable"}); }
   });
 
@@ -2815,7 +2816,7 @@ export function createOperationsRouter({ pool }) {
          live_provider:live?.provider||null,recording_provider:recording?.provider||null});
       const row=saved.rows[0];
       return response.json({broadcast:{sittingId:row.sitting_id,liveUrl:row.live_url||"",recordingUrl:row.recording_url||"",
-        livePublished:row.live_published,recordingPublished:row.recording_published,updatedAt:row.updated_at}});
+        liveEmbedUrl:live?.embedUrl||"",recordingEmbedUrl:recording?.embedUrl||"",livePublished:row.live_published,recordingPublished:row.recording_published,updatedAt:row.updated_at}});
     } catch { return response.status(503).json({error:"broadcast_configuration_update_unavailable"}); }
   });
 
