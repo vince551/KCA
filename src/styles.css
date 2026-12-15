@@ -1019,3 +1019,12 @@ input,textarea,select{accent-color:#0757ad}
 .broadcast-incident-action{display:grid;gap:8px;padding:10px 0;border-bottom:1px solid var(--border,#d8e0e8)}
 .broadcast-incident-action label{display:grid;gap:6px;font-size:.88rem;font-weight:600}
 .broadcast-incident-action textarea{width:100%;min-width:0}
+
+
+.broadcast-roster-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0}
+.broadcast-roster-field{display:grid;gap:10px;padding:14px;border:1px solid var(--border-color,#d7dee8);border-radius:12px;background:var(--surface-soft,rgba(120,140,160,.06))}
+.broadcast-roster-field label{display:grid;gap:7px;font-weight:600}
+.broadcast-roster-field input,.broadcast-roster-field select{width:100%;min-width:0}
+.broadcast-roster-status{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
+.broadcast-roster-status small{color:var(--muted,#667085)}
+@media(max-width:760px){.broadcast-roster-fields{grid-template-columns:1fr}}
