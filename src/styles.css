@@ -974,3 +974,8 @@ input,textarea,select{accent-color:#0757ad}
 .ops-quorum-config select,.ops-quorum-config input{min-width:0;max-width:100%;padding:.55rem;border:1px solid var(--line,#d9e1ea);border-radius:8px;background:var(--surface,#fff);color:inherit}
 
 .ops-record .pill-danger{background:#fee2e2;color:#991b1b;border:1px solid #fecaca}.ops-record .pill-danger{font-weight:700}
+
+.broadcast-operator-preview{margin:14px 0;padding:12px;border:1px solid #d4e0ea;border-radius:12px;background:#f7fafc}
+.broadcast-operator-preview>small{display:block;margin-bottom:8px;color:#49657d;font-size:10px;font-weight:800;letter-spacing:.08em}
+.broadcast-operator-preview>div{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:9px;background:#071a2b}
+.broadcast-operator-preview iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
