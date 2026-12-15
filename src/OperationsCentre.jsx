@@ -55,6 +55,34 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
  }catch(e){setError(e.message);}finally{setLoading(false);}};
  useEffect(()=>{load();},[section,role]);
  useEffect(()=>{if(section!=="Assembly Operations")return;const timer=setInterval(()=>{load();},10000);return()=>clearInterval(timer);},[section,role]);
+ useEffect(()=>{
+  if(section!=="Assembly Operations")return;
+  let active=true,inFlight=false;
+  const refreshLiveChamber=async()=>{
+   if(inFlight)return;
+   const liveSittings=sittings.filter(s=>s.status==="in_progress");
+   if(!liveSittings.length)return;
+   inFlight=true;
+   try{
+    const updates=await Promise.all(liveSittings.map(async sitting=>{
+     const [attendance,floor,gallery]=await Promise.all([
+      call("/sittings/"+sitting.id+"/attendance?live=1"),
+      call("/sittings/"+sitting.id+"/floor-status"),
+      call("/sittings/"+sitting.id+"/gallery-status")
+     ]);
+     return [sitting.id,{attendance:attendance.attendance||[],floor,visitors:gallery.occupiedSeats||[]}];
+    }));
+    if(!active)return;
+    setAttendanceBySitting(current=>({...current,...Object.fromEntries(updates.map(([id,data])=>[id,data.attendance]))}));
+    setFloorStatusBySitting(current=>({...current,...Object.fromEntries(updates.map(([id,data])=>[id,data.floor]))}));
+    setGallerySeatsBySitting(current=>({...current,...Object.fromEntries(updates.map(([id,data])=>[id,data.visitors]))}));
+   }catch(e){if(active)setError(e.message);}
+   finally{inFlight=false;}
+  };
+  refreshLiveChamber();
+  const timer=setInterval(refreshLiveChamber,4000);
+  return()=>{active=false;clearInterval(timer);};
+ },[section,sittings,csrfToken]);
  const act=async(key,fn)=>{setBusy(key);setError("");try{await fn();await load();}catch(e){setError(e.message);}finally{setBusy("");}};
  const createConsultation=e=>{e.preventDefault();act("consultation-create",async()=>{await call("/consultations",{method:"POST",body:JSON.stringify({...consultationForm,opensAt:new Date(consultationForm.opensAt).toISOString(),closesAt:new Date(consultationForm.closesAt).toISOString()})});setConsultationForm({title:"",theme:"education",description:"",opensAt:"",closesAt:"",questions:[{prompt:"",type:"text",required:true,options:[]}]});notify("Consultation saved as a draft.");});};
   const consultationStatus=(id,status)=>act("consultation-status-"+id,async()=>{await call("/consultations/"+id+"/status",{method:"PATCH",body:JSON.stringify({status})});notify("Consultation status updated.");});
