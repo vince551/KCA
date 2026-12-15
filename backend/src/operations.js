@@ -2773,14 +2773,25 @@ export function createOperationsRouter({ pool }) {
     if(!params.success)return response.status(400).json({error:"invalid_sitting_id"});
     try {
       const result=await pool.query(`SELECT s.id AS sitting_id,s.title,s.status,b.live_url,b.recording_url,
-        b.live_published,b.recording_published,b.updated_at
+        b.live_published,b.recording_published,b.updated_at,
+        (SELECT json_agg(json_build_object('id',h.id,'event_type',h.event_type,'details',h.details,'created_at',h.created_at,'actor_name',u.full_name) ORDER BY h.created_at DESC)
+          FROM (SELECT * FROM assembly_broadcast_events WHERE sitting_id=s.id ORDER BY created_at DESC LIMIT 12) h
+          LEFT JOIN users u ON u.id=h.actor_user_id) AS history
         FROM sittings s LEFT JOIN assembly_broadcast_sources b ON b.sitting_id=s.id WHERE s.id=$1`,[params.data.sittingId]);
       if(!result.rowCount)return response.status(404).json({error:"sitting_not_found"});
       const row=result.rows[0];
       const live=safeBroadcastUrl(row.live_url),recording=safeBroadcastUrl(row.recording_url);
       return response.json({broadcast:{sittingId:row.sitting_id,title:row.title,sittingStatus:row.status,
         liveUrl:row.live_url||"",recordingUrl:row.recording_url||"",liveEmbedUrl:live?.embedUrl||"",recordingEmbedUrl:recording?.embedUrl||"",
-        livePublished:!!row.live_published,recordingPublished:!!row.recording_published,updatedAt:row.updated_at}});
+        livePublished:!!row.live_published,recordingPublished:!!row.recording_published,updatedAt:row.updated_at,
+        diagnostics:{
+          configuration:(!row.live_url&&!row.recording_url)?"not_configured":"configured",
+          liveSource:live?"valid":"missing_or_invalid",recordingSource:recording?"valid":"missing_or_invalid",
+          livePublication:row.live_published&&row.status==="in_progress"&&live?"published":row.live_published?"not_publicly_available":"not_published",
+          recordingPublication:row.recording_published&&row.status==="concluded"&&recording?"published":row.recording_published?"not_publicly_available":"not_published",
+          checkedAt:new Date().toISOString(),
+          note:"This checks URL format and Assembly publication rules. It cannot confirm that a provider is actively broadcasting or that a recording is playable."
+        },history:row.history||[]}});
     } catch { return response.status(503).json({error:"broadcast_configuration_unavailable"}); }
   });
 
@@ -2810,13 +2821,29 @@ export function createOperationsRouter({ pool }) {
           live_published=EXCLUDED.live_published,recording_published=EXCLUDED.recording_published,
           updated_by=EXCLUDED.updated_by,updated_at=now()
         RETURNING sitting_id,live_url,recording_url,live_published,recording_published,updated_at`,
-        [params.data.sittingId,live?.sourceUrl||null,recording?.sourceUrl||null,(body.data.livePublished&&sitting.rows[0].status==="in_progress"),body.data.recordingPublished,request.auth.user_id]);
+        [params.data.sittingId,live?.sourceUrl||null,recording?.sourceUrl||null,livePublished,body.data.recordingPublished,request.auth.user_id]);
+      const livePublished=body.data.livePublished&&sitting.rows[0].status==="in_progress";
       await audit(pool,request.auth.user_id,"assembly_broadcast_source_updated","sitting",params.data.sittingId,
-        {live_published:(body.data.livePublished&&sitting.rows[0].status==="in_progress"),recording_published:body.data.recordingPublished,
+        {live_published:livePublished,recording_published:body.data.recordingPublished,
          live_provider:live?.provider||null,recording_provider:recording?.provider||null});
+      const previous=await pool.query("SELECT live_url,recording_url,live_published,recording_published FROM assembly_broadcast_sources WHERE sitting_id=$1",[params.data.sittingId]);
+      const before=previous.rows[0]||{};
+      const events=[];
+      if((before.live_url||null)!==(live?.sourceUrl||null))events.push(["live_source_changed",{provider:live?.provider||null}]);
+      if((before.recording_url||null)!==(recording?.sourceUrl||null))events.push(["recording_source_changed",{provider:recording?.provider||null}]);
+      if(!!before.live_published!==!!livePublished)events.push([livePublished?"live_published":"live_unpublished",{}]);
+      if(!!before.recording_published!==!!body.data.recordingPublished)events.push([body.data.recordingPublished?"recording_published":"recording_unpublished",{}]);
+      if(!events.length)events.push(["configuration_checked",{live_source_valid:!!live,recording_source_valid:!!recording}]);
+      for(const [eventType,details] of events)await pool.query(
+        "INSERT INTO assembly_broadcast_events (sitting_id,actor_user_id,event_type,details) VALUES ($1,$2,$3,$4::jsonb)",
+        [params.data.sittingId,request.auth.user_id,eventType,JSON.stringify(details)]
+      );
       const row=saved.rows[0];
       return response.json({broadcast:{sittingId:row.sitting_id,liveUrl:row.live_url||"",recordingUrl:row.recording_url||"",
-        liveEmbedUrl:live?.embedUrl||"",recordingEmbedUrl:recording?.embedUrl||"",livePublished:row.live_published,recordingPublished:row.recording_published,updatedAt:row.updated_at}});
+        liveEmbedUrl:live?.embedUrl||"",recordingEmbedUrl:recording?.embedUrl||"",livePublished:row.live_published,recordingPublished:row.recording_published,updatedAt:row.updated_at,
+        diagnostics:{configuration:"configured",liveSource:live?"valid":"missing_or_invalid",recordingSource:recording?"valid":"missing_or_invalid",
+          livePublication:row.live_published?"published":"not_published",recordingPublication:row.recording_published?"published":"not_published",
+          checkedAt:new Date().toISOString(),note:"URL and publication rules checked; provider playback is not independently verified."}}});
     } catch { return response.status(503).json({error:"broadcast_configuration_update_unavailable"}); }
   });
 
