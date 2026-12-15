@@ -444,7 +444,7 @@ test("Clerk can activate the backup stream and open an audited continuity incide
  const calls=[];
  const pool=poolFor("clerk",async(sql,params)=>{
   calls.push({sql,params});
-  if(sql.includes("SELECT s.status,b.live_url,b.backup_live_url"))return {rowCount:1,rows:[{status:"in_progress",live_url:"https://youtu.be/AbCdEf12345",backup_live_url:"https://vimeo.com/123456789",active_live_source:"primary",live_published:true}]};
+  if(sql.includes("SELECT s.status,s.title AS sitting_title,b.live_url"))return {rowCount:1,rows:[{status:"in_progress",sitting_title:"Test sitting",live_url:"https://youtu.be/AbCdEf12345",backup_live_url:"https://vimeo.com/123456789",active_live_source:"primary",live_published:true}]};
   if(sql.includes("INSERT INTO assembly_broadcast_incidents")||sql.includes("INSERT INTO user_notifications"))return {rows:[{id:"incident-1"}]};
   if(sql.includes("INSERT INTO audit_logs")||sql.includes("INSERT INTO assembly_broadcast_events")||sql.includes("UPDATE assembly_broadcast_sources SET active_live_source"))return {rows:[]};
   if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rows:[]};
@@ -462,7 +462,7 @@ test("Clerk can activate the backup stream and open an audited continuity incide
 
 test("Clerk cannot activate a backup stream that has not been configured",async()=>{
  const pool=poolFor("clerk",async(sql)=>{
-  if(sql.includes("SELECT s.status,b.live_url,b.backup_live_url"))return {rowCount:1,rows:[{status:"in_progress",live_url:"https://youtu.be/AbCdEf12345",backup_live_url:null,active_live_source:"primary",live_published:true}]};
+  if(sql.includes("SELECT s.status,s.title AS sitting_title,b.live_url"))return {rowCount:1,rows:[{status:"in_progress",sitting_title:"Test sitting",live_url:"https://youtu.be/AbCdEf12345",backup_live_url:null,active_live_source:"primary",live_published:true}]};
   if(["BEGIN","ROLLBACK"].includes(sql))return {rows:[]};
   throw Error("Unexpected query "+sql);
  });
