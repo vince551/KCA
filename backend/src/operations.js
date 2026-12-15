@@ -2824,6 +2824,13 @@ export function createOperationsRouter({ pool }) {
       if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
       if(body.data.livePublished&&(!live||sitting.rows[0].status!=="in_progress"))
         return response.status(409).json({error:"live_stream_requires_active_sitting_and_source"});
+      if(body.data.livePublished){
+        const readiness=await pool.query("SELECT checks FROM assembly_broadcast_readiness WHERE sitting_id=$1",[params.data.sittingId]);
+        const checks=readiness.rows[0]?.checks||{};
+        const required=7;
+        const missing=Array.from({length:required},(_,index)=>String(index)).filter(key=>checks[key]!==true);
+        if(missing.length)return response.status(409).json({error:"broadcast_readiness_incomplete",missingChecks:missing});
+      }
       if(body.data.recordingPublished&&(!recording||sitting.rows[0].status!=="concluded"))
         return response.status(409).json({error:"recording_requires_concluded_sitting_and_source"});
       const previous=await pool.query("SELECT live_url,recording_url,live_published,recording_published FROM assembly_broadcast_sources WHERE sitting_id=$1",[params.data.sittingId]);
