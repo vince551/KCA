@@ -16,7 +16,6 @@ function BroadcastScreen({data,onClose}){
     window.addEventListener('keydown',onKey);
     return()=>window.removeEventListener('keydown',onKey);
   },[onClose]);
-  useEffect(()=>{let active=true;fetch(API_BASE+'/public/assembly-archive',{cache:'no-store'}).then(async response=>{const payload=await response.json().catch(()=>({}));if(!response.ok)throw new Error('The Assembly archive is temporarily unavailable.');return payload;}).then(payload=>{if(active)setArchive(payload.sittings||[]);}).catch(error=>{if(active)setArchiveError(error.message);});return()=>{active=false;};},[]);
   const sitting=data?.sitting;
   const remaining=data?.floor?Math.max(0,data.floor.secondsRemaining-Math.floor((now-(data.receivedAt||now))/1000)):0;
   const division=data?.divisions?.[0];
