@@ -414,7 +414,7 @@ test("operator can hand over an assigned duty and replacement must re-acknowledg
 test("only the assigned operator may acknowledge or hand over a duty",async()=>{
  const pool=poolFor("clerk",async(sql)=>{
   if(sql.includes("UPDATE assembly_broadcast_duty_roster SET acknowledged_at"))return {rowCount:0,rows:[]};
-  if(sql.includes("SELECT user_id FROM assembly_broadcast_duty_roster"))return {rowCount:1,rows:[{user_id:"4f1e2d4c-5b6a-4789-8abc-1234567890ab"}]};
+  if(sql.includes("SELECT user_id FROM assembly_broadcast_duty_roster"))return {rowCount:1,rows:[{user_id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab"}]};
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
