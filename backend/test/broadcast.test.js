@@ -221,7 +221,7 @@ test("Clerk can record an audited broadcast incident and invalid details are rej
  let audited=false,created=false;
  const incident={id:"22222222-2222-4222-8222-222222222222",severity:"medium",category:"Network",summary:"Connection became unstable",details:"The uplink dropped during the opening statement.",status:"open",opened_at:new Date()};
  const pool=poolFor("clerk",async(sql)=>{
-  if(sql.includes("SELECT id FROM sittings"))return {rowCount:1,rows:[{id:sittingId}]};
+  if(sql.includes("SELECT id,title FROM sittings"))return {rowCount:1,rows:[{id:sittingId,title:"Test sitting"}]};
   if(sql.includes("INSERT INTO assembly_broadcast_incidents")){created=true;return {rows:[incident]};}
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
   throw Error("Unexpected query "+sql);
@@ -239,6 +239,7 @@ test("Clerk can resolve an open broadcast incident with an audited corrective ac
  let audited=false,updated=false;
  const pool=poolFor("clerk",async(sql)=>{
   if(sql.includes("UPDATE assembly_broadcast_incidents")){updated=true;return {rowCount:1,rows:[{id:"22222222-2222-4222-8222-222222222222",status:"resolved",corrective_action:"Switched to the backup uplink and verified stable audio.",resolved_at:new Date()}]};}
+  if(sql.includes("INSERT INTO assembly_broadcast_incident_updates"))return {rows:[]};
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
   throw Error("Unexpected query "+sql);
  });
@@ -253,5 +254,51 @@ test("Coordinator cannot access the private broadcast incident register",async()
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-incidents",{headers:{cookie}});
   assert.equal(response.status,403);assert.deepEqual(await response.json(),{error:"permission_denied"});
+ });
+});
+
+
+test("critical broadcast incidents notify active Clerk and Secretariat operators",async()=>{
+ let notificationParams=null;
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql.includes("SELECT id,title FROM sittings"))return {rowCount:1,rows:[{id:sittingId,title:"Test sitting"}]};
+  if(sql.includes("INSERT INTO assembly_broadcast_incidents"))return {rows:[{id:"22222222-2222-4222-8222-222222222222",severity:"critical",category:"Stream",summary:"Public feed is down",details:"The public stream has stopped unexpectedly.",status:"open",escalated_at:new Date()}]};
+  if(sql.includes("INSERT INTO user_notifications")){notificationParams=params;return {rowCount:2,rows:[]};}
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-incidents",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({severity:"critical",category:"Stream",summary:"Public feed is down",details:"The public stream has stopped unexpectedly."})});
+  assert.equal(response.status,201);const data=await response.json();assert.ok(data.incident.escalated_at);
+  assert.equal(notificationParams[0],"CRITICAL broadcast incident · Test sitting");
+  assert.deepEqual(notificationParams[2],["clerk","secretariat"]);
+ });
+});
+
+test("operator can acknowledge a critical broadcast incident and record the acknowledgement",async()=>{
+ let updated=false,history=false,audited=false;
+ const pool=poolFor("secretariat",async(sql)=>{
+  if(sql.includes("UPDATE assembly_broadcast_incidents")){updated=true;return {rowCount:1,rows:[{id:"22222222-2222-4222-8222-222222222222",acknowledged_at:new Date()}]};}
+  if(sql.includes("INSERT INTO assembly_broadcast_incident_updates")){history=true;return {rows:[]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-incidents/22222222-2222-4222-8222-222222222222/acknowledge",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({note:"I have taken ownership and contacted the technical operator."})});
+  assert.equal(response.status,200);assert.ok((await response.json()).acknowledgement.at);assert.equal(updated,true);assert.equal(history,true);assert.equal(audited,true);
+ });
+});
+
+test("operator can append a follow-up note to an open broadcast incident",async()=>{
+ let history=false,audited=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id FROM assembly_broadcast_incidents"))return {rowCount:1,rows:[{id:"22222222-2222-4222-8222-222222222222"}]};
+  if(sql.includes("INSERT INTO assembly_broadcast_incident_updates")){history=true;return {rows:[{id:"33333333-3333-4333-8333-333333333333",update_type:"follow_up",note:"Backup encoder has been connected and is being tested.",created_at:new Date()}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-incidents/22222222-2222-4222-8222-222222222222/updates",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({note:"Backup encoder has been connected and is being tested."})});
+  assert.equal(response.status,201);assert.equal((await response.json()).update.update_type,"follow_up");assert.equal(history,true);assert.equal(audited,true);
  });
 });
