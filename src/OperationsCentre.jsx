@@ -214,18 +214,18 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
  const controlVoteCoverage=controlDivision?Math.round(Number(controlDivision.votesCast||0)/Math.max(1,Number(controlDivision.eligibleCount||0))*100):0;
  const broadcastControlDraft=controlSitting?broadcastDrafts[controlSitting.id]||{}:{};
  const broadcastDashboardData=controlSitting?broadcastDashboardBySitting[controlSitting.id]||{}:{};
- const broadcastControlReadiness=broadcastDashboardData.readiness|| (controlSitting?broadcastReadiness[controlSitting.id]||null:null);
- const broadcastControlRoster=broadcastDashboardData.roster|| (controlSitting?broadcastRosters[controlSitting.id]||null:null);
- const broadcastIncidentsAvailable=Array.isArray(broadcastDashboardData.incidents)||!!(controlSitting&&Array.isArray(broadcastIncidents[controlSitting.id]));
- const broadcastControlIncidents=Array.isArray(broadcastDashboardData.incidents)?broadcastDashboardData.incidents:(controlSitting?broadcastIncidents[controlSitting.id]||[]:[]);
+ const broadcastControlReadiness=broadcastDashboardData.loadedAt?broadcastDashboardData.readiness:(controlSitting?broadcastReadiness[controlSitting.id]||null:null);
+ const broadcastControlRoster=broadcastDashboardData.loadedAt?broadcastDashboardData.roster:(controlSitting?broadcastRosters[controlSitting.id]||null:null);
+ const broadcastIncidentsAvailable=broadcastDashboardData.loadedAt?Array.isArray(broadcastDashboardData.incidents):!!(controlSitting&&Array.isArray(broadcastIncidents[controlSitting.id]));
+ const broadcastControlIncidents=broadcastDashboardData.loadedAt?(Array.isArray(broadcastDashboardData.incidents)?broadcastDashboardData.incidents:[]):(controlSitting?broadcastIncidents[controlSitting.id]||[]:[]);
  const broadcastOpenIncidents=broadcastControlIncidents.filter(i=>i.status==="open");
  const broadcastCriticalIncidents=broadcastOpenIncidents.filter(i=>i.severity==="critical");
  const broadcastAcknowledgedDuties=broadcastControlRoster?.assignments?.filter(a=>a.acknowledged_at).length||0;
  const broadcastReadinessCount=broadcastControlReadiness?.items?.filter(i=>Number(i.id)<7&&i.checked).length||0;
  const broadcastReadinessTotal=7;
  const broadcastRehearsalPassed=broadcastControlReadiness?.rehearsal?.outcome==="passed";
- const broadcastDiagnostics=broadcastDashboardData.broadcast?.diagnostics||broadcastControlDraft.diagnostics||{};
- const broadcastLivePublished=!!(broadcastDashboardData.broadcast?.livePublished??broadcastControlDraft.livePublished);
+ const broadcastDiagnostics=broadcastDashboardData.loadedAt?(broadcastDashboardData.broadcast?.diagnostics||{}):(broadcastControlDraft.diagnostics||{});
+ const broadcastLivePublished=!!(broadcastDashboardData.loadedAt?broadcastDashboardData.broadcast?.livePublished:broadcastControlDraft.livePublished);
  const broadcastHealthReady=!!(controlSitting&&broadcastDashboardData.loadedAt&&broadcastDashboardData.broadcast&&broadcastDashboardData.readiness&&broadcastDashboardData.roster&&broadcastIncidentsAvailable&&broadcastDiagnostics.liveSource==="valid"&&broadcastReadinessCount>=7&&broadcastRehearsalPassed&&broadcastControlRoster?.complete&&broadcastControlRoster?.acknowledged&&broadcastOpenIncidents.length===0&&broadcastLivePublished);
  return <div className="ops-centre">
   <div className="ops-intro"><Activity/><div><span className="eyebrow">SAUTI YETU · OPERATIONAL WORKFLOW</span><h2>{section}</h2><p>Move children’s contributions through review, Assembly action and accountable follow-up.</p></div><button className="button button-light" onClick={load}><RefreshCw size={15}/> Refresh</button></div>
