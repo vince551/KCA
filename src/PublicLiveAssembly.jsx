@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from 'react';
+import {PublicAssemblyChamber3D} from './AssemblyChamber3D.jsx';
 import {Activity,CalendarDays,Clock3,Users,Vote,FileText,RefreshCw,MonitorPlay,Maximize2,Minimize2,X} from 'lucide-react';
 
 const API_BASE=(import.meta.env.VITE_API_BASE_URL||'https://sauti-yetu-dev-api.onrender.com').replace(/\/$/,'');
@@ -15,6 +16,7 @@ function BroadcastScreen({data,onClose}){
     window.addEventListener('keydown',onKey);
     return()=>window.removeEventListener('keydown',onKey);
   },[onClose]);
+  useEffect(()=>{let active=true;fetch(API_BASE+'/public/assembly-archive',{cache:'no-store'}).then(async response=>{const payload=await response.json().catch(()=>({}));if(!response.ok)throw new Error('The Assembly archive is temporarily unavailable.');return payload;}).then(payload=>{if(active)setArchive(payload.sittings||[]);}).catch(error=>{if(active)setArchiveError(error.message);});return()=>{active=false;};},[]);
   const sitting=data?.sitting;
   const remaining=data?.floor?Math.max(0,data.floor.secondsRemaining-Math.floor((now-(data.receivedAt||now))/1000)):0;
   const division=data?.divisions?.[0];
@@ -26,6 +28,7 @@ function BroadcastScreen({data,onClose}){
         <div className="public-broadcast-stage-label"><span><Activity size={16}/> FLOOR STATUS</span><span>{data?.attendanceCount||0} DELEGATES CHECKED IN</span></div>
         {data?.floor?<div className="public-broadcast-speaker"><div className="public-broadcast-speaking-indicator"><i/> LIVE FLOOR</div><h2>A delegate has the floor</h2><p>{data.floor.motionTitle||'Assembly proceedings'}</p><div className="public-broadcast-countdown">{formatClock(remaining)}</div><small>REMAINING SPEAKING TIME</small></div>:<div className="public-broadcast-open-floor"><Activity size={34}/><h2>The Assembly floor is open</h2><p>No active speaking turn is currently recorded.</p></div>}
       </section>
+      <PublicAssemblyChamber3D attendanceCount={data?.attendanceCount||0} floor={data?.floor} agenda={data?.agenda||[]} divisions={data?.divisions||[]}/>
       <section className="public-broadcast-lower">
         <article className="public-broadcast-panel"><div className="public-broadcast-panel-head"><CalendarDays size={19}/><h3>ORDER OF BUSINESS</h3></div>{data?.agenda?.length?data.agenda.slice(0,6).map(item=><div className="public-broadcast-agenda" key={item.id}><span>{String(item.item_number).padStart(2,'0')}</span><b>{item.title}</b></div>):<p className="public-broadcast-muted">No published agenda items.</p>}</article>
         <article className="public-broadcast-panel"><div className="public-broadcast-panel-head"><Vote size={19}/><h3>HOUSE DIVISION</h3></div>{division?<><b className="public-broadcast-motion">{division.motionTitle}</b><div className="public-broadcast-bars">{[['FOR',division.yesCount],['AGAINST',division.noCount],['ABSTAIN',division.abstainCount]].map(([label,value])=><div key={label}><span>{label}</span><b>{value}</b></div>)}</div><p className="public-broadcast-muted">{division.votesCast} votes · division closed</p></>:<p className="public-broadcast-muted">No closed voting results available yet.</p>}</article>
@@ -41,6 +44,8 @@ export default function PublicLiveAssembly(){
   const [loading,setLoading]=useState(true);
   const [lastUpdated,setLastUpdated]=useState(null);
   const [broadcast,setBroadcast]=useState(false);
+  const [archive,setArchive]=useState([]);
+  const [archiveError,setArchiveError]=useState('');
   useEffect(()=>{
     let active=true;
     const load=async()=>{
@@ -71,6 +76,7 @@ export default function PublicLiveAssembly(){
         <div className="public-live-meta"><span><CalendarDays size={14}/>{new Date(sitting.scheduled_at).toLocaleString()}</span>{sitting.venue&&<span>{sitting.venue}</span>}<span><Users size={14}/>{data.attendanceCount} delegates checked in</span></div>
         {data.floor&&<div className="public-live-floor"><span className="public-live-pulse"/><div><b>The floor is active</b><small>{data.floor.motionTitle||'Assembly proceedings'} · A delegate is speaking</small></div><strong><Clock3 size={14}/>{formatClock(data.floor.secondsRemaining)}</strong></div>}
       </div>
+      <PublicAssemblyChamber3D attendanceCount={data.attendanceCount||0} floor={data.floor} agenda={data.agenda||[]} divisions={data.divisions||[]}/>
       <div className="public-live-columns">
         <article className="public-live-box"><div className="public-live-box-title"><CalendarDays size={17}/><h3>Published order of business</h3></div>{data.agenda.length?data.agenda.map(item=><div className="public-live-agenda-item" key={item.id}><b>{item.item_number}. {item.title}</b>{item.estimated_minutes&&<small>{item.estimated_minutes} minutes allocated</small>}</div>):<p>No agenda items have been published for this sitting.</p>}</article>
         <article className="public-live-box"><div className="public-live-box-title"><Vote size={17}/><h3>Closed House divisions</h3></div>{data.divisions.length?data.divisions.map((item,index)=><div className="public-live-division" key={item.motionTitle+index}><b>{item.motionTitle}</b><div className="public-live-vote-counts"><span>For <strong>{item.yesCount}</strong></span><span>Against <strong>{item.noCount}</strong></span><span>Abstain <strong>{item.abstainCount}</strong></span></div><small>{item.votesCast} votes recorded · Division closed {new Date(item.closedAt).toLocaleString()}</small></div>):<p>No closed division results are available yet.</p>}</article>
@@ -78,6 +84,7 @@ export default function PublicLiveAssembly(){
       {data.proceedings.length>0&&<article className="public-live-box public-live-proceedings"><div className="public-live-box-title"><Activity size={17}/><h3>Published proceedings</h3></div>{data.proceedings.map(item=><div className="public-live-proceeding" key={item.id}><b>{item.entry_type.replaceAll('_',' ')}</b>{item.motion_title&&<small>{item.motion_title}</small>}<p>{item.content}</p><small>{new Date(item.created_at).toLocaleString()}</small></div>)}</article>}
       {data.minutes&&<details className="public-live-minutes"><summary><FileText size={16}/> Read the signed and published sitting minutes</summary><div><p>{data.minutes.minutes_text}</p><small>Signed by {data.minutes.signer_name} · {new Date(data.minutes.signed_at).toLocaleDateString()} · Published {new Date(data.minutes.published_at).toLocaleDateString()}</small></div></details>}
     </>}
+    <section className="public-assembly-archive" id="assembly-archive"><div className="public-assembly-archive-head"><div><span>OFFICIAL RECORDS · ARCHIVE</span><h3>Concluded Assembly proceedings</h3><p>Archived records are separate from the live chamber feed. Only published minutes and proceedings are shown; this archive does not imply that video recordings exist.</p></div><span className="public-archive-label">ARCHIVE · NOT LIVE</span></div>{archiveError?<p className="public-archive-empty">{archiveError}</p>:archive.length?archive.map(item=><details className="public-archive-item" key={item.id}><summary><span><b>{item.title}</b><small>{item.session_number?'Session '+item.session_number+' · ':''}{new Date(item.scheduled_at).toLocaleDateString()} · {item.venue||'Venue not recorded'}</small></span><span className="public-archive-counts">{item.published_proceedings_count||0} proceedings · {item.closed_divisions_count||0} divisions</span></summary><div className="public-archive-detail">{item.minutes_text?<><h4>Signed sitting minutes</h4><p>{item.minutes_text}</p><small>Signed by {item.signer_name||'Authorised signatory'} · {item.signed_at?new Date(item.signed_at).toLocaleDateString():'Date not recorded'} · Published {item.published_at?new Date(item.published_at).toLocaleDateString():'date not recorded'}</small></>:<p>No signed minutes have been published for this sitting.</p>}</div></details>):<p className="public-archive-empty">No concluded sitting records have been published to the archive yet.</p>}</section>
     <p className="public-live-privacy-note">Public display is limited to published agenda items, formally published proceedings and signed minutes, aggregate results from closed divisions, and attendance totals. Individual votes and delegate identity details are not displayed.</p>
   </section>;
 }
