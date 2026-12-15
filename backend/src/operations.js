@@ -2878,7 +2878,7 @@ export function createOperationsRouter({ pool }) {
     if(!allowed(request,response,"broadcast:manage"))return;
     const params=z.object({sittingId:uuid}).safeParse(request.params);
     const body=z.object({checks:z.record(z.string(),z.boolean())}).strict().safeParse(request.body);
-    if(!params.success||!body.success||Object.keys(body.data.checks).some(key=>!/^\\d$/.test(key)||Number(key)>=broadcastChecklistItems.length))return response.status(400).json({error:"invalid_readiness_checklist"});
+    if(!params.success||!body.success||Object.keys(body.data.checks).some(key=>!/^\d$/.test(key)||Number(key)>=broadcastChecklistItems.length))return response.status(400).json({error:"invalid_readiness_checklist"});
     try{
       const sitting=await pool.query("SELECT id FROM sittings WHERE id=$1",[params.data.sittingId]);
       if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
