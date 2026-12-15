@@ -23,7 +23,7 @@ async function serve(app,run){const server=createServer(app);await new Promise(r
 test("public live Assembly feed exposes only a published safe live video embed",async()=>{
  const pool={async query(sql){
   if(sql.includes("FROM sittings"))return {rows:[{id:sittingId,title:"Test sitting",status:"in_progress"}]};
-  if(sql.includes("SELECT live_url,recording_url"))return {rows:[{live_url:"https://youtu.be/AbCdEf12345",live_published:true,recording_published:false}]};
+  if(sql.includes("SELECT live_url,backup_live_url"))return {rows:[{live_url:"https://youtu.be/AbCdEf12345",backup_live_url:null,active_live_source:"primary",live_published:true,recording_published:false}]};
   if(sql.includes("FROM agenda_items"))return {rows:[]};
   if(sql.includes("FROM debate_requests"))return {rows:[]};
   if(sql.includes("FROM motions m JOIN votes"))return {rows:[]};
@@ -57,16 +57,16 @@ test("Clerk can save a supported video source and the setting is audited",async(
   if(sql.includes("SELECT checks FROM assembly_broadcast_readiness"))return {rows:[{checks:{"0":true,"1":true,"2":true,"3":true,"4":true,"5":true,"6":true}}]};
    if(sql.includes("SELECT rehearsal_outcome FROM assembly_broadcast_readiness"))return {rows:[{rehearsal_outcome:"passed"}]};
   if(sql.includes("SELECT count(*)::int AS count,count(acknowledged_at)::int AS acknowledged FROM assembly_broadcast_duty_roster"))return {rows:[{count:3,acknowledged:3}]};
-  if(sql.includes("INSERT INTO assembly_broadcast_sources")){savedParams=params;return {rows:[{sitting_id:sittingId,live_url:params[1],recording_url:null,live_published:true,recording_published:false}]};}
+  if(sql.includes("INSERT INTO assembly_broadcast_sources")){savedParams=params;return {rows:[{sitting_id:sittingId,live_url:params[1],backup_live_url:params[2],active_live_source:"primary",recording_url:null,live_published:true,recording_published:false}]};}
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
-  if(sql.includes("SELECT live_url,recording_url,live_published,recording_published"))return {rows:[]};
+  if(sql.includes("SELECT live_url,backup_live_url,active_live_source,recording_url,live_published,recording_published"))return {rows:[]};
   if(sql.includes("INSERT INTO assembly_broadcast_events"))return {rows:[]};
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast",{method:"PUT",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({liveUrl:"https://www.youtube.com/watch?v=AbCdEf12345",livePublished:true})});
   assert.equal(response.status,200);const data=await response.json();assert.equal(data.broadcast.livePublished,true);
-  assert.equal(savedParams[1],"https://www.youtube.com/watch?v=AbCdEf12345");assert.equal(audited,true);
+  assert.equal(savedParams[1],"https://www.youtube.com/watch?v=AbCdEf12345");assert.equal(savedParams[2],null);assert.equal(audited,true);
  });
 });
 
@@ -423,5 +423,51 @@ test("only the assigned operator may acknowledge or hand over a duty",async()=>{
   assert.equal(ack.status,403);assert.deepEqual(await ack.json(),{error:"only_assigned_operator_can_acknowledge"});
   const handover=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-roster/clerk/handover",{method:"POST",headers,body:JSON.stringify({replacementUserId:"5f1e2d4c-5b6a-4789-8abc-1234567890ab",note:"Change of shift requested."})});
   assert.equal(handover.status,403);assert.deepEqual(await handover.json(),{error:"only_assigned_operator_can_handover"});
+ });
+});
+
+test("public live Assembly feed serves the approved backup source after failover",async()=>{
+ const pool={async query(sql){
+  if(sql.includes("FROM sittings"))return {rows:[{id:sittingId,title:"Test sitting",status:"in_progress"}]};
+  if(sql.includes("SELECT live_url,backup_live_url"))return {rows:[{live_url:"https://youtu.be/AbCdEf12345",backup_live_url:"https://vimeo.com/123456789",active_live_source:"backup",live_published:true,recording_published:false}]};
+  if(sql.includes("FROM agenda_items")||sql.includes("FROM debate_requests")||sql.includes("FROM motions m JOIN votes")||sql.includes("FROM assembly_proceedings")||sql.includes("FROM sitting_minutes"))return {rows:[]};
+  if(sql.includes("FROM sitting_attendance"))return {rows:[{count:0}]};
+  throw Error("Unexpected query "+sql);
+ }};
+ await serve(createApp({pool}),async base=>{
+  const response=await fetch(base+"/public/live-assembly");assert.equal(response.status,200);
+  const data=await response.json();assert.deepEqual(data.broadcast,{type:"live",embedUrl:"https://player.vimeo.com/video/123456789"});
+ });
+});
+
+test("Clerk can activate the backup stream and open an audited continuity incident",async()=>{
+ const calls=[];
+ const pool=poolFor("clerk",async(sql,params)=>{
+  calls.push({sql,params});
+  if(sql.includes("SELECT s.status,b.live_url,b.backup_live_url"))return {rowCount:1,rows:[{status:"in_progress",live_url:"https://youtu.be/AbCdEf12345",backup_live_url:"https://vimeo.com/123456789",active_live_source:"primary",live_published:true}]};
+  if(sql.includes("INSERT INTO assembly_broadcast_incidents"))return {rows:[{id:"incident-1"}]};
+  if(sql.includes("INSERT INTO audit_logs")||sql.includes("INSERT INTO assembly_broadcast_events")||sql.includes("UPDATE assembly_broadcast_sources SET active_live_source"))return {rows:[]};
+  if(["BEGIN","COMMIT","ROLLBACK"].includes(sql))return {rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast/failover",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({action:"activate_backup",reason:"Primary encoder lost connection; backup encoder is verified and streaming."})});
+  assert.equal(response.status,200);const data=await response.json();
+  assert.equal(data.failover.activeLiveSource,"backup");
+  assert.equal(data.failover.embedUrl,"https://player.vimeo.com/video/123456789");
+  assert.equal(calls.some(x=>x.sql.includes("INSERT INTO assembly_broadcast_incidents")),true);
+  assert.equal(calls.some(x=>x.sql.includes("INSERT INTO audit_logs")),true);
+ });
+});
+
+test("Clerk cannot activate a backup stream that has not been configured",async()=>{
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT s.status,b.live_url,b.backup_live_url"))return {rowCount:1,rows:[{status:"in_progress",live_url:"https://youtu.be/AbCdEf12345",backup_live_url:null,active_live_source:"primary",live_published:true}]};
+  if(["BEGIN","ROLLBACK"].includes(sql))return {rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast/failover",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({action:"activate_backup",reason:"Primary encoder is down and backup should be activated."})});
+  assert.equal(response.status,409);assert.deepEqual(await response.json(),{error:"backup_live_source_unavailable"});
  });
 });
