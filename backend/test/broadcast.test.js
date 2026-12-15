@@ -203,3 +203,55 @@ test("live publication is blocked unless rehearsal has passed",async()=>{
   assert.equal(response.status,409);assert.deepEqual(await response.json(),{error:"broadcast_rehearsal_not_passed"});
  });
 });
+
+
+test("Clerk can list private broadcast incidents for a sitting",async()=>{
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id FROM sittings"))return {rowCount:1,rows:[{id:sittingId}]};
+  if(sql.includes("FROM assembly_broadcast_incidents i"))return {rows:[{id:"22222222-2222-4222-8222-222222222222",severity:"high",category:"Audio",summary:"Microphone feed dropped",details:"The chamber microphone feed was interrupted.",status:"open"}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-incidents",{headers:{cookie}});
+  assert.equal(response.status,200);const data=await response.json();assert.equal(data.incidents.length,1);assert.equal(data.incidents[0].severity,"high");
+ });
+});
+
+test("Clerk can record an audited broadcast incident and invalid details are rejected",async()=>{
+ let audited=false,created=false;
+ const incident={id:"22222222-2222-4222-8222-222222222222",severity:"medium",category:"Network",summary:"Connection became unstable",details:"The uplink dropped during the opening statement.",status:"open",opened_at:new Date()};
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("SELECT id FROM sittings"))return {rowCount:1,rows:[{id:sittingId}]};
+  if(sql.includes("INSERT INTO assembly_broadcast_incidents")){created=true;return {rows:[incident]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const headers={cookie,"x-csrf-token":csrf,"content-type":"application/json"};
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-incidents",{method:"POST",headers,body:JSON.stringify({severity:"medium",category:"Network",summary:"Connection became unstable",details:"The uplink dropped during the opening statement."})});
+  assert.equal(response.status,201);assert.equal((await response.json()).incident.status,"open");assert.equal(created,true);assert.equal(audited,true);
+  const invalid=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-incidents",{method:"POST",headers,body:JSON.stringify({severity:"urgent",category:"x",summary:"bad",details:"short"})});
+  assert.equal(invalid.status,400);
+ });
+});
+
+test("Clerk can resolve an open broadcast incident with an audited corrective action",async()=>{
+ let audited=false,updated=false;
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("UPDATE assembly_broadcast_incidents")){updated=true;return {rowCount:1,rows:[{id:"22222222-2222-4222-8222-222222222222",status:"resolved",corrective_action:"Switched to the backup uplink and verified stable audio.",resolved_at:new Date()}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-incidents/22222222-2222-4222-8222-222222222222/resolve",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({correctiveAction:"Switched to the backup uplink and verified stable audio."})});
+  assert.equal(response.status,200);assert.equal((await response.json()).incident.status,"resolved");assert.equal(updated,true);assert.equal(audited,true);
+ });
+});
+
+test("Coordinator cannot access the private broadcast incident register",async()=>{
+ const pool=poolFor("coordinator",async()=>{throw Error("Coordinator should not reach incident queries");});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast-incidents",{headers:{cookie}});
+  assert.equal(response.status,403);assert.deepEqual(await response.json(),{error:"permission_denied"});
+ });
+});
