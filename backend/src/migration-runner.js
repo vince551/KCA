@@ -28,7 +28,7 @@ export async function discoverMigrations(directory) {
   for (const name of names) {
     const sql = await readFile(path.join(directory, name), "utf8");
     if (!normalizeMigrationSql(sql)) {
-      throw new Error(\`Migration \${name} is empty.\`);
+      throw new Error("Migration " + name + " is empty.");
     }
     migrations.push({ name, sql, checksum: migrationChecksum(sql) });
   }
@@ -49,13 +49,7 @@ export async function runMigrations(pool, { directory, logger = () => {} }) {
     await client.query("BEGIN");
     try {
       await client.query("SELECT pg_advisory_xact_lock($1::bigint)", [ADVISORY_LOCK_ID]);
-      await client.query(\`
-        CREATE TABLE IF NOT EXISTS sauti_yetu_schema_migrations (
-          migration_name TEXT PRIMARY KEY,
-          checksum CHAR(64) NOT NULL,
-          applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-      \`);
+      await client.query("CREATE TABLE IF NOT EXISTS sauti_yetu_schema_migrations (migration_name TEXT PRIMARY KEY, checksum CHAR(64) NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())");
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");
@@ -73,9 +67,7 @@ export async function runMigrations(pool, { directory, logger = () => {} }) {
         const previousChecksum = result.rows[0]?.checksum;
         if (previousChecksum) {
           if (previousChecksum !== migration.checksum) {
-            throw new Error(
-              \`Applied migration \${migration.name} has changed. Create a new migration instead of editing an applied file.\`
-            );
+            throw new Error("Applied migration " + migration.name + " has changed. Create a new migration instead of editing an applied file.");
           }
           await client.query("COMMIT");
           continue;
@@ -90,11 +82,11 @@ export async function runMigrations(pool, { directory, logger = () => {} }) {
       } catch (error) {
         await client.query("ROLLBACK");
         if (error.message.includes("has changed. Create a new migration")) throw error;
-        throw new Error(\`Migration \${migration.name} failed: \${error.message}\`, { cause: error });
+        throw new Error("Migration " + migration.name + " failed: " + error.message, { cause: error });
       }
 
       applied.push(migration.name);
-      logger(\`Applied \${migration.name}\`);
+      logger("Applied " + migration.name);
     }
 
     return { discovered: migrations.length, applied };
