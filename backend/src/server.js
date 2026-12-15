@@ -221,6 +221,30 @@ export function createApp({ pool = null, corsOrigins = ["http://localhost:5173"]
     }
   });
 
+
+  app.get("/public/assembly-archive", async (_request,response) => {
+    if(!pool)return response.status(503).json({error:"assembly_archive_unavailable"});
+    try{
+      const result=await pool.query(
+        `SELECT s.id,s.title,s.session_number,s.scheduled_at,s.venue,
+          minutes.minutes_text,minutes.signer_name,minutes.signed_at,minutes.published_at,
+          (SELECT count(*)::int FROM assembly_proceedings p
+           WHERE p.sitting_id=s.id AND p.status='published') AS published_proceedings_count,
+          (SELECT count(DISTINCT m.id)::int FROM motions m
+           WHERE m.sitting_id=s.id AND m.vote_closed_at IS NOT NULL) AS closed_divisions_count
+         FROM sittings s
+         LEFT JOIN LATERAL (
+           SELECT minutes_text,signer_name,signed_at,published_at
+           FROM sitting_minutes WHERE sitting_id=s.id AND status='published'
+           ORDER BY published_at DESC NULLS LAST LIMIT 1
+         ) minutes ON true
+         WHERE s.status='concluded' AND s.scheduled_at>=now()-interval '5 years'
+         ORDER BY s.scheduled_at DESC LIMIT 30`
+      );
+      return response.json({sittings:result.rows});
+    }catch{return response.status(503).json({error:"assembly_archive_unavailable"});}
+  });
+
   app.get("/public/consultations", async (_request,response) => {
     if(!pool)return response.status(503).json({error:"consultations_unavailable"});
     try{
