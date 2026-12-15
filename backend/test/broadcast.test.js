@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createServer } from "node:http";
+import { createApp } from "../src/server.js";
+
+const userId="4f1e2d4c-5b6a-4789-8abc-1234567890ab";
+const sittingId="11111111-1111-4111-8111-111111111111";
+const token="broadcast-session-token",csrf="broadcast-csrf-token";
+const cookie=`sauti_yetu_session=${token}`;
+const csrfHash=createHash("sha256").update(csrf).digest();
+const secret="a-test-fingerprint-secret-that-is-long-enough";
+
+function poolFor(role,direct=async()=>({rows:[]})){
+ return {async query(sql,params=[]){
+  if(sql.includes("FROM auth_sessions s"))return {rows:[{session_id:"s1",user_id:userId,csrf_token_hash:csrfHash,expires_at:new Date(Date.now()+60000),role,status:"active",full_name:"Test user"}]};
+  if(sql.includes("UPDATE auth_sessions SET last_seen_at"))return {rows:[]};
+  return direct(sql,params);
+ },async connect(){return {query:direct,release(){}};}};
+}
+async function serve(app,run){const server=createServer(app);await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));try{await run("http://127.0.0.1:"+server.address().port);}finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()));}}
+
+test("public live Assembly feed exposes only a published safe live video embed",async()=>{
+ const pool={async query(sql){
+  if(sql.includes("FROM sittings"))return {rows:[{id:sittingId,title:"Test sitting",status:"in_progress"}]};
+  if(sql.includes("SELECT live_url,recording_url"))return {rows:[{live_url:"https://youtu.be/AbCdEf12345",live_published:true,recording_published:false}]};
+  if(sql.includes("FROM agenda_items"))return {rows:[]};
+  if(sql.includes("FROM debate_requests"))return {rows:[]};
+  if(sql.includes("FROM motions m JOIN votes"))return {rows:[]};
+  if(sql.includes("FROM assembly_proceedings"))return {rows:[]};
+  if(sql.includes("FROM sitting_minutes"))return {rows:[]};
+  if(sql.includes("FROM sitting_attendance"))return {rows:[{count:0}]};
+  throw Error("Unexpected query "+sql);
+ }};
+ await serve(createApp({pool}),async base=>{
+  const response=await fetch(base+"/public/live-assembly");assert.equal(response.status,200);
+  const data=await response.json();assert.deepEqual(data.broadcast,{type:"live",embedUrl:"https://www.youtube-nocookie.com/embed/AbCdEf12345"});
+  assert.equal(JSON.stringify(data).includes("delegate"),false);
+ });
+});
+
+test("public archive removes an untrusted recording URL rather than publishing it",async()=>{
+ const pool={async query(sql){
+  if(sql.includes("FROM sittings s"))return {rows:[{id:sittingId,title:"Concluded sitting",published_recording_url:"https://evil.example/watch?v=secret"}]};
+  throw Error("Unexpected query "+sql);
+ }};
+ await serve(createApp({pool}),async base=>{
+  const response=await fetch(base+"/public/assembly-archive");assert.equal(response.status,200);
+  const data=await response.json();assert.equal(data.sittings[0].published_recording_url,null);
+ });
+});
+
+test("Clerk can save a supported video source and the setting is audited",async()=>{
+ let savedParams,audited=false;
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql.includes("SELECT id,status FROM sittings"))return {rows:[{id:sittingId,status:"in_progress"}]};
+  if(sql.includes("INSERT INTO assembly_broadcast_sources")){savedParams=params;return {rows:[{sitting_id:sittingId,live_url:params[1],recording_url:null,live_published:true,recording_published:false}]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast",{method:"PUT",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({liveUrl:"https://www.youtube.com/watch?v=AbCdEf12345",livePublished:true})});
+  assert.equal(response.status,200);const data=await response.json();assert.equal(data.broadcast.livePublished,true);
+  assert.equal(savedParams[1],"https://www.youtube.com/watch?v=AbCdEf12345");assert.equal(audited,true);
+ });
+});
+
+test("Clerk broadcast controls reject non-allowlisted video hosts",async()=>{
+ let sittingQueried=false;
+ const pool=poolFor("clerk",async(sql)=>{if(sql.includes("SELECT id,status FROM sittings"))sittingQueried=true;return {rows:[]};});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast",{method:"PUT",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({liveUrl:"https://evil.example/video",livePublished:true})});
+  assert.equal(response.status,400);assert.deepEqual(await response.json(),{error:"unsupported_video_url"});assert.equal(sittingQueried,false);
+ });
+});
+
+test("coordinator cannot manage Assembly broadcast sources",async()=>{
+ const pool=poolFor("coordinator");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/broadcast",{headers:{cookie}});
+  assert.equal(response.status,403);assert.deepEqual(await response.json(),{error:"permission_denied"});
+ });
+});
