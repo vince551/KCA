@@ -332,6 +332,7 @@ test("Clerk can save a complete unique broadcast duty roster",async()=>{
  const direct=async(sql,params=[])=>{
   if(sql.includes("SELECT id FROM sittings"))return {rowCount:1,rows:[{id:sittingId}]};
   if(sql.includes("SELECT id,role FROM users"))return {rowCount:3,rows:ids.map((id,index)=>({id,role:index===0?"clerk":"secretariat"}))};
+  if(sql.includes("DELETE FROM assembly_broadcast_duty_roster"))return {rows:[]};
   if(sql.includes("INSERT INTO assembly_broadcast_duty_roster"))return {rows:[]};
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
   if(sql==="COMMIT"){committed=true;return {rows:[]};}
