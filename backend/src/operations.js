@@ -1911,6 +1911,25 @@ export function createOperationsRouter({ pool }) {
   });
 
   // Official parliamentary proceedings: points of order, rulings and Hansard-style event record.
+  // Clerk-entered procedural notes supplement automatically generated proceedings events.
+  router.post("/sittings/:sittingId/proceedings/notes", async (request,response) => {
+    if (!allowed(request,response,"assembly:manage")) return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    const body=z.object({content:z.string().trim().min(10).max(2000)}).strict().safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_proceedings_note"});
+    let client;
+    try{
+      client=await pool.connect();await client.query("BEGIN");
+      const sitting=await client.query("SELECT id,status FROM sittings WHERE id=$1 FOR UPDATE",[params.data.sittingId]);
+      if(!sitting.rowCount){await client.query("ROLLBACK");return response.status(404).json({error:"sitting_not_found"});}
+      if(sitting.rows[0].status==="draft"||sitting.rows[0].status==="cancelled"){await client.query("ROLLBACK");return response.status(409).json({error:"sitting_not_open_for_proceedings_note"});}
+      const saved=await client.query("INSERT INTO assembly_proceedings (sitting_id,actor_user_id,entry_type,content,status) VALUES ($1,$2,'clerk_record',$3,'recorded') RETURNING id,sitting_id,entry_type,content,status,created_at",[params.data.sittingId,request.auth.user_id,body.data.content]);
+      await audit(client,request.auth.user_id,"assembly_proceedings_note_recorded","sitting",params.data.sittingId,{proceeding_id:saved.rows[0].id});
+      await client.query("COMMIT");return response.status(201).json({proceeding:saved.rows[0]});
+    }catch{if(client){try{await client.query("ROLLBACK");}catch{}}return response.status(503).json({error:"proceedings_note_unavailable"});}
+    finally{client?.release();}
+  });
+
   router.get("/sittings/:sittingId/proceedings", async (request, response) => {
     if (!allowed(request,response,"motions:read")) return;
     const params=z.object({sittingId:uuid}).safeParse(request.params);
