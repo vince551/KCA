@@ -1047,8 +1047,9 @@ export function createOperationsRouter({ pool }) {
           count(v.id) FILTER (WHERE v.choice='abstain')::int AS abstain_count
          FROM motions m JOIN sittings s ON s.id=m.sitting_id
          LEFT JOIN votes v ON v.motion_id=m.id
-         WHERE s.status <> 'draft'
+         WHERE (s.status <> 'draft' OR $1 = 'clerk')
          GROUP BY m.id,s.title ORDER BY m.created_at DESC LIMIT 100`
+      , [request.auth.role]
       );
       return response.json({ motions: result.rows });
     } catch {
