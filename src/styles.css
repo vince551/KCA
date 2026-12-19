@@ -1071,3 +1071,46 @@ input,textarea,select{accent-color:#0757ad}
 .broadcast-failover textarea{width:100%;min-height:68px;padding:10px 12px;border-radius:9px;border:1px solid var(--border,rgba(255,255,255,.16));background:rgba(0,0,0,.18);color:inherit;resize:vertical}
 .broadcast-failover .pill-success{background:#d9f7e6!important;color:#12633c!important}
 .broadcast-failover .pill-danger{background:#fee2e2!important;color:#991b1b!important}
+
+/* Mobile rendering performance: preserve the visual design without expensive live blur layers. */
+@media (max-width: 800px) {
+  html { scroll-behavior: auto !important; }
+  .app-shell .sidebar,
+  .app-shell .topbar,
+  .app-shell .profile-switch,
+  .app-shell .safety-card,
+  .app-shell .session-pill,
+  .app-shell .button,
+  .app-shell .hero-panel,
+  .app-shell .floating-note,
+  .app-shell .stat-card,
+  .app-shell .panel,
+  .app-shell .pillar-strip,
+  .app-shell .impact-card,
+  .app-shell .forum-card,
+  .app-shell .sitting-card,
+  .app-shell .motion-row,
+  .app-shell .notice-banner,
+  .app-shell .impact-banner,
+  .app-shell .hall-topline,
+  .app-shell .hall-stage,
+  .app-shell .speaker-screen,
+  .app-shell .speaker-caption,
+  .app-shell .hall-quorum,
+  .app-shell .queue-table,
+  .app-shell .vote-choice,
+  .app-shell .hansard-document,
+  .app-shell .modal,
+  .app-shell .toast {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .app-shell .panel,
+  .app-shell .stat-card,
+  .app-shell .forum-card,
+  .app-shell .sitting-card,
+  .app-shell .impact-card,
+  .app-shell .hero-panel {
+    box-shadow: 0 5px 16px rgba(10, 35, 65, .07);
+  }
+}
