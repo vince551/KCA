@@ -1957,6 +1957,15 @@ export function createOperationsRouter({ pool }) {
     }catch{return response.status(503).json({error:"minutes_unavailable"});}
   });
 
+  router.get("/sittings/:sittingId/minutes/revisions", async (request,response) => {
+    if(!allowed(request,response,"minutes:read"))return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_sitting_id"});
+    try{
+      const result=await pool.query("SELECT r.id,r.revision,r.minutes_text,r.status,r.saved_at,u.full_name AS prepared_by_name FROM sitting_minutes_revisions r JOIN users u ON u.id=r.prepared_by WHERE r.sitting_id=$1 ORDER BY r.revision DESC",[params.data.sittingId]);
+      return response.json({revisions:result.rows});
+    }catch{return response.status(503).json({error:"minutes_revisions_unavailable"});}
+  });
   router.put("/sittings/:sittingId/minutes", async (request,response) => {
     if(!allowed(request,response,"minutes:manage"))return;
     const params=z.object({sittingId:uuid}).safeParse(request.params);
@@ -1973,6 +1982,7 @@ export function createOperationsRouter({ pool }) {
         [params.data.sittingId,body.data.minutesText,request.auth.user_id]
       );
       if(!saved.rowCount){await client.query("ROLLBACK");return response.status(409).json({error:"minutes_locked_for_review"});}
+      await client.query("INSERT INTO sitting_minutes_revisions (sitting_id,minutes_id,revision,minutes_text,status,prepared_by) VALUES ($1,$2,$3,$4,$5,$6)",[saved.rows[0].sitting_id,saved.rows[0].id,saved.rows[0].revision,saved.rows[0].minutes_text,saved.rows[0].status,request.auth.user_id]);
       await audit(client,request.auth.user_id,"assembly_minutes_draft_saved","sitting_minutes",saved.rows[0].id,{sitting_id:params.data.sittingId,revision:saved.rows[0].revision});
       await client.query("COMMIT");return response.status(200).json({minutes:saved.rows[0]});
     }catch{if(client){try{await client.query("ROLLBACK");}catch{}}return response.status(503).json({error:"minutes_save_unavailable"});}
