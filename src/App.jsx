@@ -416,7 +416,32 @@ const AUDIT_DESCRIPTIONS = {
   own_credential_changed:"A user changed their sign-in credentials.",
   account_credential_recovered:"A user recovered their sign-in credentials.",
   guardian_paper_consent_verified:"A guardian’s written consent was verified.",
-  initial_admin_provisioned:"The initial administrator account was established."
+  initial_admin_provisioned:"The initial administrator account was established.",
+  accountability_report_archived:"An Assembly accountability report was saved to the official archive.",
+  assembly_broadcast_duty_acknowledged:"A broadcast team member acknowledged their assigned duty.",
+  assembly_broadcast_duty_handed_over:"A broadcast duty was formally handed over.",
+  assembly_broadcast_failover_switched:"The Assembly broadcast was switched to its backup source.",
+  assembly_broadcast_incident_acknowledged:"A broadcast incident was acknowledged by the response team.",
+  assembly_broadcast_incident_follow_up_added:"A follow-up action was added to a broadcast incident.",
+  assembly_broadcast_incident_opened:"A broadcast incident was reported.",
+  assembly_broadcast_incident_resolved:"A broadcast incident was marked as resolved.",
+  assembly_broadcast_readiness_updated:"Broadcast readiness information was updated.",
+  assembly_broadcast_rehearsal_recorded:"A broadcast rehearsal was recorded.",
+  assembly_broadcast_roster_updated:"The broadcast duty roster was updated.",
+  assembly_broadcast_source_updated:"The Assembly broadcast source settings were updated.",
+  assembly_minutes_draft_saved:"A draft of the sitting minutes was saved.",
+  assembly_minutes_published:"Speaker-approved sitting minutes were published.",
+  assembly_minutes_submitted:"The sitting minutes were submitted for Speaker review.",
+  assembly_quorum_rule_configured:"The quorum requirement for a sitting was configured.",
+  assembly_sitting_opened_by_speaker:"The Speaker formally opened an Assembly sitting.",
+  child_voice_review_queue_accessed:"An authorised officer viewed the children’s contribution review queue.",
+  consultation_created:"A public consultation was created.",
+  consultation_response_submitted:"A participant submitted a consultation response.",
+  consultation_status_changed:"The status of a public consultation was updated.",
+  gallery_visitor_checked_in:"A registered gallery visitor checked in.",
+  gallery_visitor_checked_out:"A gallery visitor checked out.",
+  gallery_visitor_decision_recorded:"An authorised officer recorded a gallery visitor decision.",
+  gallery_visitor_registered:"A visitor was registered for the Assembly gallery."
 };
 const auditDescription = event => AUDIT_DESCRIPTIONS[event.action] || "An authorised platform activity was recorded.";
 const auditEntityLabel = type => ({
@@ -428,7 +453,12 @@ const auditEntityLabel = type => ({
   committee_report:"Committee report", document:"Official document",
   attendance:"Assembly attendance", debate_request:"Speaking request",
   amendment:"Motion amendment", point_of_order:"Point of order",
-  safeguarding_referral:"Safeguarding referral"
+  safeguarding_referral:"Safeguarding referral", accountability_report:"Assembly accountability report",
+  broadcast_incident:"Broadcast incident", broadcast_duty:"Broadcast team duty",
+  broadcast_roster:"Broadcast duty roster", broadcast_source:"Broadcast source",
+  consultation:"Public consultation", consultation_response:"Consultation response",
+  gallery_visitor:"Gallery visitor", quorum_rule:"Sitting quorum requirement",
+  minutes:"Official sitting minutes"
 }[type] || "Assembly activity");
  
 function AdminConsole({csrfToken,notify}) {
