@@ -396,6 +396,7 @@ const AUDIT_DESCRIPTIONS = {
   assembly_amendment_vote_cast:"A delegate voted on an amendment.",
   assembly_point_of_order_raised:"A point of order was raised.",
   assembly_speaker_ruling_recorded:"The Speaker’s ruling was entered in the official record.",
+  assembly_proceedings_note_recorded:"The Clerk added a procedural note to the official sitting record.",
   official_document_upload_started:"An official document upload was initiated.",
   official_document_uploaded:"An official document was uploaded.",
   official_document_download_link_issued:"An authorised document download was requested.",
