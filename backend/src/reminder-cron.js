@@ -1,4 +1,3 @@
-import "dotenv/config";
 const apiUrlRaw=process.env.API_URL||"";
 const apiUrl=apiUrlRaw.endsWith("/")?apiUrlRaw.slice(0,-1):apiUrlRaw;
 const secret=process.env.CRON_SECRET||"";
