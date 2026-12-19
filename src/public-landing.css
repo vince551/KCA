@@ -201,3 +201,72 @@
 .public-consultation-privacy{display:flex;align-items:flex-start;gap:8px;margin:17px 0 0;color:#74869b;font:10px/1.7 Arial,sans-serif}
 .public-consultation-privacy svg{flex-shrink:0;color:#347d61}
 @media(max-width:760px){.public-consultations{padding:17px}.public-consultations-heading{display:block}.public-consultation-grid{grid-template-columns:1fr}.public-consultation-actions{align-items:stretch;flex-direction:column}.public-consultation-actions .public-button{width:100%}}
+
+
+/* Refined Sauti Yetu public header: balanced brand, compact navigation and clear action */
+.public-header{
+  min-height:88px;
+  height:auto;
+  padding:12px clamp(22px,4.2vw,68px);
+  gap:28px;
+}
+.public-header .public-brand{flex:0 0 auto;min-width:174px}
+.public-header .public-brand-mark{
+  width:46px;height:46px;border-radius:14px;
+  box-shadow:0 5px 14px rgba(6,31,103,.12);
+}
+.public-header .public-brand-copy strong{font-size:20px;line-height:1.05}
+.public-header .public-nav{
+  flex:1 1 auto;min-width:0;justify-content:flex-end;
+  flex-wrap:wrap;column-gap:5px;row-gap:4px;
+}
+.public-header .public-nav>button:not(.public-nav-login){
+  position:relative;padding:10px 11px;border-radius:8px;
+  color:#52627c;font-size:11px;font-weight:700;white-space:nowrap;
+  transition:color .18s ease,background .18s ease,transform .18s ease;
+}
+.public-header .public-nav>button:not(.public-nav-login):hover{
+  color:#092e78;background:#eef3fb;transform:translateY(-1px);
+}
+.public-header .public-nav>button:not(.public-nav-login):focus-visible,
+.public-header .public-nav .public-nav-login:focus-visible,
+.public-header .public-menu-toggle:focus-visible{
+  outline:3px solid #d9ad48;outline-offset:3px;
+}
+.public-header .public-nav .public-nav-login{
+  flex:0 0 auto;margin-left:7px;padding:11px 15px;
+  border-radius:9px;font-size:11px;font-weight:800;
+  box-shadow:0 5px 13px rgba(8,38,109,.14);
+  transition:background .18s ease,transform .18s ease,box-shadow .18s ease;
+}
+.public-header .public-nav .public-nav-login:hover{
+  color:#fff;background:#103b91;transform:translateY(-1px);
+  box-shadow:0 8px 18px rgba(8,38,109,.2);
+}
+@media(max-width:1100px) and (min-width:701px){
+  .public-header{gap:16px;padding-inline:24px}
+  .public-header .public-brand{min-width:150px}
+  .public-header .public-nav{column-gap:2px}
+  .public-header .public-nav>button:not(.public-nav-login){padding:9px 8px;font-size:10px}
+  .public-header .public-nav .public-nav-login{margin-left:3px;padding:10px 12px}
+}
+@media(max-width:700px){
+  .public-header{height:70px;min-height:70px;padding:0 20px;gap:12px}
+  .public-header .public-brand{min-width:0;gap:10px}
+  .public-header .public-brand-mark{width:41px;height:41px;border-radius:12px}
+  .public-header .public-brand-copy strong{font-size:18px}
+  .public-header .public-nav{
+    top:69px;left:12px;right:12px;padding:12px;
+    border:1px solid #e4eaf3;border-radius:0 0 14px 14px;
+    box-shadow:0 18px 35px rgba(12,35,75,.16);
+  }
+  .public-header .public-nav>button:not(.public-nav-login){
+    width:100%;padding:12px 13px;text-align:left;border-radius:8px;
+    font-size:12px;
+  }
+  .public-header .public-nav .public-nav-login{
+    width:100%;justify-content:center;margin:7px 0 0;padding:13px;
+  }
+  .public-menu-toggle{width:42px;height:42px;border-radius:10px;background:#eef3fb}
+  .public-menu-toggle:hover{background:#e3ebf8}
+}
