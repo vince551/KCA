@@ -206,3 +206,8 @@ Migration `0043_sitting_attendance_event_history.sql` creates the event table an
 - Notes are limited to 2,000 characters and accepted only after a sitting leaves draft status and has not been cancelled.
 - Each note is attributed to the Clerk, timestamped, included in the proceedings timeline and audit trail, and cannot be edited through the application.
 - Use this for procedural events and corrections only. Safeguarding disclosures and private child information must not be entered into the general proceedings record.
+
+### Minutes revision history
+- Every saved Clerk minutes draft is copied into `sitting_minutes_revisions` with its revision number, exact text, status, preparer and timestamp.
+- Authorised minutes readers can retrieve saved versions using `GET /sittings/:sittingId/minutes/revisions`. The Operations Centre displays the revision history for comparison.
+- Revisions are retained when a draft is returned for changes and resaved. The signed and published current revision remains locked against draft edits by the minutes workflow.
