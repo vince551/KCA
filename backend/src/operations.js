@@ -791,6 +791,45 @@ export function createOperationsRouter({ pool }) {
     const params = z.object({ sittingId: uuid }).safeParse(request.params);
     const body = z.object({ status: z.enum(["published","in_progress","concluded","cancelled"]) }).strict().safeParse(request.body);
     if (!params.success || !body.success) return response.status(400).json({ error: "invalid_sitting_status" });
+
+    // Publishing is a single atomic statement: avoid waiting for a separately
+    // checked-out transaction connection in the Clerk control-room workflow.
+    if (body.data.status === "published") {
+      try {
+        const result = await pool.query(
+          `WITH current_sitting AS (
+             SELECT id,status FROM sittings WHERE id=$1
+           ), updated AS (
+             UPDATE sittings
+             SET status='published',
+                 published_at=COALESCE(published_at,now()),
+                 updated_at=now()
+             WHERE id=$1 AND status='draft'
+             RETURNING id,status
+           ), logged AS (
+             INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata)
+             SELECT $2,'assembly_sitting_status_changed','sitting',u.id,
+                    jsonb_build_object('from_status',c.status,'to_status','published')
+             FROM updated u CROSS JOIN current_sitting c
+             RETURNING entity_id
+           )
+           SELECT u.id,u.status FROM updated u
+           WHERE (SELECT count(*) FROM logged)>=0`,
+          [params.data.sittingId,request.auth.user_id]
+        );
+        if (result.rowCount) {
+          void notifyRoles(["delegate","speaker"], "assembly", "Assembly sitting update", "An Assembly sitting has been published or moved into session.", "Assembly Operations").catch(() => {});
+          return response.json({ sitting: result.rows[0] });
+        }
+        const current = await pool.query("SELECT id,status FROM sittings WHERE id=$1",[params.data.sittingId]);
+        if (!current.rowCount) return response.status(404).json({ error: "sitting_not_found" });
+        if (current.rows[0].status === "published") return response.json({ sitting: current.rows[0] });
+        return response.status(409).json({ error: "invalid_sitting_transition", currentStatus: current.rows[0].status, requestedStatus: "published" });
+      } catch {
+        return response.status(503).json({ error: "sitting_update_unavailable" });
+      }
+    }
+
     let client;
     try {
       client = await pool.connect();
