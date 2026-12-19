@@ -36,6 +36,23 @@ test("public child can submit a private contribution and the submission is audit
  });
 });
 
+
+test("Clerk can see motions linked to draft sittings while other readers cannot",async()=>{
+ const motion={id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",sitting_id:"7f1e2d4c-5b6a-4789-8abc-1234567890ab",title:"Improve Access to Learning Materials",description:"This Assembly calls for improved access to learning materials.",committee:"Education",status:"submitted",sitting_title:"KCA System Testing Sitting",votes_cast:0,yes_count:0,no_count:0,abstain_count:0};
+ let clerkParams=[],speakerParams=[];
+ const direct=async(sql,params=[])=>{if(sql.includes("FROM motions m JOIN sittings s")){if(params.length)clerkParams=params;return {rows:params[0]==="clerk"?[motion]:[]};}throw Error("Unexpected query "+sql);};
+ await serve(createApp({pool:poolFor("clerk",direct),fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions",{headers:{cookie}});
+  assert.equal(res.status,200);assert.equal((await res.json()).motions[0].title,motion.title);
+  assert.deepEqual(clerkParams,["clerk"]);
+ });
+ await serve(createApp({pool:poolFor("speaker",async(sql,params=[])=>{if(sql.includes("FROM motions m JOIN sittings s")){speakerParams=params;return {rows:[]};}throw Error("Unexpected query "+sql);}),fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions",{headers:{cookie}});
+  assert.equal(res.status,200);assert.deepEqual((await res.json()).motions,[]);
+  assert.deepEqual(speakerParams,["speaker"]);
+ });
+});
+
 test("public child cannot read the coordinator triage queue",async()=>{
  const pool=poolFor("public_child");
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
