@@ -1114,3 +1114,32 @@ input,textarea,select{accent-color:#0757ad}
     box-shadow: 0 5px 16px rgba(10, 35, 65, .07);
   }
 }
+
+
+/* Keep quorum configuration controls inside their card on narrow screens. */
+.ops-quorum-config,
+.ops-quorum-config * {
+  box-sizing: border-box;
+}
+.ops-quorum-config {
+  min-width: 0;
+  max-width: 100%;
+}
+.ops-quorum-config .ops-actions {
+  min-width: 0;
+  width: 100%;
+  align-items: stretch;
+}
+.ops-quorum-config .ops-actions select,
+.ops-quorum-config .ops-actions input {
+  flex: 1 1 100%;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.ops-quorum-config .ops-actions button {
+  flex: 1 1 100%;
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
