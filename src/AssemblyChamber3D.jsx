@@ -42,7 +42,7 @@ function ChamberScene({seats,selected,onSelect,view,visitors=[],divisionOpen=fal
   <color attach="background" args={["#091b2d"]}/>
   <fog attach="fog" args={["#091b2d",24,48]}/>
   <ambientLight intensity={.75}/>
-  <directionalLight position={[-8,16,9]} intensity={2.1} castShadow shadow-mapSize-width={2048} shadow-mapSize-height={2048}/>
+  <directionalLight position={[-8,16,9]} intensity={2.1} castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024}/>
   <pointLight position={[0,8,-9]} color="#b6eaff" intensity={85} distance={22}/>
   <pointLight position={[0,5,5]} color="#d9b56d" intensity={35} distance={18}/>
   <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.12,0]} receiveShadow><planeGeometry args={[40,40]}/><meshStandardMaterial color="#102b43" roughness={.48} metalness={.28}/></mesh>
