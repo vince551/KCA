@@ -19,7 +19,7 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
  const [clock,setClock]=useState(Date.now());
  const endingTurns=useRef(new Set());
  const loadInFlight=useRef(false);
- useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
+ useEffect(()=>{if(role!=="speaker")return;const timer=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[role]);
  const [reportPeriod,setReportPeriod]=useState({from:new Date().getFullYear()+"-01-01",to:new Date().toISOString().slice(0,10)});
  const [archiveTitle,setArchiveTitle]=useState("Assembly accountability report "+new Date().getFullYear());
  const [archivedReports,setArchivedReports]=useState([]),[selectedArchivedReport,setSelectedArchivedReport]=useState(null);
