@@ -188,3 +188,14 @@ Health checks:
 - `GET /health/ready` — database readiness.
 
 Never use real children's personal information or safeguarding disclosures in development or tests. Use synthetic accounts and records only.
+
+
+## Sitting attendance event history
+
+The Clerk's attendance register now keeps an append-only event history for sitting check-ins, departures and administrative corrections.
+
+- `GET /sittings/:sittingId/attendance/events` — requires `attendance:manage`; returns the event timeline with the member and recording officer.
+- `POST /sittings/:sittingId/attendance/:userId/check-out` — requires `attendance:manage`; records a departure against an active attendance entry.
+- `POST /sittings/:sittingId/attendance/:userId/corrections` — requires `attendance:manage`; corrects the current arrival/departure state and requires a reason. The previous and corrected values are retained in the event log.
+
+Migration `0043_sitting_attendance_event_history.sql` creates the event table and imports existing check-ins as historical arrival events. The event table is append-only at the application layer; corrections never overwrite earlier event history. Delegate self-check-in and the existing attendance-based voting eligibility rules remain unchanged.
