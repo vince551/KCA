@@ -18,6 +18,7 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
  const [controlSittingId,setControlSittingId]=useState("");
  const [clock,setClock]=useState(Date.now());
  const endingTurns=useRef(new Set());
+ const loadInFlight=useRef(false);
  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
  const [reportPeriod,setReportPeriod]=useState({from:new Date().getFullYear()+"-01-01",to:new Date().toISOString().slice(0,10)});
  const [archiveTitle,setArchiveTitle]=useState("Assembly accountability report "+new Date().getFullYear());
@@ -29,7 +30,7 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
  const can= p=>({child:["public_child","delegate","speaker"].includes(role),clerk:role==="clerk",secretariat:role==="secretariat",coordinator:role==="coordinator",stakeholder:role==="stakeholder",speaker:role==="speaker"})[p];
  const call=async(path,opts={})=>{const r=await fetch(API+"/auth/operations"+path,{credentials:"include",...opts,headers:{"content-type":"application/json",...(opts.method&&opts.method!=="GET"?{"x-csrf-token":csrfToken}:{}),...(opts.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error==="assembly_chamber_full"?"The Assembly chamber has reached its 100-delegate capacity. Please contact the Clerk for assistance.":d.error||"Request failed");return d;};
    const saveProceedingsNote=s=>act("proceedings-note-"+s.id,async()=>{const content=(proceedingsNoteDrafts[s.id]||"").trim();await call("/sittings/"+s.id+"/proceedings/notes",{method:"POST",body:JSON.stringify({content})});setProceedingsNoteDrafts(x=>({...x,[s.id]:""}));notify("Procedural note added to the official proceedings record.");});
-  const load=async()=>{setLoading(true);setError("");try{
+  const load=async()=>{if(loadInFlight.current)return;loadInFlight.current=true;setLoading(true);setError("");try{
   if(section==="Voices & Feedback"){const d=await call("/voices");setItems(d.voices||[]);
    if(role==="clerk"){const [m,r,st]=await Promise.all([call("/motions"),call("/resolutions"),call("/stakeholders")]);setMotions(m.motions||[]);setResolutions(r.resolutions||[]);setStakeholders(st.stakeholders||[]);}}
   if(section==="Voice Review & Fast-Track"){const d=await call("/review/voices");setItems(d.voices||[]);}
@@ -58,9 +59,9 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
   if(section==="Consultation Management"){const d=await call("/consultations/manage");setConsultations(d.consultations||[]);}
    if(section==="My Consultations"){const d=await call("/consultations");setConsultations(d.consultations||[]);}
    if(section==="Stakeholder Response"){const d=await call("/stakeholder/assignments");setAssignments(d.assignments||[]);}if(section==="Stakeholder Update Review"){const d=await call("/stakeholder-updates/review");setStakeholderReview(d.updates||[]);}
- }catch(e){setError(e.message);}finally{setLoading(false);}};
+ }catch(e){setError(e.message);}finally{loadInFlight.current=false;setLoading(false);}};
  useEffect(()=>{load();},[section,role]);
- useEffect(()=>{if(section!=="Assembly Operations")return;const timer=setInterval(()=>{load();},10000);return()=>clearInterval(timer);},[section,role]);
+ useEffect(()=>{if(section!=="Assembly Operations")return;const timer=setInterval(()=>{if(document.visibilityState==="visible")void load();},60000);return()=>clearInterval(timer);},[section,role]);
  useEffect(()=>{
   if(section!=="Assembly Operations")return;
   let active=true,inFlight=false;
@@ -86,7 +87,7 @@ export default function OperationsCentre({section,role,csrfToken,notify}){
    finally{inFlight=false;}
   };
   refreshLiveChamber();
-  const timer=setInterval(refreshLiveChamber,4000);
+  const timer=setInterval(()=>{if(document.visibilityState==="visible")void refreshLiveChamber();},10000);
   return()=>{active=false;clearInterval(timer);};
  },[section,sittings,csrfToken]);
  const act=async(key,fn)=>{setBusy(key);setError("");try{await fn();await load();}catch(e){setError(e.message);}finally{setBusy("");}};
