@@ -1692,7 +1692,9 @@ export function createOperationsRouter({ pool }) {
       const result = await client.query(
         `INSERT INTO sitting_attendance (sitting_id,user_id,attendance_source)
          VALUES ($1,$2,'self_check_in')
-         ON CONFLICT (sitting_id,user_id) DO NOTHING
+         ON CONFLICT (sitting_id,user_id) DO UPDATE
+         SET joined_at=now(),left_at=NULL,attendance_source='self_check_in'
+         WHERE sitting_attendance.left_at IS NOT NULL
          RETURNING sitting_id,user_id,joined_at,left_at`,
         [params.data.sittingId, request.auth.user_id]
       );
