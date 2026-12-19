@@ -1536,3 +1536,29 @@ test("minutes revision history is available to authorised minutes readers only",
   assert.equal(response.status,403);
  });
 });
+
+
+test("Clerk publishes a draft sitting through the atomic publication path",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ let published=false;
+ const pool=poolFor("clerk",async(sql,params)=>{
+  if(sql.includes("WITH current_sitting AS")&&sql.includes("UPDATE sittings")){
+   published=true;
+   assert.deepEqual(params,[sittingId,userId]);
+   assert.match(sql,/assembly_sitting_status_changed/);
+   return {rowCount:1,rows:[{id:sittingId,status:"published"}]};
+  }
+  if(sql.includes("INSERT INTO user_notifications"))return {rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/sittings/"+sittingId+"/status",{
+   method:"PATCH",
+   headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},
+   body:JSON.stringify({status:"published"})
+  });
+  assert.equal(res.status,200);
+  assert.deepEqual((await res.json()).sitting,{id:sittingId,status:"published"});
+  assert.equal(published,true);
+ });
+});
