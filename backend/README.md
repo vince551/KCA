@@ -199,3 +199,10 @@ The Clerk's attendance register now keeps an append-only event history for sitti
 - `POST /sittings/:sittingId/attendance/:userId/corrections` — requires `attendance:manage`; corrects the current arrival/departure state and requires a reason. The previous and corrected values are retained in the event log.
 
 Migration `0043_sitting_attendance_event_history.sql` creates the event table and imports existing check-ins as historical arrival events. The event table is append-only at the application layer; corrections never overwrite earlier event history. Delegate self-check-in and the existing attendance-based voting eligibility rules remain unchanged.
+
+
+### Clerk-entered proceedings notes
+- The Clerk can append a procedural note through `POST /sittings/:sittingId/proceedings/notes`.
+- Notes are limited to 2,000 characters and accepted only after a sitting leaves draft status and has not been cancelled.
+- Each note is attributed to the Clerk, timestamped, included in the proceedings timeline and audit trail, and cannot be edited through the application.
+- Use this for procedural events and corrections only. Safeguarding disclosures and private child information must not be entered into the general proceedings record.
