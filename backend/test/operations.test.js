@@ -1500,3 +1500,22 @@ test("scheduled reminder endpoint requires the configured bearer secret",async()
   assert.equal(queries,1);
  });
 });
+
+test("minutes revision history is available to authorised minutes readers only",async()=>{
+ const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ const pool=poolFor("clerk",async(sql)=>{
+  if(sql.includes("FROM sitting_minutes_revisions"))return {rows:[{id:"rev-1",revision:1,minutes_text:"Original sitting minutes text.",status:"draft",saved_at:new Date().toISOString(),prepared_by_name:"Test Clerk"}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/minutes/revisions",{headers:{cookie}});
+  assert.equal(response.status,200);
+  const body=await response.json();
+  assert.equal(body.revisions[0].revision,1);
+  assert.equal(body.revisions[0].prepared_by_name,"Test Clerk");
+ });
+ await serve(createApp({pool:poolFor("public_child"),fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/sittings/"+sittingId+"/minutes/revisions",{headers:{cookie}});
+  assert.equal(response.status,403);
+ });
+});
