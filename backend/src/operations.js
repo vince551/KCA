@@ -890,7 +890,8 @@ export function createOperationsRouter({ pool }) {
       });
       await client.query("COMMIT");
       if (to === "published" || to === "in_progress") {
-        await notifyRoles(["delegate","speaker"], "assembly", "Assembly sitting update", "An Assembly sitting has been published or moved into session.", "Assembly Operations");
+        // Notifications must never hold the sitting status response open.
+        void notifyRoles(["delegate","speaker"], "assembly", "Assembly sitting update", "An Assembly sitting has been published or moved into session.", "Assembly Operations").catch(() => {});
       }
       return response.json({ sitting: result.rows[0] });
     } catch {
