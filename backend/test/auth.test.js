@@ -327,15 +327,16 @@ test("administrator can promote a Clerk account to Speaker without changing offi
       return {
         async query(sql, params = []) {
           if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
-          if (sql.includes("SELECT id, role, status FROM users WHERE id = $1 FOR UPDATE")) {
+          if (sql.includes("SELECT id, role, status, password_hash, passphrase_hash FROM users WHERE id = $1 FOR UPDATE")) {
             assert.equal(params[0], clerkId);
-            return { rowCount: 1, rows: [{ id: clerkId, role: "clerk", status: "active" }] };
+            return { rowCount: 1, rows: [{ id: clerkId, role: "clerk", status: "active", password_hash: "official-password-hash", passphrase_hash: null }] };
           }
           if (sql.includes("UPDATE users SET role = $1")) {
             updatedRole = params[0];
             assert.equal(updatedRole, "speaker");
             return { rows: [] };
           }
+          if (sql.includes("UPDATE auth_sessions SET revoked_at")) return { rows: [] };
           if (sql.includes("INSERT INTO audit_logs")) {
             auditRecorded = true;
             assert.equal(JSON.parse(params[2]).previous_role, "clerk");
@@ -359,7 +360,7 @@ test("administrator can promote a Clerk account to Speaker without changing offi
       body: JSON.stringify({ role: "speaker", reason: "Formal appointment as Assembly Speaker" })
     });
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { account: { id: clerkId, role: "speaker" } });
+    assert.deepEqual(await response.json(), { account: { id: clerkId, role: "speaker" }, sessionsRevoked: true });
     assert.equal(updatedRole, "speaker");
     assert.equal(auditRecorded, true);
   });
