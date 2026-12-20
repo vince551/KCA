@@ -835,7 +835,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       const selected = await client.query("SELECT id, role, status FROM users WHERE id=$1 FOR UPDATE", [parsed.data.successorId]);
       const successor = selected.rows[0];
       if (!successor) { await client.query("ROLLBACK"); return response.status(404).json({ error: "successor_account_not_found" }); }
-      if (successor.status !== "active" || ["public_child", "delegate", "admin"].includes(successor.role)) {
+      if (successor.status !== "active" || ["public_child", "delegate"].includes(successor.role)) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "successor_must_be_another_active_official" });
       }
@@ -876,7 +876,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       if (succession.successor_id !== request.auth.user_id) { await client.query("ROLLBACK"); return response.status(403).json({ error: "succession_invitation_not_for_this_account" }); }
       if (succession.status !== "pending") { await client.query("ROLLBACK"); return response.status(409).json({ error: "succession_invitation_not_pending" }); }
       const target = await client.query("SELECT id,role,status FROM users WHERE id=$1 FOR UPDATE", [request.auth.user_id]);
-      if (!target.rows[0] || target.rows[0].status !== "active" || ["public_child","delegate","admin"].includes(target.rows[0].role)) {
+      if (!target.rows[0] || target.rows[0].status !== "active" || ["public_child","delegate"].includes(target.rows[0].role)) {
         await client.query("ROLLBACK"); return response.status(409).json({ error: "successor_account_not_eligible" });
       }
       await client.query("UPDATE users SET role='admin',updated_at=now() WHERE id=$1", [request.auth.user_id]);
