@@ -218,7 +218,7 @@ function App() {
         <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>MOMBASA COUNTY CHILDREN E-ASSEMBLY</div><h1>{pageTitle}{active === 'Overview' && <span className="heading-name">, {signedIn ? name.split(' ')[0] : 'delegate'}</span>}</h1><p>{pageDescription}</p></div><div className="heading-buttons"><button className="button button-light" onClick={() => setModal('agenda')}><CalendarDays size={16}/> View calendar</button>{canAccess('proposals:create') && <button className="button button-primary" onClick={() => setModal('proposal')}><Plus size={17}/> Submit a voice</button>}</div></section>
 
         {active === 'Overview' && <Overview motions={motions} forums={forums} onNavigate={navigate} onOpen={setModal} onMotion={setSelectedMotion}/>}
-        {active === 'Assembly Hall' && <OperationsCentre section="Assembly Operations" role={accountRole} csrfToken={csrfToken} notify={notify}/>}
+        {active === 'Assembly Hall' && <OperationsCentre section="Assembly Hall" role={accountRole} csrfToken={csrfToken} notify={notify}/>}
         {active === 'Order Paper' && <OrderPaper onOpen={setModal}/>}
         {active === 'Motions & Voting' && <Motions motions={motions} onMotion={setSelectedMotion} onOpen={setModal}/>}
         {active === 'Members Register' && <Members members={filteredMembers} search={search} setSearch={setSearch}/>}
