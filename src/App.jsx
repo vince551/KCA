@@ -221,8 +221,8 @@ function App() {
 
         {active === 'Overview' && <Overview motions={motions} forums={forums} onNavigate={navigate} onOpen={setModal} onMotion={setSelectedMotion}/>}
         {active === 'Assembly Hall' && <OperationsCentre section="Assembly Hall" role={accountRole} csrfToken={csrfToken} notify={notify}/>}
-        {active === 'Assembly Sittings' && <OperationsCentre section="Assembly Operations" title="Assembly Sittings" focusId="control-sittings" role={accountRole} csrfToken={csrfToken} notify={notify}/>}
-        {active === 'Motions & Voting' && <OperationsCentre section="Assembly Operations" title="Motions & Voting" focusId="control-motions" role={accountRole} csrfToken={csrfToken} notify={notify}/>}
+        {active === 'Assembly Sittings' && <OperationsCentre section="Assembly Sittings" role={accountRole} csrfToken={csrfToken} notify={notify}/>}
+        {active === 'Motions & Voting' && <OperationsCentre section="Motions & Voting" role={accountRole} csrfToken={csrfToken} notify={notify}/>}
         {active === 'Order Paper' && <OrderPaper onOpen={setModal}/>}
         {active === 'Members Register' && <Members members={filteredMembers} search={search} setSearch={setSearch}/>}
         {active === 'Hansard & Records' && <Records/>}
