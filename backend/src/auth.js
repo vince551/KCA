@@ -566,7 +566,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
   const officialAccountSchema = z.object({
     fullName:z.string().trim().min(2).max(160),
     email:z.string().trim().email().max(200),
-    role:z.enum(["clerk","coordinator","stakeholder","admin","secretariat"]),
+    role:z.enum(["clerk","coordinator","stakeholder","secretariat"]),
     organisation:z.string().trim().max(200).optional().default(""),
     reason:z.string().trim().min(10).max(500)
   }).strict();
@@ -728,6 +728,10 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       if (target.status !== "active") {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "account_requires_provisioning" });
+      }
+      if ((target.role === "admin" && body.data.role !== "admin") || (target.role !== "admin" && body.data.role === "admin")) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "administrator_role_requires_formal_succession" });
       }
       if (target.role === "admin" && target.status === "active" && body.data.role !== "admin") {
         const count = await client.query(
