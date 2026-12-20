@@ -532,11 +532,10 @@ function SuccessionCentre({role,csrfToken,notify}) {
         <p><b>Proposed successor:</b> {record.successor_name}</p>
         <p><b>Outgoing role after transfer:</b> {record.outgoing_next_role.replaceAll('_',' ')}</p>
         <p><b>Reason:</b> {record.reason}</p>
-        {record.status==='pending'&&record.successor_id===undefined&&null}
-        {record.status==='pending'&&<p className="muted small">The proposed successor must open Administrator Succession and accept the appointment.</p>}
-        {record.status==='accepted'&&record.successor_id&&role==='admin'&&<div className="form-note"><ShieldCheck size={16}/> Successor appointed. Sign in again, confirm that the Administrator Dashboard opens, then complete the handover below.</div>}
-        {record.status==='accepted'&&record.successor_id&&role==='admin'&&<button className="button button-primary" disabled={busy} onClick={complete}>{busy?'Completing…':'Confirm access and complete handover'}</button>}
-        {record.status==='pending'&&role==='admin'&&<button className="button button-outline" disabled={busy} onClick={cancel}>Cancel handover</button>}
+        {record.status==='pending'&&record.isSuccessor&&<><p className="muted small">The current administrator has nominated you. Accepting will promote your account and end your current session so you can sign in again securely.</p><button className="button button-primary" disabled={busy} onClick={accept}>{busy?'Accepting…':'Accept administrator appointment'}</button></>}
+        {record.status==='pending'&&record.isOutgoing&&<><p className="muted small">Waiting for the nominated successor to accept. Your administrator access remains unchanged.</p><button className="button button-outline" disabled={busy} onClick={cancel}>Cancel handover</button></>}
+        {record.status==='accepted'&&record.isSuccessor&&<><div className="form-note"><ShieldCheck size={16}/> You have been appointed administrator. Sign in again, confirm that the Administrator Dashboard opens, then complete the handover below.</div><button className="button button-primary" disabled={busy} onClick={complete}>{busy?'Completing…':'Confirm access and complete handover'}</button></>}
+        {record.status==='accepted'&&record.isOutgoing&&<p className="muted small">The successor has accepted. Your administrator access remains active until they confirm successful access and complete the handover.</p>}
       </div>:role==='admin'?<form className="admin-create-form" onSubmit={start}>
         <div><h3>Appoint the next administrator</h3><p>Select an active official account. The successor must accept before being promoted. You remain an administrator until the successor confirms access.</p></div>
         <div className="admin-create-grid">
