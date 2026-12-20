@@ -1698,6 +1698,76 @@ export function createOperationsRouter({ pool }) {
     }catch{return response.status(503).json({error:"floor_status_unavailable"});}
   });
 
+  // Clerk-verified attendance is restricted to seated delegates and active sittings.
+  router.get("/sittings/:sittingId/attendance/eligible-delegates", async (request,response) => {
+    if (!allowed(request,response,"attendance:manage")) return;
+    const params=z.object({sittingId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_sitting_id"});
+    try{
+      const sitting=await pool.query("SELECT status FROM sittings WHERE id=$1",[params.data.sittingId]);
+      if(!sitting.rowCount)return response.status(404).json({error:"sitting_not_found"});
+      const result=await pool.query(
+        `SELECT u.id,u.full_name,ads.seat_number
+         FROM assembly_delegate_seats ads
+         JOIN users u ON u.id=ads.user_id AND u.role='delegate'
+         LEFT JOIN sitting_attendance sa ON sa.sitting_id=$1 AND sa.user_id=u.id AND sa.left_at IS NULL
+         WHERE sa.user_id IS NULL
+         ORDER BY ads.seat_number,u.full_name`,
+        [params.data.sittingId]
+      );
+      return response.json({delegates:result.rows});
+    }catch{return response.status(503).json({error:"eligible_delegate_roster_unavailable"});}
+  });
+
+  router.post("/sittings/:sittingId/attendance/:delegateId/verify", async (request,response) => {
+    if (!allowed(request,response,"attendance:manage")) return;
+    const params=z.object({sittingId:uuid,delegateId:uuid}).safeParse(request.params);
+    const body=z.object({reason:z.string().trim().min(8).max(500)}).safeParse(request.body||{});
+    if(!params.success)return response.status(400).json({error:"invalid_attendance_target"});
+    if(!body.success)return response.status(400).json({error:"attendance_verification_reason_required"});
+    let client;
+    try{
+      client=await pool.connect();
+      await client.query("BEGIN");
+      const sitting=await client.query("SELECT id,status FROM sittings WHERE id=$1 FOR SHARE",[params.data.sittingId]);
+      if(!sitting.rowCount||sitting.rows[0].status!=="in_progress"){
+        await client.query("ROLLBACK");
+        return response.status(409).json({error:"sitting_not_open_for_attendance"});
+      }
+      const delegate=await client.query(
+        `SELECT u.id,u.full_name,ads.seat_number
+         FROM users u JOIN assembly_delegate_seats ads ON ads.user_id=u.id
+         WHERE u.id=$1 AND u.role='delegate' FOR SHARE OF u`,
+        [params.data.delegateId]
+      );
+      if(!delegate.rowCount){
+        await client.query("ROLLBACK");
+        return response.status(404).json({error:"registered_seated_delegate_required"});
+      }
+      const result=await client.query(
+        `INSERT INTO sitting_attendance (sitting_id,user_id,attendance_source)
+         VALUES ($1,$2,'clerk_verified')
+         ON CONFLICT (sitting_id,user_id) DO UPDATE
+         SET joined_at=now(),left_at=NULL,attendance_source='clerk_verified'
+         WHERE sitting_attendance.left_at IS NOT NULL
+         RETURNING sitting_id,user_id,joined_at,left_at`,
+        [params.data.sittingId,params.data.delegateId]
+      );
+      if(!result.rowCount){
+        await client.query("ROLLBACK");
+        return response.status(409).json({error:"attendance_already_recorded"});
+      }
+      await audit(client,request.auth.user_id,"assembly_attendance_clerk_verified","sitting",params.data.sittingId,{
+        delegate_name:delegate.rows[0].full_name,seat_number:delegate.rows[0].seat_number,reason:body.data.reason
+      });
+      await client.query("COMMIT");
+      return response.status(201).json({attendance:result.rows[0]});
+    }catch{
+      if(client){try{await client.query("ROLLBACK");}catch{}}
+      return response.status(503).json({error:"attendance_verification_unavailable"});
+    }finally{client?.release();}
+  });
+
   router.post("/sittings/:sittingId/attendance", async (request, response) => {
     if (!allowed(request, response, "attendance:read_own")) return;
     if (!["delegate", "speaker"].includes(request.auth.role)) return response.status(403).json({ error: "verified_delegate_required" });
