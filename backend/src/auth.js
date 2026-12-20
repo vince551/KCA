@@ -808,7 +808,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
          ORDER BY s.created_at DESC LIMIT 1`,
         [request.auth.user_id]
       );
-      return response.json({ succession: result.rows[0] || null, currentRole: request.auth.role });
+      return response.json({ succession: result.rows[0] ? { ...result.rows[0], isSuccessor: result.rows[0].successor_id === request.auth.user_id, isOutgoing: result.rows[0].outgoing_admin_id === request.auth.user_id } : null, currentRole: request.auth.role });
     } catch {
       return response.status(503).json({ error: "administrator_succession_unavailable" });
     }
@@ -887,6 +887,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         [request.auth.user_id, succession.id, JSON.stringify({ outgoing_admin_id: succession.outgoing_admin_id, previous_role: target.rows[0].role, new_role: "admin", outgoing_admin_retains_access: true })]
       );
       await client.query("COMMIT");
+      response.clearCookie(SESSION_COOKIE, cookieOptions(production, 0));
       return response.json({ status: "accepted", requiresFreshSignIn: true, outgoingAdministratorRetainsAccess: true });
     } catch {
       if (client) { try { await client.query("ROLLBACK"); } catch {} }
