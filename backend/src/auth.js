@@ -729,6 +729,15 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "account_requires_provisioning" });
       }
+      if (target.role === "admin" && target.status === "active" && body.data.role !== "admin") {
+        const count = await client.query(
+          "SELECT count(*)::int AS active_admins FROM users WHERE role = 'admin' AND status = 'active'"
+        );
+        if (count.rows[0].active_admins <= 1) {
+          await client.query("ROLLBACK");
+          return response.status(409).json({ error: "cannot_demote_last_active_admin" });
+        }
+      }
       const childAccountRoles = ["public_child", "delegate"];
       const targetUsesChildCredential = childAccountRoles.includes(target.role);
       const requestedUsesChildCredential = childAccountRoles.includes(body.data.role);
@@ -752,15 +761,6 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         }
       } else if (roleChanged) {
         await client.query("UPDATE users SET role = $1, updated_at = now() WHERE id = $2", [body.data.role, target.id]);
-      }
-      if (target.role === "admin" && target.status === "active" && body.data.role !== "admin") {
-        const count = await client.query(
-          "SELECT count(*)::int AS active_admins FROM users WHERE role = 'admin' AND status = 'active'"
-        );
-        if (count.rows[0].active_admins <= 1) {
-          await client.query("ROLLBACK");
-          return response.status(409).json({ error: "cannot_demote_last_active_admin" });
-        }
       }
       if (roleChanged) {
         await client.query("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [target.id]);
