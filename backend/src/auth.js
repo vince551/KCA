@@ -812,7 +812,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
          ORDER BY s.created_at DESC LIMIT 1`,
         [request.auth.user_id]
       );
-      return response.json({ succession: result.rows[0] ? { ...result.rows[0], isSuccessor: result.rows[0].successor_id === request.auth.user_id, isOutgoing: result.rows[0].outgoing_admin_id === request.auth.user_id } : null, currentRole: request.auth.role });
+      return response.json({ succession: result.rows[0] ? { ...result.rows[0], isSuccessor: result.rows[0].successor_id === request.auth.user_id, isOutgoing: result.rows[0].outgoing_admin_id === request.auth.user_id } : null, currentRole: request.auth.role, currentUserId: request.auth.user_id });
     } catch {
       return response.status(503).json({ error: "administrator_succession_unavailable" });
     }
