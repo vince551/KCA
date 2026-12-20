@@ -490,7 +490,7 @@ function SuccessionCentre({role,csrfToken,notify}) {
       setRecord(data.succession||null);
       if(role==='admin'){
         const list=await apiError(await fetch(API_BASE+'/auth/admin/accounts?status=active',{credentials:'include'}));
-        setAccounts((list.accounts||[]).filter(a=>a.role!=='public_child'&&a.role!=='delegate'));
+        setAccounts((list.accounts||[]).filter(a=>a.id!==data.currentUserId&&a.role!=='public_child'&&a.role!=='delegate'));
       }
     }catch(err){setError(err.message);}finally{setLoading(false);}
   };
