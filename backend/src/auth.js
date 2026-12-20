@@ -729,10 +729,6 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "account_requires_provisioning" });
       }
-      if ((target.role === "admin" && body.data.role !== "admin") || (target.role !== "admin" && body.data.role === "admin")) {
-        await client.query("ROLLBACK");
-        return response.status(409).json({ error: "administrator_role_requires_formal_succession" });
-      }
       if (target.role === "admin" && target.status === "active" && body.data.role !== "admin") {
         const count = await client.query(
           "SELECT count(*)::int AS active_admins FROM users WHERE role = 'admin' AND status = 'active'"
@@ -741,6 +737,10 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
           await client.query("ROLLBACK");
           return response.status(409).json({ error: "cannot_demote_last_active_admin" });
         }
+      }
+      if ((target.role === "admin" && body.data.role !== "admin") || (target.role !== "admin" && body.data.role === "admin")) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "administrator_role_requires_formal_succession" });
       }
       const childAccountRoles = ["public_child", "delegate"];
       const targetUsesChildCredential = childAccountRoles.includes(target.role);
