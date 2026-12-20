@@ -1790,7 +1790,7 @@ export function createOperationsRouter({ pool }) {
         if(!assignedSeat.rowCount) {
           await client.query("LOCK TABLE assembly_delegate_seats IN EXCLUSIVE MODE");
           const capacity=await client.query("SELECT count(*)::int AS assigned FROM assembly_delegate_seats");
-          if(Number(capacity.rows[0]?.assigned||0)>=60) {
+          if(Number(capacity.rows[0]?.assigned||0)>=100) {
             await client.query("ROLLBACK");
             return response.status(409).json({error:"assembly_chamber_full"});
           }
