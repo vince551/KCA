@@ -45,7 +45,7 @@ test("coordinator can verify an active public child as a delegate with an audit 
   const candidateId = "6f1e2d4c-5b6a-4789-8abc-1234567890ab";
   const pool = sessionPool("coordinator", async sql => {
     if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [] };
-    if (sql.includes("SELECT id, role, status, password_hash, passphrase_hash FROM users")) return {
+    if (sql.includes("SELECT id, role, status FROM users")) return {
       rows: [{ id: candidateId, role: "public_child", status: "active" }]
     };
     if (sql.includes("UPDATE users SET role = 'delegate'")) return { rows: [] };
@@ -164,7 +164,7 @@ test("administrator cannot suspend the last active administrator", async () => {
   const targetId = "7f1e2d4c-5b6a-4789-8abc-1234567890ab";
   const pool = sessionPool("admin", async sql => {
     if (["BEGIN","ROLLBACK","COMMIT"].includes(sql)) return { rows: [] };
-    if (sql.includes("SELECT id, role, status, password_hash, passphrase_hash FROM users")) return { rows: [{ id: targetId, role: "admin", status: "active" }] };
+    if (sql.includes("SELECT id, role, status FROM users")) return { rows: [{ id: targetId, role: "admin", status: "active" }] };
     if (sql.includes("active_admins")) return { rows: [{ active_admins: 1 }] };
     throw new Error("Unexpected transaction query: " + sql);
   });
