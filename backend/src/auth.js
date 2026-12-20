@@ -786,6 +786,172 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
     }
   });
 
+  const successionReasonSchema = z.string().trim().min(10).max(500);
+  const successionOutgoingRoles = ["clerk", "coordinator", "secretariat", "stakeholder"];
+
+  // Succession is a two-party, two-stage handover. Acceptance grants the
+  // successor administrator access but does not demote the outgoing admin.
+  // Completion is only possible from the successor's fresh administrator session.
+  router.get("/admin/succession", async (request, response) => {
+    if (!request.auth) return response.status(401).json({ error: "authentication_required" });
+    try {
+      const result = await pool.query(
+        `SELECT s.id, s.outgoing_admin_id, s.successor_id, s.outgoing_next_role,
+                s.reason, s.status, s.created_at, s.accepted_at, s.completed_at,
+                outgoing.full_name AS outgoing_name, outgoing.email_normalized AS outgoing_email,
+                successor.full_name AS successor_name, successor.email_normalized AS successor_email
+         FROM administrator_succession s
+         JOIN users outgoing ON outgoing.id = s.outgoing_admin_id
+         JOIN users successor ON successor.id = s.successor_id
+         WHERE s.status IN ('pending','accepted')
+           AND (s.outgoing_admin_id = $1 OR s.successor_id = $1)
+         ORDER BY s.created_at DESC LIMIT 1`,
+        [request.auth.user_id]
+      );
+      return response.json({ succession: result.rows[0] || null, currentRole: request.auth.role });
+    } catch {
+      return response.status(503).json({ error: "administrator_succession_unavailable" });
+    }
+  });
+
+  router.post("/admin/succession", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "accounts:manage")) return;
+    const parsed = z.object({
+      successorId: z.string().uuid(),
+      outgoingNextRole: z.enum(successionOutgoingRoles),
+      reason: successionReasonSchema
+    }).strict().safeParse(request.body);
+    if (!parsed.success) return response.status(400).json({ error: "invalid_succession_request" });
+    if (parsed.data.successorId === request.auth.user_id) return response.status(409).json({ error: "cannot_transfer_to_self" });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const current = await client.query("SELECT id, role, status FROM users WHERE id=$1 FOR UPDATE", [request.auth.user_id]);
+      if (current.rows[0]?.role !== "admin" || current.rows[0]?.status !== "active") {
+        await client.query("ROLLBACK");
+        return response.status(403).json({ error: "administrator_authority_required" });
+      }
+      const selected = await client.query("SELECT id, role, status FROM users WHERE id=$1 FOR UPDATE", [parsed.data.successorId]);
+      const successor = selected.rows[0];
+      if (!successor) { await client.query("ROLLBACK"); return response.status(404).json({ error: "successor_account_not_found" }); }
+      if (successor.status !== "active" || ["public_child", "delegate", "admin"].includes(successor.role)) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "successor_must_be_another_active_official" });
+      }
+      const open = await client.query("SELECT id FROM administrator_succession WHERE status IN ('pending','accepted') LIMIT 1 FOR UPDATE");
+      if (open.rows[0]) { await client.query("ROLLBACK"); return response.status(409).json({ error: "administrator_handover_already_in_progress" }); }
+      const created = await client.query(
+        `INSERT INTO administrator_succession
+           (outgoing_admin_id, successor_id, outgoing_next_role, reason)
+         VALUES ($1,$2,$3,$4) RETURNING id,status,created_at`,
+        [request.auth.user_id, successor.id, parsed.data.outgoingNextRole, parsed.data.reason]
+      );
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'administrator_succession_proposed','administrator_succession',$2,$3::jsonb)",
+        [request.auth.user_id, created.rows[0].id, JSON.stringify({ successor_id: successor.id, successor_name: successor.full_name, outgoing_next_role: parsed.data.outgoingNextRole, reason: parsed.data.reason })]
+      );
+      await client.query("COMMIT");
+      return response.status(201).json({ succession: created.rows[0] });
+    } catch (error) {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      if (error?.code === "23505") return response.status(409).json({ error: "administrator_handover_already_in_progress" });
+      return response.status(503).json({ error: "administrator_succession_unavailable" });
+    } finally { client?.release(); }
+  });
+
+  router.post("/admin/succession/:successionId/accept", async (request, response) => {
+    const params = z.object({ successionId: z.string().uuid() }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_succession_id" });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const selected = await client.query(
+        "SELECT * FROM administrator_succession WHERE id=$1 FOR UPDATE",
+        [params.data.successionId]
+      );
+      const succession = selected.rows[0];
+      if (!succession) { await client.query("ROLLBACK"); return response.status(404).json({ error: "succession_not_found" }); }
+      if (succession.successor_id !== request.auth.user_id) { await client.query("ROLLBACK"); return response.status(403).json({ error: "succession_invitation_not_for_this_account" }); }
+      if (succession.status !== "pending") { await client.query("ROLLBACK"); return response.status(409).json({ error: "succession_invitation_not_pending" }); }
+      const target = await client.query("SELECT id,role,status FROM users WHERE id=$1 FOR UPDATE", [request.auth.user_id]);
+      if (!target.rows[0] || target.rows[0].status !== "active" || ["public_child","delegate","admin"].includes(target.rows[0].role)) {
+        await client.query("ROLLBACK"); return response.status(409).json({ error: "successor_account_not_eligible" });
+      }
+      await client.query("UPDATE users SET role='admin',updated_at=now() WHERE id=$1", [request.auth.user_id]);
+      await client.query("UPDATE auth_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL", [request.auth.user_id]);
+      await client.query("UPDATE administrator_succession SET status='accepted',accepted_at=now() WHERE id=$1", [succession.id]);
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'administrator_succession_accepted','administrator_succession',$2,$3::jsonb)",
+        [request.auth.user_id, succession.id, JSON.stringify({ outgoing_admin_id: succession.outgoing_admin_id, previous_role: target.rows[0].role, new_role: "admin", outgoing_admin_retains_access: true })]
+      );
+      await client.query("COMMIT");
+      return response.json({ status: "accepted", requiresFreshSignIn: true, outgoingAdministratorRetainsAccess: true });
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "administrator_succession_acceptance_unavailable" });
+    } finally { client?.release(); }
+  });
+
+  router.post("/admin/succession/:successionId/complete", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "accounts:manage")) return;
+    const params = z.object({ successionId: z.string().uuid() }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_succession_id" });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const selected = await client.query("SELECT * FROM administrator_succession WHERE id=$1 FOR UPDATE", [params.data.successionId]);
+      const succession = selected.rows[0];
+      if (!succession) { await client.query("ROLLBACK"); return response.status(404).json({ error: "succession_not_found" }); }
+      if (succession.successor_id !== request.auth.user_id || succession.status !== "accepted" || request.auth.role !== "admin") {
+        await client.query("ROLLBACK"); return response.status(409).json({ error: "successor_administrator_access_required" });
+      }
+      const people = await client.query(
+        "SELECT id,role,status FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE",
+        [[succession.outgoing_admin_id, succession.successor_id]]
+      );
+      const outgoing = people.rows.find(person => person.id === succession.outgoing_admin_id);
+      const successor = people.rows.find(person => person.id === succession.successor_id);
+      if (!outgoing || outgoing.role !== "admin" || outgoing.status !== "active" || !successor || successor.role !== "admin" || successor.status !== "active") {
+        await client.query("ROLLBACK"); return response.status(409).json({ error: "administrator_handover_state_changed" });
+      }
+      await client.query("UPDATE users SET role=$1,updated_at=now() WHERE id=$2", [succession.outgoing_next_role, succession.outgoing_admin_id]);
+      await client.query("UPDATE auth_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL", [succession.outgoing_admin_id]);
+      await client.query("UPDATE administrator_succession SET status='completed',completed_at=now() WHERE id=$1", [succession.id]);
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'administrator_succession_completed','administrator_succession',$2,$3::jsonb)",
+        [request.auth.user_id, succession.id, JSON.stringify({ outgoing_admin_id: succession.outgoing_admin_id, outgoing_previous_role: "admin", outgoing_new_role: succession.outgoing_next_role, successor_id: succession.successor_id, successor_role: "admin", successor_access_verified: true })]
+      );
+      await client.query("COMMIT");
+      return response.json({ status: "completed", outgoingAdministratorRole: succession.outgoing_next_role, successorRole: "admin", outgoingSessionsRevoked: true });
+    } catch {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "administrator_succession_completion_unavailable" });
+    } finally { client?.release(); }
+  });
+
+  router.post("/admin/succession/:successionId/cancel", async (request, response) => {
+    if (!requirePermissionForRoute(request, response, "accounts:manage")) return;
+    const params = z.object({ successionId: z.string().uuid() }).safeParse(request.params);
+    if (!params.success) return response.status(400).json({ error: "invalid_succession_id" });
+    try {
+      const result = await pool.query(
+        "UPDATE administrator_succession SET status='cancelled',cancelled_at=now() WHERE id=$1 AND outgoing_admin_id=$2 AND status='pending' RETURNING id",
+        [params.data.successionId, request.auth.user_id]
+      );
+      if (!result.rows[0]) return response.status(409).json({ error: "pending_succession_cannot_be_cancelled" });
+      await pool.query(
+        "INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'administrator_succession_cancelled','administrator_succession',$2,'{}'::jsonb)",
+        [request.auth.user_id, params.data.successionId]
+      );
+      return response.json({ status: "cancelled" });
+    } catch {
+      return response.status(503).json({ error: "administrator_succession_cancellation_unavailable" });
+    }
+  });
+
   const delegateVerificationSchema = z.object({
     verificationReference: z.string().trim().min(3).max(120),
     notes: z.string().trim().max(500).optional().default("")
