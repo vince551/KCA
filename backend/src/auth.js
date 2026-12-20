@@ -663,7 +663,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       client = await pool.connect();
       await client.query("BEGIN");
       const selected = await client.query(
-        "SELECT id, role, status FROM users WHERE id = $1 FOR UPDATE",
+        "SELECT id, role, status, password_hash, passphrase_hash FROM users WHERE id = $1 FOR UPDATE",
         [params.data.userId]
       );
       const target = selected.rows[0];
@@ -730,15 +730,28 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
         return response.status(409).json({ error: "account_requires_provisioning" });
       }
       const childAccountRoles = ["public_child", "delegate"];
-      const targetIsChildAccount = childAccountRoles.includes(target.role);
-      const requestedIsChildAccount = childAccountRoles.includes(body.data.role);
-      if (targetIsChildAccount !== requestedIsChildAccount) {
-        await client.query("ROLLBACK");
-        return response.status(409).json({ error: "account_credential_type_mismatch" });
-      }
-      if (target.role === "public_child" && body.data.role === "delegate") {
-        await client.query("ROLLBACK");
-        return response.status(409).json({ error: "use_authorised_assembly_verification" });
+      const targetUsesChildCredential = childAccountRoles.includes(target.role);
+      const requestedUsesChildCredential = childAccountRoles.includes(body.data.role);
+      const roleChanged = target.role !== body.data.role;
+      if (roleChanged && targetUsesChildCredential !== requestedUsesChildCredential) {
+        const existingCredential = targetUsesChildCredential ? target.passphrase_hash : target.password_hash;
+        if (!existingCredential) {
+          await client.query("ROLLBACK");
+          return response.status(409).json({ error: "account_credential_missing_reset_required" });
+        }
+        if (requestedUsesChildCredential) {
+          await client.query(
+            "UPDATE users SET role = $1, passphrase_hash = password_hash, password_hash = NULL, updated_at = now() WHERE id = $2",
+            [body.data.role, target.id]
+          );
+        } else {
+          await client.query(
+            "UPDATE users SET role = $1, password_hash = passphrase_hash, passphrase_hash = NULL, updated_at = now() WHERE id = $2",
+            [body.data.role, target.id]
+          );
+        }
+      } else if (roleChanged) {
+        await client.query("UPDATE users SET role = $1, updated_at = now() WHERE id = $2", [body.data.role, target.id]);
       }
       if (target.role === "admin" && target.status === "active" && body.data.role !== "admin") {
         const count = await client.query(
@@ -749,16 +762,22 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
           return response.status(409).json({ error: "cannot_demote_last_active_admin" });
         }
       }
-      await client.query("UPDATE users SET role = $1, updated_at = now() WHERE id = $2", [body.data.role, target.id]);
+      if (roleChanged) {
+        await client.query("UPDATE auth_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [target.id]);
+      }
       await client.query(
         `INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, metadata)
          VALUES ($1, 'account_role_changed', 'user', $2, $3::jsonb)`,
         [request.auth.user_id, target.id, JSON.stringify({
-          previous_role: target.role, new_role: body.data.role, reason: body.data.reason
+          previous_role: target.role,
+          new_role: body.data.role,
+          reason: body.data.reason,
+          credential_type_changed: roleChanged && targetUsesChildCredential !== requestedUsesChildCredential,
+          sessions_revoked: roleChanged
         })]
       );
       await client.query("COMMIT");
-      return response.json({ account: { id: target.id, role: body.data.role } });
+      return response.json({ account: { id: target.id, role: body.data.role }, sessionsRevoked: roleChanged });
     } catch {
       if (client) { try { await client.query("ROLLBACK"); } catch {} }
       return response.status(503).json({ error: "account_role_update_unavailable" });
