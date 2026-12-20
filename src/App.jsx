@@ -669,7 +669,7 @@ function AdminConsole({csrfToken,notify}) {
         </form>
         <div className="toolbar admin-filters">
           <div className="search-box"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>e.key==='Enter'&&loadAccounts()} placeholder="Search name or official email"/></div>
-          <select value={roleFilter} onChange={e=>setRoleFilter(e.target.value)}><option value="">All roles</option>{roleOptions.filter(value=>account.role==='admin'?value==='admin':value!=='admin').map(value=><option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}</select>
+          <select value={roleFilter} onChange={e=>setRoleFilter(e.target.value)}><option value="">All roles</option>{roleOptions.map(value=><option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}</select>
           <select value={status} onChange={e=>setStatus(e.target.value)}><option value="active">Active accounts</option><option value="suspended">Suspended accounts</option><option value="">All statuses</option></select>
           <button className="button button-light" onClick={loadAccounts}>Search</button>
         </div>
