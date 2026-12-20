@@ -45,7 +45,7 @@ test("coordinator can verify an active public child as a delegate with an audit 
   const candidateId = "6f1e2d4c-5b6a-4789-8abc-1234567890ab";
   const pool = sessionPool("coordinator", async sql => {
     if (sql === "BEGIN" || sql === "COMMIT" || sql === "ROLLBACK") return { rows: [] };
-    if (sql.includes("SELECT id, role, status FROM users")) return {
+    if (sql.includes("SELECT id, role, status, password_hash, passphrase_hash FROM users")) return {
       rows: [{ id: candidateId, role: "public_child", status: "active" }]
     };
     if (sql.includes("UPDATE users SET role = 'delegate'")) return { rows: [] };
@@ -164,7 +164,7 @@ test("administrator cannot suspend the last active administrator", async () => {
   const targetId = "7f1e2d4c-5b6a-4789-8abc-1234567890ab";
   const pool = sessionPool("admin", async sql => {
     if (["BEGIN","ROLLBACK","COMMIT"].includes(sql)) return { rows: [] };
-    if (sql.includes("SELECT id, role, status FROM users")) return { rows: [{ id: targetId, role: "admin", status: "active" }] };
+    if (sql.includes("SELECT id, role, status, password_hash, passphrase_hash FROM users")) return { rows: [{ id: targetId, role: "admin", status: "active" }] };
     if (sql.includes("active_admins")) return { rows: [{ active_admins: 1 }] };
     throw new Error("Unexpected transaction query: " + sql);
   });
@@ -183,7 +183,7 @@ test("administrator cannot demote the last active administrator", async () => {
   const targetId = "8f1e2d4c-5b6a-4789-8abc-1234567890ab";
   const pool = sessionPool("admin", async sql => {
     if (["BEGIN","ROLLBACK","COMMIT"].includes(sql)) return { rows: [] };
-    if (sql.includes("SELECT id, role, status FROM users")) return { rows: [{ id: targetId, role: "admin", status: "active" }] };
+    if (sql.includes("SELECT id, role, status, password_hash, passphrase_hash FROM users")) return { rows: [{ id: targetId, role: "admin", status: "active" }] };
     if (sql.includes("active_admins")) return { rows: [{ active_admins: 1 }] };
     throw new Error("Unexpected transaction query: " + sql);
   });
@@ -198,11 +198,14 @@ test("administrator cannot demote the last active administrator", async () => {
   });
 });
 
-test("administrator cannot bypass formal delegate verification by changing a public-child role", async () => {
+test("administrator can promote a public child to delegate", async () => {
   const targetId = "9f1e2d4c-5b6a-4789-8abc-1234567890ab";
   const pool = sessionPool("admin", async sql => {
     if (["BEGIN","ROLLBACK","COMMIT"].includes(sql)) return { rows: [] };
-    if (sql.includes("SELECT id, role, status FROM users")) return { rows: [{ id: targetId, role: "public_child", status: "active" }] };
+    if (sql.includes("SELECT id, role, status, password_hash, passphrase_hash FROM users")) return { rows: [{ id: targetId, role: "public_child", status: "active", password_hash: null, passphrase_hash: "child-hash" }] };
+    if (sql.includes("UPDATE users SET role = $1")) return { rows: [] };
+    if (sql.includes("UPDATE auth_sessions SET revoked_at")) return { rows: [] };
+    if (sql.includes("INSERT INTO audit_logs")) return { rows: [] };
     throw new Error("Unexpected transaction query: " + sql);
   });
   await withServer(createApp({ pool, fingerprintSecret: "a-test-fingerprint-secret-that-is-long-enough" }), async baseUrl => {
@@ -210,8 +213,8 @@ test("administrator cannot bypass formal delegate verification by changing a pub
       method: "PATCH", headers: { cookie, "x-csrf-token": csrfToken, "content-type": "application/json" },
       body: JSON.stringify({ role: "delegate", reason: "Delegate election result" })
     });
-    assert.equal(response.status, 409);
-    assert.deepEqual(await response.json(), { error: "use_authorised_assembly_verification" });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { account: { id: targetId, role: "delegate" }, sessionsRevoked: true });
   });
 });
 
