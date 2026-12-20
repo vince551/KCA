@@ -9,14 +9,14 @@ const gold="#d9b56d",navy="#102b4d";
 const labelStatus=value=>(value||"").replaceAll("_"," ").toUpperCase();
 
 function Seat({seat,selected,onSelect,voteStatus,divisionOpen,ownHasVoted,publicView=false}){
- const member=seat.member,speaking=!!member?.is_speaking,occupied=!!member,micReady=member?.microphone_status==="requested"||member?.microphone_status==="recognised";
- const material= speaking?"#16a66a":occupied?"#286b8e":"#173e5b";
+ const member=seat.member,speaking=!!member?.is_speaking,occupied=!!member,own=!!member?.is_own,micReady=member?.microphone_status==="requested"||member?.microphone_status==="recognised";
+ const material=speaking?"#16a66a":own?"#d9b56d":occupied?"#286b8e":"#173e5b";
  return <group position={seat.position} rotation={[0,seat.rotation,0]} onClick={e=>{e.stopPropagation();onSelect(seat.seatNumber);}}>
   <mesh position={[0,.48,-.12]} castShadow receiveShadow>
-   <boxGeometry args={[.76,.9,.2]}/><meshStandardMaterial color={material} roughness={.32} metalness={.18} emissive={speaking?"#087b48":"#071c2d"} emissiveIntensity={speaking?1.1:.12}/>
+   <boxGeometry args={[.76,.9,.2]}/><meshStandardMaterial color={material} roughness={.32} metalness={.18} emissive={speaking?"#087b48":own?"#8a6425":"#071c2d"} emissiveIntensity={speaking?1.1:own?.65:.12}/>
   </mesh>
   <mesh position={[0,.16,.2]} castShadow receiveShadow>
-   <boxGeometry args={[.78,.2,.72]}/><meshStandardMaterial color={speaking?"#35d78c":occupied?"#367e9e":"#204c69"} roughness={.38} metalness={.12}/>
+   <boxGeometry args={[.78,.2,.72]}/><meshStandardMaterial color={speaking?"#35d78c":own?"#f0cc7c":occupied?"#367e9e":"#204c69"} roughness={.38} metalness={.12}/>
   </mesh>
   <mesh position={[-.34,.29,.05]} castShadow><boxGeometry args={[.09,.38,.48]}/><meshStandardMaterial color="#c2a267" metalness={.55} roughness={.38}/></mesh>
   <mesh position={[.34,.29,.05]} castShadow><boxGeometry args={[.09,.38,.48]}/><meshStandardMaterial color="#c2a267" metalness={.55} roughness={.38}/></mesh>
@@ -30,8 +30,8 @@ function Seat({seat,selected,onSelect,voteStatus,divisionOpen,ownHasVoted,public
   <Text position={[0,.75,1.06]} fontSize={.047} maxWidth={.9} color="#b9d0e2" anchorX="center" anchorY="middle">{publicView?(occupied?"ASSEMBLY DELEGATE":"OPEN SEAT"):member?([member.ward,member.sub_county,member.county].filter(Boolean).join(" · ")||("SEAT "+String(seat.seatNumber).padStart(2,"0"))):"AVAILABLE · SEAT "+String(seat.seatNumber).padStart(2,"0")}</Text>
   <Text position={[0,.65,1.06]} fontSize={.038} maxWidth={.9} color={speaking?"#8affc2":divisionOpen?(voteStatus?.hasVoted|| (member?.is_own&&ownHasVoted)?"#8affc2":"#f3cf83"):"#9eb9ca"} anchorX="center" anchorY="middle">{publicView?(occupied?"SEATED":"AVAILABLE"):member?(speaking?"MIC LIVE":member.microphone_status==="requested"?"REQUEST QUEUED":member.microphone_status==="recognised"?"MIC READY":"MIC OFF"):"SEAT AVAILABLE"}{divisionOpen&&member?" · "+(voteStatus?.hasVoted|| (member.is_own&&ownHasVoted)?"VOTED":voteStatus?"AWAITING":"DIVISION"):""}</Text>
   <Text position={[0,.55,1.06]} fontSize={.045} maxWidth={.9} color={speaking?"#8affc2":divisionOpen&&member?(voteStatus?.hasVoted||(member.is_own&&ownHasVoted)?"#8affc2":"#f3cf83"):"#b9d0e2"} anchorX="center" anchorY="middle">{publicView?(occupied?"PARTICIPATING":"AWAITING DELEGATE"):speaking?"TIME LEFT · "+formatTime(member.seconds_remaining):divisionOpen&&member?(voteStatus?(voteStatus.hasVoted?"BALLOT RECORDED":"BALLOT DUE"):member.is_own?(ownHasVoted?"YOUR BALLOT RECORDED":"YOUR BALLOT DUE"):"VOTING IN PROGRESS"):member?(member.microphone_status==="requested"?"WAITING FOR RECOGNITION":member.microphone_status==="recognised"?"READY FOR THE FLOOR":"READY"):"AWAITING DELEGATE"}</Text>
-  <mesh position={[0,1.02,-.115]}><sphereGeometry args={[.055,12,10]}/><meshStandardMaterial color={speaking?"#8affc2":occupied?"#d9b56d":"#6d91aa"} emissive={speaking?"#22e889":"#000000"} emissiveIntensity={speaking?2:0}/></mesh>
-  {selected&&<mesh position={[0,.03,.05]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[.48,.58,32]}/><meshBasicMaterial color="#ffffff" transparent opacity={.9}/></mesh>}
+  <mesh position={[0,1.02,-.115]}><sphereGeometry args={[.055,12,10]}/><meshStandardMaterial color={speaking?"#8affc2":own?"#ffe3a0":occupied?"#d9b56d":"#6d91aa"} emissive={speaking?"#22e889":own?"#d9b56d":"#000000"} emissiveIntensity={speaking?2:own?.8:0}/></mesh>
+  {own&&<mesh position={[0,.035,.05]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[.49,.61,32]}/><meshBasicMaterial color="#f4ca70" transparent opacity={.95}/></mesh>}{selected&&<mesh position={[0,.04,.05]} rotation={[-Math.PI/2,0,0]}><ringGeometry args={[.64,.7,32]}/><meshBasicMaterial color="#ffffff" transparent opacity={.9}/></mesh>}
   <Text position={[0,.78,.015]} fontSize={.11} color="#f4f8fc" anchorX="center" anchorY="middle">{String(seat.seatNumber).padStart(2,"0")}</Text>
   {speaking&&<Text position={[0,1.28,0]} fontSize={.16} color="#9affc8" outlineWidth={.012} outlineColor="#063d2b" anchorX="center">{formatTime(member.seconds_remaining)}</Text>}
  </group>;
