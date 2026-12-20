@@ -663,7 +663,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       client = await pool.connect();
       await client.query("BEGIN");
       const selected = await client.query(
-        "SELECT id, role, status, password_hash, passphrase_hash FROM users WHERE id = $1 FOR UPDATE",
+        "SELECT id, role, status FROM users WHERE id = $1 FOR UPDATE",
         [params.data.userId]
       );
       const target = selected.rows[0];
@@ -717,7 +717,7 @@ export function createAuthRouter({ pool, production = false, fingerprintSecret =
       client = await pool.connect();
       await client.query("BEGIN");
       const selected = await client.query(
-        "SELECT id, role, status FROM users WHERE id = $1 FOR UPDATE",
+        "SELECT id, role, status, password_hash, passphrase_hash FROM users WHERE id = $1 FOR UPDATE",
         [params.data.userId]
       );
       const target = selected.rows[0];
