@@ -38,7 +38,7 @@ const navGroups = [
   ]},
   { label: 'GOVERNANCE & OVERSIGHT', items: [
     ['My Profile', UserCog, 'profile:read_own'],
-    ['Delegate Verification', UserCheck, 'delegates:verify'], ['Guardian Consent & Child Accounts', ShieldCheck, 'children:review'], ['Impact & Monitoring', Activity, 'impact:read'], ['Administration', UserCog, 'accounts:manage']
+    ['Delegate Verification', UserCheck, 'delegates:verify'], ['Guardian Consent & Child Accounts', ShieldCheck, 'children:review'], ['Impact & Monitoring', Activity, 'impact:read'], ['Administrator Succession', ShieldCheck, 'profile:read_own'], ['Administration', UserCog, 'accounts:manage']
   ]}
 ];
 
@@ -232,6 +232,7 @@ function App() {
         {active === 'Delegate Verification' && <DelegateVerification csrfToken={csrfToken} notify={notify}/>}
         {active === 'Guardian Consent & Child Accounts' && <CoordinatorConsentReview csrfToken={csrfToken} notify={notify}/>}
         {active === 'Administration' && <AdminConsole csrfToken={csrfToken} notify={notify}/>}
+        {active === 'Administrator Succession' && <SuccessionCentre role={accountRole} csrfToken={csrfToken} notify={notify}/>}
         {active === 'My Profile' && <ProfileCentre role={accountRole} csrfToken={csrfToken} notify={notify} onProfileUpdate={setName}/>}
         {active === 'Committee Workspace' && <CommitteeWorkspace role={accountRole} csrfToken={csrfToken} notify={notify}/>}
         {['My Consultations','Consultation Management','Voices & Feedback','Voice Review & Fast-Track','Safeguarding Referrals','Assembly Operations','Visitor Gallery Management','Stakeholder Response','Stakeholder Update Review','Official Documents','Impact & Monitoring'].includes(active) && <OperationsCentre section={active} role={accountRole} csrfToken={csrfToken} notify={notify}/>}
@@ -468,6 +469,88 @@ const auditEntityLabel = type => ({
   minutes:"Official sitting minutes"
 }[type] || "Assembly activity");
  
+function SuccessionCentre({role,csrfToken,notify}) {
+  const [record,setRecord]=useState(null);
+  const [accounts,setAccounts]=useState([]);
+  const [successorId,setSuccessorId]=useState('');
+  const [outgoingNextRole,setOutgoingNextRole]=useState('coordinator');
+  const [reason,setReason]=useState('');
+  const [loading,setLoading]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const apiError=async response=>{const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||'The request could not be completed.');return data;};
+  const refresh=async()=>{
+    setLoading(true);setError('');
+    try{
+      const data=await apiError(await fetch(API_BASE+'/auth/admin/succession',{credentials:'include'}));
+      setRecord(data.succession||null);
+      if(role==='admin'){
+        const list=await apiError(await fetch(API_BASE+'/auth/admin/accounts?status=active',{credentials:'include'}));
+        setAccounts((list.accounts||[]).filter(a=>a.role!=='admin'&&a.role!=='public_child'&&a.role!=='delegate'));
+      }
+    }catch(err){setError(err.message);}finally{setLoading(false);}
+  };
+  useEffect(()=>{refresh();},[role]);
+  const start=async event=>{
+    event.preventDefault();if(!successorId||reason.trim().length<10)return;
+    setBusy(true);setError('');
+    try{
+      await apiError(await fetch(API_BASE+'/auth/admin/succession',{method:'POST',credentials:'include',headers:{'content-type':'application/json','x-csrf-token':csrfToken},body:JSON.stringify({successorId,outgoingNextRole,reason:reason.trim()})}));
+      setReason('');await refresh();notify('Administrator handover proposed. The selected successor must accept it.');
+    }catch(err){setError(err.message);}finally{setBusy(false);}
+  };
+  const accept=async()=>{
+    if(!record||!window.confirm('Accept the administrator appointment? Your account will become an administrator and you must sign in again. The current administrator will retain access until you verify your dashboard.'))return;
+    setBusy(true);setError('');
+    try{
+      await apiError(await fetch(API_BASE+'/auth/admin/succession/'+record.id+'/accept',{method:'POST',credentials:'include',headers:{'x-csrf-token':csrfToken}}));
+      window.location.reload();
+    }catch(err){setError(err.message);setBusy(false);}
+  };
+  const complete=async()=>{
+    if(!record||!window.confirm('Confirm that you have signed in again and successfully accessed the Administrator Dashboard? This will complete the handover and change the outgoing administrator to their agreed role.'))return;
+    setBusy(true);setError('');
+    try{
+      await apiError(await fetch(API_BASE+'/auth/admin/succession/'+record.id+'/complete',{method:'POST',credentials:'include',headers:{'x-csrf-token':csrfToken}}));
+      await refresh();notify('Administrator handover completed and recorded in the audit trail.');
+    }catch(err){setError(err.message);}finally{setBusy(false);}
+  };
+  const cancel=async()=>{
+    if(!record||!window.confirm('Cancel this pending administrator handover?'))return;
+    setBusy(true);setError('');
+    try{await apiError(await fetch(API_BASE+'/auth/admin/succession/'+record.id+'/cancel',{method:'POST',credentials:'include',headers:{'x-csrf-token':csrfToken}}));await refresh();notify('Pending handover cancelled.');}
+    catch(err){setError(err.message);}finally{setBusy(false);}
+  };
+  return <div className="admin-console">
+    <section className="panel">
+      <SectionHeader title="Administrator succession" action="Refresh" onAction={refresh}/>
+      <p className="muted small">A secure, audited transfer of platform authority. The outgoing administrator remains active until the successor has signed in again and confirmed access to the Administrator Dashboard.</p>
+      {error&&<p className="form-note" role="alert">{error}</p>}
+      {loading?<p className="muted">Checking handover status…</p>:record?<div className="admin-overview-panel">
+        <div className="audit-event-top"><h3>Handover {record.status==='pending'?'awaiting acceptance':'awaiting final confirmation'}</h3><span className="pill">{record.status}</span></div>
+        <p><b>Outgoing administrator:</b> {record.outgoing_name}</p>
+        <p><b>Proposed successor:</b> {record.successor_name}</p>
+        <p><b>Outgoing role after transfer:</b> {record.outgoing_next_role.replaceAll('_',' ')}</p>
+        <p><b>Reason:</b> {record.reason}</p>
+        {record.status==='pending'&&record.successor_id===undefined&&null}
+        {record.status==='pending'&&<p className="muted small">The proposed successor must open Administrator Succession and accept the appointment.</p>}
+        {record.status==='accepted'&&record.successor_id&&role==='admin'&&<div className="form-note"><ShieldCheck size={16}/> Successor appointed. Sign in again, confirm that the Administrator Dashboard opens, then complete the handover below.</div>}
+        {record.status==='accepted'&&record.successor_id&&role==='admin'&&<button className="button button-primary" disabled={busy} onClick={complete}>{busy?'Completing…':'Confirm access and complete handover'}</button>}
+        {record.status==='pending'&&role==='admin'&&<button className="button button-outline" disabled={busy} onClick={cancel}>Cancel handover</button>}
+      </div>:role==='admin'?<form className="admin-create-form" onSubmit={start}>
+        <div><h3>Appoint the next administrator</h3><p>Select an active official account. The successor must accept before being promoted. You remain an administrator until the successor confirms access.</p></div>
+        <div className="admin-create-grid">
+          <label>Successor account<select value={successorId} onChange={e=>setSuccessorId(e.target.value)} required><option value="">Choose an active official</option>{accounts.map(a=><option key={a.id} value={a.id}>{a.full_name} · {a.role.replaceAll('_',' ')}</option>)}</select></label>
+          <label>Your role after handover<select value={outgoingNextRole} onChange={e=>setOutgoingNextRole(e.target.value)}><option value="coordinator">Coordinator</option><option value="clerk">Assembly clerk</option><option value="secretariat">Secretariat reviewer</option><option value="stakeholder">Stakeholder</option></select></label>
+          <label className="admin-create-reason">Reason for transfer<textarea value={reason} onChange={e=>setReason(e.target.value)} minLength={10} maxLength={500} rows={3} placeholder="Record the reason and authority for this handover" required/></label>
+        </div>
+        <button className="button button-primary" type="submit" disabled={busy||!successorId||reason.trim().length<10}>{busy?'Submitting…':'Propose administrator handover'}</button>
+      </form>:<p className="muted">There is no administrator handover awaiting your action.</p>}
+      <div className="admin-overview-panel"><h3>How the handover works</h3><ol><li>The current administrator proposes a successor and chooses their next role.</li><li>The successor reviews and accepts the appointment.</li><li>The successor signs in again with administrator access.</li><li>The successor verifies the dashboard and completes the handover. Only then is the outgoing administrator demoted.</li></ol></div>
+    </section>
+  </div>;
+}
+
 function AdminConsole({csrfToken,notify}) {
   const [tab,setTab]=useState('overview');
   const [summary,setSummary]=useState(null);
