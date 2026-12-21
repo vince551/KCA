@@ -1143,3 +1143,49 @@ input,textarea,select{accent-color:#0757ad}
   min-width: 0;
   white-space: normal;
 }
+
+
+/* Coordinator voice review register */
+.voice-register-panel{overflow:hidden}
+.voice-register-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding-bottom:17px;border-bottom:1px solid #e9eef4}
+.voice-register-heading h3{font:800 20px Manrope,sans-serif;color:#17365d;margin:5px 0 6px}
+.voice-register-heading .eyebrow{font-size:9px;letter-spacing:.15em;font-weight:800;color:#b08b3d}
+.voice-register-heading p{max-width:620px;margin:0;line-height:1.6}
+.voice-register-count{flex:0 0 auto;min-width:82px;padding:10px 14px;text-align:center;background:#f1f5fa;border:1px solid #e1e9f2;border-radius:12px}
+.voice-register-count strong{display:block;font:800 23px Manrope;color:#17365d;line-height:1.1}
+.voice-register-count span{display:block;margin-top:4px;font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#71849a}
+.voice-register-table-wrap{width:100%;overflow-x:auto;margin-top:17px;border:1px solid #e4eaf1;border-radius:12px}
+.voice-register-table{width:100%;min-width:850px;border-collapse:separate;border-spacing:0;background:#fff}
+.voice-register-table th{padding:13px 14px;background:#f4f7fb;color:#667a91;text-align:left;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;border-bottom:1px solid #e2e9f1;white-space:nowrap}
+.voice-register-table td{padding:15px 14px;border-bottom:1px solid #edf1f5;color:#43576d;font-size:11px;vertical-align:top;line-height:1.5}
+.voice-register-table tbody tr:last-child td{border-bottom:0}
+.voice-register-table tbody tr:hover{background:#fbfcfe}
+.voice-register-contribution{min-width:230px}
+.voice-register-contribution>strong{display:block;color:#1d3858;font-size:12px;font-weight:800;line-height:1.45}
+.voice-register-contribution details{margin-top:7px}
+.voice-register-contribution summary{display:inline-flex;align-items:center;gap:5px;color:#2766a5;font-size:10px;font-weight:700;cursor:pointer;list-style:none}
+.voice-register-contribution summary::-webkit-details-marker{display:none}
+.voice-register-contribution summary:after{content:"＋";font-size:12px}
+.voice-register-contribution details[open] summary:after{content:"−"}
+.voice-register-contribution details>p{max-width:360px;margin:9px 0;color:#52677d;font-size:11px;line-height:1.65;white-space:pre-wrap}
+.voice-register-contribution details>small{display:block;margin-top:7px;color:#7d8da0;font-size:9px}
+.voice-register-summary{margin-top:10px;padding:10px 11px;background:#f2f7fc;border-left:3px solid #6d9ac4;border-radius:0 7px 7px 0}
+.voice-register-summary b{font-size:9px;color:#42688e;text-transform:uppercase;letter-spacing:.06em}
+.voice-register-summary p{margin:4px 0 0;color:#435a70;font-size:10px;line-height:1.55}
+.voice-register-ref{overflow-wrap:anywhere}
+.voice-register-topic{display:inline-block;padding:5px 9px;background:#eef3f8;border:1px solid #e1e8f0;border-radius:20px;color:#4e6680;font-size:9px;font-weight:700;white-space:nowrap}
+.voice-register-status{display:inline-block;padding:6px 9px;border-radius:7px;background:#eef2f6;color:#50647a;font-size:9px;font-weight:800;white-space:nowrap}
+.voice-register-status.status-consolidated{background:#e8f4ed;color:#28734b}
+.voice-register-status.status-escalated,.voice-register-status.status-referred_to_safeguarding{background:#fff1e8;color:#a6532c}
+.voice-register-status.status-responded{background:#eaf3fb;color:#28679b}
+.voice-register-status.status-closed{background:#eef0f3;color:#586575}
+.voice-register-release{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:700;white-space:nowrap}
+.voice-register-release i{width:7px;height:7px;border-radius:50%;background:#9aa8b7}
+.voice-register-release.is-published{color:#28734b}
+.voice-register-release.is-published i{background:#35a36b}
+.voice-register-release.is-private{color:#68798b}
+.voice-register-footnote{margin:12px 2px 0;color:#8795a5;font-size:9px;line-height:1.5}
+.voice-register-empty{margin-top:16px;padding:28px 18px;text-align:center;background:#f8fafc;border:1px dashed #d8e1eb;border-radius:10px}
+.voice-register-empty strong{display:block;color:#294765;font-size:12px}
+.voice-register-empty p{margin:6px 0 0;color:#7a8a9b;font-size:10px;line-height:1.5}
+@media(max-width:650px){.voice-register-heading{gap:10px}.voice-register-heading h3{font-size:17px}.voice-register-count{min-width:68px;padding:8px 10px}.voice-register-count strong{font-size:20px}.voice-register-table-wrap{margin-top:13px}}
