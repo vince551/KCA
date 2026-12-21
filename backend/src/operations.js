@@ -458,6 +458,34 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+  router.get("/coordinator/implementation/assignments", async (request, response) => {
+    if (!allowed(request, response, "assignments:read")) return;
+    try {
+      const result = await pool.query(
+        `SELECT r.resolution_number,m.title AS motion_title,sa.organisation,sa.due_at,
+          latest.status AS progress_status,
+          CASE WHEN latest.publication_status='published' THEN latest.public_summary ELSE NULL END AS public_summary,
+          latest.created_at AS last_update_at,
+          (sa.due_at IS NOT NULL AND sa.due_at < now() AND COALESCE(latest.status,'received') <> 'done') AS is_overdue
+         FROM stakeholder_assignments sa
+         JOIN resolutions r ON r.id=sa.resolution_id
+         JOIN motions m ON m.id=r.motion_id
+         LEFT JOIN LATERAL (
+           SELECT status,public_summary,publication_status,created_at
+           FROM stakeholder_updates WHERE assignment_id=sa.id
+           ORDER BY created_at DESC LIMIT 1
+         ) latest ON true
+         WHERE sa.revoked_at IS NULL
+         ORDER BY is_overdue DESC,sa.due_at ASC NULLS LAST
+         LIMIT 200`
+      );
+      await audit(pool,request.auth.user_id,"coordinator_implementation_progress_accessed","stakeholder_assignments",null,{returned_count:result.rows.length});
+      return response.json({assignments:result.rows});
+    } catch {
+      return response.status(503).json({error:"coordinator_implementation_progress_unavailable"});
+    }
+  });
+
   router.get("/review/safeguarding", async (request, response) => {
     if (!allowed(request, response, "safeguarding:refer")) return;
     try {
