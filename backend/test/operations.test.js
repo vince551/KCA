@@ -92,6 +92,7 @@ test("coordinator follow-up is read-only and returns no stakeholder identity or 
  let sqlSeen="";
  const pool=poolFor("coordinator",async(sql)=>{
   if(sql.includes("FROM stakeholder_assignments sa")){sqlSeen=sql;return {rows:[{resolution_number:"KCA/RES/001",motion_title:"Improve school sanitation",organisation:"County Education Office",due_at:new Date().toISOString(),progress_status:"in_progress",public_summary:null,is_overdue:false}]};}
+  if(sql.includes("INSERT INTO audit_logs"))return {rows:[]};
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
