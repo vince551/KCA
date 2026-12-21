@@ -21,7 +21,7 @@ const ROLE_PERMISSIONS = Object.freeze({
     "forums:read", "proposals:read", "impact:read", "broadcast:manage", "profile:read_own"],
   coordinator: ["notifications:read_own", "consultations:manage", 
     "workspace:read", "forums:read", "proposals:read", "children:review",
-    "delegates:verify", "concerns:triage", "safeguarding:refer", "members:read", "impact:read", "profile:read_own", "documents:read"],
+    "delegates:verify", "concerns:triage", "safeguarding:refer", "members:read", "impact:read", "assignments:read", "profile:read_own", "documents:read"],
   stakeholder: ["notifications:read_own", 
     "workspace:read", "stakeholder:assignments:read", "stakeholder:updates:create", "profile:read_own", "documents:read"],
   admin: ["notifications:read_own", 
