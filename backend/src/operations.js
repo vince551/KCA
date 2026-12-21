@@ -1191,9 +1191,12 @@ export function createOperationsRouter({ pool }) {
     const body = z.object({ status: z.enum(["under_debate","committee_review","withdrawn"]) }).strict().safeParse(request.body);
     if (!params.success || !body.success) return response.status(400).json({ error: "invalid_motion_status" });
     let client;
+    let failureStage = "acquire_connection";
     try {
       client = await pool.connect();
+      failureStage = "begin_transaction";
       await client.query("BEGIN");
+      failureStage = "load_motion_and_sitting";
       const current = await client.query(
         `SELECT m.id,m.status,m.vote_opened_at,m.vote_closed_at,s.status AS sitting_status
          FROM motions m JOIN sittings s ON s.id=m.sitting_id
@@ -1240,19 +1243,29 @@ export function createOperationsRouter({ pool }) {
           return response.status(409).json({ error: "recorded_vote_required" });
         }
       }
+      failureStage = "update_motion";
       const result = await client.query(
         "UPDATE motions SET status=$1,closed_at=CASE WHEN $1='withdrawn' THEN now() ELSE closed_at END,updated_at=now() WHERE id=$2 RETURNING id,status",
         [to, params.data.motionId]
       );
+      failureStage = "record_proceedings";
       await client.query(
         "INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ((SELECT sitting_id FROM motions WHERE id=$1),$1,$2,'motion_status',$3,'recorded')",
         [params.data.motionId,request.auth.user_id,"Motion status changed from "+from.replaceAll("_"," ")+" to "+to.replaceAll("_"," ")+ "."]
       );
+      failureStage = "write_audit_log";
       await audit(client,request.auth.user_id,"assembly_motion_status_changed","motion",params.data.motionId,{from_status:from,to_status:to,sitting_status:sittingStatus});
+      failureStage = "commit_transaction";
       await client.query("COMMIT");
       return response.json({ motion: result.rows[0] });
-    } catch {
+    } catch (error) {
       if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      console.error("[operations] motion status update failed", {
+        stage: failureStage,
+        role: request.auth?.role || "unknown",
+        errorName: typeof error?.name === "string" ? error.name : "Error",
+        errorCode: typeof error?.code === "string" ? error.code : undefined
+      });
       return response.status(503).json({ error: "motion_update_unavailable" });
     } finally { client?.release(); }
   });
