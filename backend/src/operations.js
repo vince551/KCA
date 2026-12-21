@@ -427,7 +427,8 @@ export function createOperationsRouter({ pool }) {
                 is_public, source_forum, created_at, updated_at
          FROM concerns
          WHERE status <> 'referred_to_safeguarding' AND theme <> 'protection'
-         ORDER BY CASE status WHEN 'submitted' THEN 0 WHEN 'under_review' THEN 1 WHEN 'escalated' THEN 2 ELSE 3 END,
+           AND status IN ('submitted','under_review') AND assigned_coordinator IS NULL
+         ORDER BY CASE status WHEN 'submitted' THEN 0 WHEN 'under_review' THEN 1 ELSE 2 END,
                   created_at ASC
          LIMIT 100`
       );
@@ -435,6 +436,25 @@ export function createOperationsRouter({ pool }) {
       return response.json({ voices: result.rows });
     } catch {
       return response.status(503).json({ error: "voice_review_queue_unavailable" });
+    }
+  });
+
+  router.get("/review/voices/register", async (request, response) => {
+    if (!allowed(request, response, "concerns:triage")) return;
+    try {
+      const result = await pool.query(
+        `SELECT id, theme, title, description, county, sub_county, ward, status,
+                is_public, public_summary, created_at, updated_at
+         FROM concerns
+         WHERE theme <> 'protection' AND status <> 'referred_to_safeguarding'
+           AND (assigned_coordinator IS NOT NULL OR status NOT IN ('submitted','under_review'))
+         ORDER BY updated_at DESC, created_at DESC
+         LIMIT 500`
+      );
+      await audit(pool,request.auth.user_id,"child_voice_review_register_accessed","concerns",null,{returned_count:result.rows.length});
+      return response.json({ voices: result.rows });
+    } catch {
+      return response.status(503).json({ error: "voice_review_register_unavailable" });
     }
   });
 
