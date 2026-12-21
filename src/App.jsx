@@ -38,7 +38,7 @@ const navGroups = [
   ]},
   { label: 'GOVERNANCE & OVERSIGHT', items: [
     ['My Profile', UserCog, 'profile:read_own'],
-    ['Delegate Verification', UserCheck, 'delegates:verify'], ['Guardian Consent & Child Accounts', ShieldCheck, 'children:review'], ['Stakeholder Follow-up', Handshake, 'assignments:read'], ['Participation Monitoring', Activity, 'impact:read'], ['Coordinator Reports', FileText, 'impact:read'], ['Administrator Succession', ShieldCheck, 'profile:read_own'], ['Administration', UserCog, 'accounts:manage']
+    ['Delegate Verification', UserCheck, 'delegates:verify'], ['Guardian Consent & Child Accounts', ShieldCheck, 'children:review'], ['Stakeholder Follow-up', Handshake, 'assignments:read'], ['Participation Monitoring', Activity, 'impact:read'], ['Coordinator Reports', FileText, 'impact:read'], ['Impact & Monitoring', Activity, 'impact:read'], ['Administrator Succession', ShieldCheck, 'profile:read_own'], ['Administration', UserCog, 'accounts:manage']
   ]}
 ];
 
@@ -197,7 +197,7 @@ function App() {
       </div>
       <nav className="side-nav">
         {navGroups.map(group => {
-          const allowedItems = group.items.filter(([, , permission]) => canAccess(permission));
+          const allowedItems = group.items.filter(([label, , permission]) => canAccess(permission) && !(accountRole === 'coordinator' && label === 'Impact & Monitoring'));
           if (!allowedItems.length) return null;
           return <div className="nav-group" key={group.label}>
             <p>{group.label}</p>
@@ -235,7 +235,7 @@ function App() {
         {active === 'Administrator Succession' && <SuccessionCentre role={accountRole} csrfToken={csrfToken} notify={notify}/>}
         {active === 'My Profile' && <ProfileCentre role={accountRole} csrfToken={csrfToken} notify={notify} onProfileUpdate={setName}/>}
         {active === 'Committee Workspace' && <CommitteeWorkspace role={accountRole} csrfToken={csrfToken} notify={notify}/>}
-        {['My Consultations','Consultation Management','Voices & Feedback','Voice Review & Fast-Track','Safeguarding Referrals','Assembly Operations','Visitor Gallery Management','Stakeholder Response','Stakeholder Update Review','Official Documents','Impact & Monitoring'].includes(active) && <OperationsCentre section={active} role={accountRole} csrfToken={csrfToken} notify={notify}/>}
+        {['My Consultations','Consultation Management','Voices & Feedback','Voice Review & Fast-Track','Safeguarding Referrals','Assembly Operations','Visitor Gallery Management','Stakeholder Response','Stakeholder Update Review','Official Documents','Impact & Monitoring','Stakeholder Follow-up','Participation Monitoring','Coordinator Reports'].includes(active) && <OperationsCentre section={active} role={accountRole} csrfToken={csrfToken} notify={notify}/>}
 
         <footer className="main-footer"><div><b>MCCeAS</b> · Mombasa County Children E-Assembly</div><div>Children’s participation. Shared responsibility. <span>© 2026</span></div></footer>
       </div>
