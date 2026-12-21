@@ -250,6 +250,53 @@ export function createOperationsRouter({ pool }) {
     }
   });
 
+  router.get("/impact/accountability-summary", async (request,response) => {
+    if (!allowed(request,response,"impact:read")) return;
+    const period=z.object({
+      from:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+      to:z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/)
+    }).safeParse(request.query);
+    if(!period.success || period.data.from>period.data.to){
+      return response.status(400).json({error:"invalid_report_period"});
+    }
+    const span=(Date.parse(period.data.to+"T00:00:00Z")-Date.parse(period.data.from+"T00:00:00Z"))/86400000;
+    if(!Number.isFinite(span)||span>366*5) return response.status(400).json({error:"report_period_too_long"});
+    try {
+      const params=[period.data.from,period.data.to];
+      const [voices,assembly,stakeholders]=await Promise.all([
+        pool.query(`SELECT count(*)::int AS total,
+          count(*) FILTER (WHERE status IN ('submitted','under_review','escalated'))::int AS awaiting_review,
+          count(*) FILTER (WHERE status='responded')::int AS responded,
+          count(*) FILTER (WHERE is_public=true AND public_summary IS NOT NULL)::int AS published
+          FROM concerns
+          WHERE theme <> 'protection'
+            AND created_at >= $1::date AND created_at < ($2::date + interval '1 day')`,params),
+        pool.query(`SELECT count(*)::int AS resolutions
+          FROM resolutions
+          WHERE created_at >= $1::date AND created_at < ($2::date + interval '1 day')`,params),
+        pool.query(`SELECT count(*)::int AS overdue_assignments
+          FROM stakeholder_assignments sa
+          JOIN resolutions r ON r.id=sa.resolution_id
+          LEFT JOIN LATERAL (
+            SELECT status FROM stakeholder_updates
+            WHERE assignment_id=sa.id ORDER BY created_at DESC LIMIT 1
+          ) latest ON true
+          WHERE sa.revoked_at IS NULL
+            AND sa.due_at < now()
+            AND COALESCE(latest.status,'received') <> 'done'
+            AND r.created_at >= $1::date AND r.created_at < ($2::date + interval '1 day')`,params)
+      ]);
+      return response.json({
+        period:period.data,
+        voices:voices.rows[0]||{total:0,awaiting_review:0,responded:0,published:0},
+        assembly:assembly.rows[0]||{resolutions:0},
+        stakeholders:stakeholders.rows[0]||{overdue_assignments:0}
+      });
+    } catch {
+      return response.status(503).json({error:"accountability_summary_unavailable"});
+    }
+  });
+
   router.get("/impact/accountability-report", async (request,response) => {
     if (!allowed(request,response,"impact:read")) return;
     const period=z.object({
