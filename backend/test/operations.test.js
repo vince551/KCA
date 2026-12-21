@@ -807,6 +807,29 @@ test("motion cannot enter debate until its sitting is in progress",async()=>{
  });
 });
 
+test("Speaker can open debate and the motion update is recorded atomically",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
+ let updated=false,proceedingsRecorded=false,audited=false,committed=false;
+ const pool=poolFor("speaker",async(sql,params=[])=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="COMMIT"){committed=true;return {rows:[]};}
+  if(sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"submitted",sitting_status:"in_progress"}]};
+  if(sql.includes("UPDATE motions SET status")){
+   updated=true;assert.deepEqual(params,["under_debate",motionId]);
+   return {rowCount:1,rows:[{id:motionId,status:"under_debate"}]};
+  }
+  if(sql.includes("INSERT INTO assembly_proceedings")){proceedingsRecorded=true;return {rows:[]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"under_debate"})});
+  assert.equal(res.status,200);assert.deepEqual((await res.json()).motion,{id:motionId,status:"under_debate"});
+  assert.equal(updated,true);assert.equal(proceedingsRecorded,true);assert.equal(audited,true);assert.equal(committed,true);
+ });
+});
+
 test("motion can close debate only from under debate during an active sitting",async()=>{
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,audited=false;
  const pool=poolFor("clerk",async(sql)=>{
