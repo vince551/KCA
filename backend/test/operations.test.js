@@ -88,6 +88,30 @@ test("coordinator queue only contains unrecorded submissions and the review regi
  });
 });
 
+test("coordinator follow-up is read-only and returns no stakeholder identity or private notes",async()=>{
+ let sqlSeen="";
+ const pool=poolFor("coordinator",async(sql)=>{
+  if(sql.includes("FROM stakeholder_assignments sa")){sqlSeen=sql;return {rows:[{resolution_number:"KCA/RES/001",motion_title:"Improve school sanitation",organisation:"County Education Office",due_at:new Date().toISOString(),progress_status:"in_progress",public_summary:null,is_overdue:false}]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/coordinator/implementation/assignments",{headers:{cookie}});
+  assert.equal(res.status,200);const data=await res.json();
+  assert.equal(data.assignments[0].organisation,"County Education Office");
+  assert.equal(data.assignments[0].progress_status,"in_progress");
+  assert.doesNotMatch(sqlSeen,/stakeholder_name|full_name|latest\.comment/);
+  assert.match(sqlSeen,/publication_status='published'/);
+ });
+});
+
+test("coordinator follow-up permission does not grant assignment creation",async()=>{
+ const pool=poolFor("coordinator");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/resolutions/6f1e2d4c-5b6a-4789-8abc-1234567890ab/assignments",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({stakeholderId:userId,organisation:"County Education Office",dueAt:new Date().toISOString()})});
+  assert.equal(res.status,403);
+ });
+});
+
 test("public child cannot access the coordinator review register",async()=>{
  const pool=poolFor("public_child");
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
