@@ -1245,8 +1245,8 @@ export function createOperationsRouter({ pool }) {
       }
       failureStage = "update_motion";
       const result = await client.query(
-        "UPDATE motions SET status=$1,closed_at=CASE WHEN $1='withdrawn' THEN now() ELSE closed_at END,updated_at=now() WHERE id=$2 RETURNING id,status",
-        [to, params.data.motionId]
+        "UPDATE motions SET status=$1,closed_at=CASE WHEN $3 THEN now() ELSE closed_at END,updated_at=now() WHERE id=$2 RETURNING id,status",
+        [to, params.data.motionId, to === "withdrawn"]
       );
       failureStage = "record_proceedings";
       await client.query(
