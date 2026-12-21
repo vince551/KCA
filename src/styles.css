@@ -1189,3 +1189,8 @@ input,textarea,select{accent-color:#0757ad}
 .voice-register-empty strong{display:block;color:#294765;font-size:12px}
 .voice-register-empty p{margin:6px 0 0;color:#7a8a9b;font-size:10px;line-height:1.5}
 @media(max-width:650px){.voice-register-heading{gap:10px}.voice-register-heading h3{font-size:17px}.voice-register-count{min-width:68px;padding:8px 10px}.voice-register-count strong{font-size:20px}.voice-register-table-wrap{margin-top:13px}}
+
+.voice-register-export{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin-left:auto}
+.voice-register-export .button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:8px 11px;font-size:11px}
+.voice-register-export .button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:760px){.voice-register-heading{flex-wrap:wrap}.voice-register-export{order:3;width:100%;justify-content:flex-start;margin-left:0}.voice-register-count{margin-left:auto}}
