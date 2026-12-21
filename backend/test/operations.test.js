@@ -72,6 +72,31 @@ test("coordinator review queue omits the submitting child's identity",async()=>{
 });
 
 
+test("coordinator queue only contains unrecorded submissions and the review register contains saved decisions",async()=>{
+ const seen=[];
+ const pool=poolFor("coordinator",async(sql)=>{if(sql.includes("FROM concerns")){seen.push(sql);return {rows:[{id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",theme:"environment",title:"Environmental awareness in schools",status:"consolidated",is_public:false,created_at:new Date(),updated_at:new Date()}]};}return {rows:[]};});
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const queue=await fetch(base+"/auth/operations/review/voices",{headers:{cookie}});
+  assert.equal(queue.status,200);
+  const register=await fetch(base+"/auth/operations/review/voices/register",{headers:{cookie}});
+  assert.equal(register.status,200);
+  const data=await register.json();
+  assert.equal(data.voices[0].title,"Environmental awareness in schools");
+  assert.match(seen[0],/assigned_coordinator IS NULL/);
+  assert.match(seen[1],/assigned_coordinator IS NOT NULL/);
+  assert.doesNotMatch(seen[1],/submitted_by|full_name|email_normalized/);
+ });
+});
+
+test("public child cannot access the coordinator review register",async()=>{
+ const pool=poolFor("public_child");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/review/voices/register",{headers:{cookie}});
+  assert.equal(res.status,403);
+  assert.deepEqual(await res.json(),{error:"permission_denied"});
+ });
+});
+
 test("stakeholder assignment creation requires an implementation deadline",async()=>{
  const pool=poolFor("clerk");
  const resolutionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";
