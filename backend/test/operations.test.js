@@ -816,7 +816,7 @@ test("Speaker can open debate and the motion update is recorded atomically",asyn
   if(sql==="ROLLBACK")return {rows:[]};
   if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"submitted",sitting_status:"in_progress"}]};
   if(sql.includes("UPDATE motions SET status")){
-   updated=true;assert.deepEqual(params,["under_debate",motionId]);
+   updated=true;assert.deepEqual(params,["under_debate",motionId,false]);
    return {rowCount:1,rows:[{id:motionId,status:"under_debate"}]};
   }
   if(sql.includes("INSERT INTO assembly_proceedings")){proceedingsRecorded=true;return {rows:[]};}
