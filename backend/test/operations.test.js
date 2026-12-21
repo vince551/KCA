@@ -517,6 +517,28 @@ test("Coordinator can access aggregate impact indicators without receiving child
  });
 });
 
+test("Coordinator report totals are filtered to the selected date range",async()=>{
+ const pool=poolFor("coordinator",async(sql,params)=>{
+  assert.deepEqual(params,["2026-12-01","2026-12-21"]);
+  if(sql.includes("FROM concerns"))return {rows:[{total:5,awaiting_review:2,responded:1,published:2}]};
+  if(sql.includes("FROM resolutions"))return {rows:[{resolutions:3}]};
+  if(sql.includes("FROM stakeholder_assignments"))return {rows:[{overdue_assignments:1}]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const response=await fetch(base+"/auth/operations/impact/accountability-summary?from=2026-12-01&to=2026-12-21",{headers:{cookie}});
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.deepEqual(data.period,{from:"2026-12-01",to:"2026-12-21"});
+  assert.equal(data.voices.total,5);
+  assert.equal(data.voices.awaiting_review,2);
+  assert.equal(data.voices.responded,1);
+  assert.equal(data.voices.published,2);
+  assert.equal(data.assembly.resolutions,3);
+  assert.equal(data.stakeholders.overdue_assignments,1);
+ });
+});
+
 test("public child cannot access aggregate impact monitoring",async()=>{
  const pool=poolFor("public_child");
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
