@@ -38,7 +38,7 @@ const navGroups = [
   ]},
   { label: 'GOVERNANCE & OVERSIGHT', items: [
     ['My Profile', UserCog, 'profile:read_own'],
-    ['Delegate Verification', UserCheck, 'delegates:verify'], ['Guardian Consent & Child Accounts', ShieldCheck, 'children:review'], ['Impact & Monitoring', Activity, 'impact:read'], ['Administrator Succession', ShieldCheck, 'profile:read_own'], ['Administration', UserCog, 'accounts:manage']
+    ['Delegate Verification', UserCheck, 'delegates:verify'], ['Guardian Consent & Child Accounts', ShieldCheck, 'children:review'], ['Stakeholder Follow-up', Handshake, 'assignments:read'], ['Participation Monitoring', Activity, 'impact:read'], ['Coordinator Reports', FileText, 'impact:read'], ['Administrator Succession', ShieldCheck, 'profile:read_own'], ['Administration', UserCog, 'accounts:manage']
   ]}
 ];
 
