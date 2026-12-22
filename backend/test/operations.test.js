@@ -893,7 +893,7 @@ test("motion can enter debate before classification but division still requires 
   if(sql==="BEGIN")return {rows:[]};
   if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
   if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"submitted",sitting_status:"in_progress",decision_category:null}]};
-  if(sql.includes("UPDATE motions SET status")){updated=true;return {rows:[]};}
+  if(sql.includes("UPDATE motions SET status")){updated=true;return {rows:[{id:motionId,status:"under_debate"}]};}
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
