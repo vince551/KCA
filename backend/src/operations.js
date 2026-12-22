@@ -2537,7 +2537,7 @@ export function createOperationsRouter({ pool }) {
   }
 
   router.get("/committees",async(request,response)=>{
-    const manager=hasPermission(request.auth.role,"committees:manage");
+    const manager=hasPermission(request.auth.role,"committees:manage")||hasPermission(request.auth.role,"petitions:manage");
     if(!manager&&!hasPermission(request.auth.role,"committees:read_own"))return response.status(403).json({error:"permission_denied"});
     try{
       const result=await pool.query(
@@ -2581,7 +2581,7 @@ export function createOperationsRouter({ pool }) {
   });
 
   router.get("/committees/:committeeId/members",async(request,response)=>{
-    const manager=hasPermission(request.auth.role,"committees:manage");
+    const manager=hasPermission(request.auth.role,"committees:manage")||hasPermission(request.auth.role,"petitions:manage");
     if(!manager&&!hasPermission(request.auth.role,"committees:read_own"))return response.status(403).json({error:"permission_denied"});
     const params=z.object({committeeId:uuid}).safeParse(request.params);
     if(!params.success)return response.status(400).json({error:"invalid_committee_id"});
