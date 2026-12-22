@@ -1012,6 +1012,23 @@ test("resolution cannot be recorded while the House division remains open",async
 });
 
 
+
+test("Speaker cannot open a House division until the Clerk has classified the motion",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let quorumChecked=false,rolledBack=false;
+ const pool=poolFor("speaker",async(sql)=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
+  if(sql.includes("SELECT m.id,m.sitting_id,m.status,m.vote_opened_at"))return {rowCount:1,rows:[{id:motionId,sitting_id:"5f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"under_debate",vote_opened_at:null,vote_closed_at:null,decision_category:null,sitting_status:"in_progress"}]};
+  if(sql.includes("AS eligible_count")){quorumChecked=true;return {rows:[{eligible_count:30,present_count:20}]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/vote",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({action:"open"})});
+  assert.equal(res.status,409);assert.equal((await res.json()).error,"decision_classification_required");
+  assert.equal(rolledBack,true);assert.equal(quorumChecked,false);
+ });
+});
+
 for (const scenario of [
  {category:"ordinary",yes:3,no:2,required:3,passed:true},
  {category:"important",yes:2,no:2,required:3,passed:false},
