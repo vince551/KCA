@@ -2753,6 +2753,181 @@ export function createOperationsRouter({ pool }) {
     }catch{return response.status(503).json({error:"committee_report_review_unavailable"});}
   });
 
+
+  // Petition register: submission, formal review, hearing, committee response and closure.
+  const petitionSubmissionSchema=z.object({
+    title:z.string().trim().min(5).max(240),
+    petitionText:z.string().trim().min(20).max(8000),
+    signedConfirmation:z.literal(true)
+  }).strict();
+  const petitionDecisionSchema=z.object({
+    decision:z.enum(["accepted","declined"]),
+    reason:z.string().trim().min(10).max(1000)
+  }).strict();
+  const petitionHearingSchema=z.object({
+    committeeId:uuid,
+    meetingId:uuid
+  }).strict();
+  const petitionHearingOutcomeSchema=z.object({
+    hearingSummary:z.string().trim().min(10).max(4000)
+  }).strict();
+  const petitionResponseSchema=z.object({
+    responseText:z.string().trim().min(10).max(8000)
+  }).strict();
+  const petitionDispatchSchema=z.object({
+    channel:z.enum(["in_person","email","platform","postal"]),
+    reference:z.string().trim().max(240).optional().default("")
+  }).strict();
+
+  router.get("/petitions",async(request,response)=>{
+    const manager=hasPermission(request.auth.role,"petitions:manage");
+    if(!manager&&!hasPermission(request.auth.role,"petitions:create"))return response.status(403).json({error:"permission_denied"});
+    try{
+      const result=await pool.query(
+        `SELECT p.id,p.reference_code,p.title,p.status,p.review_decision,p.review_reason,
+                p.hearing_scheduled_at,p.hearing_summary,p.response_text,p.response_sent_at,
+                p.response_channel,p.created_at,p.updated_at,
+                CASE WHEN $1::boolean THEN u.full_name ELSE NULL END AS petitioner_name,
+                CASE WHEN $1::boolean THEN p.petitioner_id ELSE NULL END AS petitioner_id,
+                c.name AS committee_name,cm.title AS committee_meeting_title,
+                cm.scheduled_at AS committee_meeting_at
+         FROM petitions p JOIN users u ON u.id=p.petitioner_id
+         LEFT JOIN assembly_committees c ON c.id=p.committee_id
+         LEFT JOIN committee_meetings cm ON cm.id=p.meeting_id
+         WHERE ($1::boolean OR p.petitioner_id=$2)
+         ORDER BY p.created_at DESC LIMIT 200`,
+        [manager,request.auth.user_id]
+      );
+      return response.json({petitions:result.rows});
+    }catch{return response.status(503).json({error:"petitions_unavailable"});}
+  });
+
+  router.post("/petitions",async(request,response)=>{
+    if(!allowed(request,response,"petitions:create"))return;
+    const body=petitionSubmissionSchema.safeParse(request.body);
+    if(!body.success)return response.status(400).json({error:"invalid_petition_submission"});
+    try{
+      const result=await pool.query(
+        `INSERT INTO petitions (reference_code,petitioner_id,title,petition_text,signed_confirmation)
+         VALUES ('KCA-PET-'||to_char(now(),'YYYY')||'-'||lpad(nextval('petition_reference_seq')::text,5,'0'),$1,$2,$3,true)
+         RETURNING id,reference_code,title,status,created_at`,
+        [request.auth.user_id,body.data.title,body.data.petitionText]
+      );
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'petition_submitted','petition',$2,'{}'::jsonb)",[request.auth.user_id,result.rows[0].id]);
+      await notifyRoles(["clerk","speaker","secretariat"],"petition","New petition received","A new signed petition is awaiting formal review.","Petition Register");
+      return response.status(201).json({petition:result.rows[0]});
+    }catch{return response.status(503).json({error:"petition_submission_unavailable"});}
+  });
+
+  router.patch("/petitions/:petitionId/decision",async(request,response)=>{
+    if(!allowed(request,response,"petitions:manage"))return;
+    const params=z.object({petitionId:uuid}).safeParse(request.params);
+    const body=petitionDecisionSchema.safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_petition_decision"});
+    try{
+      const result=await pool.query(
+        `UPDATE petitions SET status=$1,review_decision=$1,review_reason=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now()
+         WHERE id=$4 AND status='submitted' RETURNING id,reference_code,status,review_decision,review_reason`,
+        [body.data.decision,body.data.reason,request.auth.user_id,params.data.petitionId]
+      );
+      if(!result.rowCount)return response.status(409).json({error:"petition_not_awaiting_review"});
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'petition_decision_recorded','petition',$2,$3::jsonb)",[request.auth.user_id,params.data.petitionId,JSON.stringify({decision:body.data.decision})]);
+      await notifyUser((await pool.query("SELECT petitioner_id FROM petitions WHERE id=$1",[params.data.petitionId])).rows[0]?.petitioner_id,"petition","Petition review updated","Your petition has received a formal review decision.","Petition Register");
+      return response.json({petition:result.rows[0]});
+    }catch{return response.status(503).json({error:"petition_decision_unavailable"});}
+  });
+
+  router.patch("/petitions/:petitionId/hearing",async(request,response)=>{
+    if(!allowed(request,response,"petitions:manage"))return;
+    const params=z.object({petitionId:uuid}).safeParse(request.params);
+    const body=petitionHearingSchema.safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_petition_hearing"});
+    try{
+      const meeting=await pool.query(
+        "SELECT id,committee_id,scheduled_at,venue,status FROM committee_meetings WHERE id=$1 AND committee_id=$2 AND status IN ('published','in_progress')",
+        [body.data.meetingId,body.data.committeeId]
+      );
+      if(!meeting.rowCount)return response.status(409).json({error:"published_committee_meeting_required"});
+      const result=await pool.query(
+        `UPDATE petitions SET status='hearing_scheduled',committee_id=$1,meeting_id=$2,
+          hearing_scheduled_at=$3,hearing_venue=$4,updated_at=now()
+         WHERE id=$5 AND status='accepted' RETURNING id,reference_code,status,committee_id,meeting_id,hearing_scheduled_at,hearing_venue`,
+        [body.data.committeeId,body.data.meetingId,meeting.rows[0].scheduled_at,meeting.rows[0].venue,params.data.petitionId]
+      );
+      if(!result.rowCount)return response.status(409).json({error:"petition_not_accepted_for_hearing"});
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'petition_hearing_scheduled','petition',$2,$3::jsonb)",[request.auth.user_id,params.data.petitionId,JSON.stringify({committee_id:body.data.committeeId,meeting_id:body.data.meetingId})]);
+      return response.json({petition:result.rows[0]});
+    }catch{return response.status(503).json({error:"petition_hearing_unavailable"});}
+  });
+
+  router.patch("/petitions/:petitionId/hearing-outcome",async(request,response)=>{
+    if(!allowed(request,response,"petitions:manage"))return;
+    const params=z.object({petitionId:uuid}).safeParse(request.params);
+    const body=petitionHearingOutcomeSchema.safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_petition_hearing_outcome"});
+    try{
+      const result=await pool.query(
+        `UPDATE petitions SET status='heard',hearing_summary=$1,heard_at=now(),updated_at=now()
+         WHERE id=$2 AND status='hearing_scheduled' RETURNING id,reference_code,status,heard_at`,
+        [body.data.hearingSummary,params.data.petitionId]
+      );
+      if(!result.rowCount)return response.status(409).json({error:"petition_hearing_not_scheduled"});
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'petition_hearing_recorded','petition',$2,'{}'::jsonb)",[request.auth.user_id,params.data.petitionId]);
+      return response.json({petition:result.rows[0]});
+    }catch{return response.status(503).json({error:"petition_hearing_outcome_unavailable"});}
+  });
+
+  router.post("/petitions/:petitionId/committee-response",async(request,response)=>{
+    if(!allowed(request,response,"committees:report"))return;
+    const params=z.object({petitionId:uuid}).safeParse(request.params);
+    const body=petitionResponseSchema.safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_petition_response"});
+    try{
+      const petition=await pool.query("SELECT id,committee_id,status FROM petitions WHERE id=$1",[params.data.petitionId]);
+      if(!petition.rowCount||petition.rows[0].status!=="heard")return response.status(409).json({error:"petition_must_be_heard_first"});
+      if(!petition.rows[0].committee_id||!(await committeeMember(pool,request.auth.user_id,petition.rows[0].committee_id)))return response.status(403).json({error:"appointed_committee_member_required"});
+      const result=await pool.query(
+        `UPDATE petitions SET status='response_submitted',response_text=$1,response_submitted_by=$2,response_submitted_at=now(),updated_at=now()
+         WHERE id=$3 AND status='heard' RETURNING id,reference_code,status,response_submitted_at`,
+        [body.data.responseText,request.auth.user_id,params.data.petitionId]
+      );
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'petition_response_submitted','petition',$2,'{}'::jsonb)",[request.auth.user_id,params.data.petitionId]);
+      return response.status(201).json({petition:result.rows[0]});
+    }catch{return response.status(503).json({error:"petition_response_unavailable"});}
+  });
+
+  router.patch("/petitions/:petitionId/send-response",async(request,response)=>{
+    if(!allowed(request,response,"petitions:manage"))return;
+    const params=z.object({petitionId:uuid}).safeParse(request.params);
+    const body=petitionDispatchSchema.safeParse(request.body);
+    if(!params.success||!body.success)return response.status(400).json({error:"invalid_petition_dispatch"});
+    try{
+      const result=await pool.query(
+        `UPDATE petitions SET status='response_sent',response_sent_at=now(),response_sent_by=$1,
+          response_channel=$2,response_delivery_reference=NULLIF($3,''),updated_at=now()
+         WHERE id=$4 AND status='response_submitted' RETURNING id,reference_code,status,response_sent_at,response_channel`,
+        [request.auth.user_id,body.data.channel,body.data.reference,params.data.petitionId]
+      );
+      if(!result.rowCount)return response.status(409).json({error:"petition_response_not_ready"});
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'petition_response_sent','petition',$2,$3::jsonb)",[request.auth.user_id,params.data.petitionId,JSON.stringify({channel:body.data.channel})]);
+      const petitioner=(await pool.query("SELECT petitioner_id FROM petitions WHERE id=$1",[params.data.petitionId])).rows[0]?.petitioner_id;
+      await notifyUser(petitioner,"petition","Response sent","A response to your petition has been sent. Contact the Secretariat if you need a copy.","Petition Register");
+      return response.json({petition:result.rows[0]});
+    }catch{return response.status(503).json({error:"petition_dispatch_unavailable"});}
+  });
+
+  router.patch("/petitions/:petitionId/close",async(request,response)=>{
+    if(!allowed(request,response,"petitions:manage"))return;
+    const params=z.object({petitionId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_petition_id"});
+    try{
+      const result=await pool.query("UPDATE petitions SET status='closed',closed_at=now(),updated_at=now() WHERE id=$1 AND status='response_sent' RETURNING id,reference_code,status,closed_at",[params.data.petitionId]);
+      if(!result.rowCount)return response.status(409).json({error:"petition_response_must_be_sent_first"});
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'petition_closed','petition',$2,'{}'::jsonb)",[request.auth.user_id,params.data.petitionId]);
+      return response.json({petition:result.rows[0]});
+    }catch{return response.status(503).json({error:"petition_closure_unavailable"});}
+  });
+
   router.get("/records", async (request, response) => {
     if (!allowed(request, response, "records:read")) return;
     try {
