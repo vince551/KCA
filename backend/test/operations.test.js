@@ -867,6 +867,42 @@ test("Clerk cannot bypass the Speaker to open a sitting",async()=>{
 });
 
 
+
+test("only the Clerk can classify a motion before debate and the classification is audited",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,audited=false,committed=false;
+ const pool=poolFor("clerk",async(sql,params=[])=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="COMMIT"){committed=true;return {rows:[]};}
+  if(sql==="ROLLBACK")return {rows:[]};
+  if(sql.includes("FROM motions WHERE id=$1 FOR UPDATE"))return {rowCount:1,rows:[{id:motionId,status:"submitted",vote_opened_at:null,vote_closed_at:null,decision_category:null}]};
+  if(sql.includes("UPDATE motions SET decision_category")){updated=true;assert.deepEqual(params,["important",motionId]);return {rows:[{id:motionId,decision_category:"important"}],rowCount:1};}
+  if(sql.includes("INSERT INTO assembly_proceedings"))return {rows:[]};
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/classification",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({category:"important"})});
+  assert.equal(res.status,200);assert.deepEqual((await res.json()).motion,{id:motionId,decision_category:"important"});
+  assert.equal(updated,true);assert.equal(audited,true);assert.equal(committed,true);
+ });
+});
+
+test("motion cannot enter debate until the Clerk has classified it",async()=>{
+ const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,rolledBack=false;
+ const pool=poolFor("speaker",async(sql)=>{
+  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"submitted",sitting_status:"in_progress",decision_category:null}]};
+  if(sql.includes("UPDATE motions SET status")){updated=true;return {rows:[]};}
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/motions/"+motionId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"under_debate"})});
+  assert.equal(res.status,409);assert.equal((await res.json()).error,"decision_classification_required");
+  assert.equal(rolledBack,true);assert.equal(updated,false);
+ });
+});
+
 test("motion cannot enter debate until its sitting is in progress",async()=>{
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let rolledBack=false,updated=false;
  const pool=poolFor("clerk",async(sql)=>{
@@ -890,7 +926,7 @@ test("Speaker can open debate and the motion update is recorded atomically",asyn
   if(sql==="BEGIN")return {rows:[]};
   if(sql==="COMMIT"){committed=true;return {rows:[]};}
   if(sql==="ROLLBACK")return {rows:[]};
-  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"submitted",sitting_status:"in_progress"}]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"submitted",sitting_status:"in_progress",decision_category:"ordinary"}]};
   if(sql.includes("UPDATE motions SET status")){
    updated=true;assert.deepEqual(params,["under_debate",motionId,false]);
    return {rowCount:1,rows:[{id:motionId,status:"under_debate"}]};
@@ -980,7 +1016,7 @@ test("resolution outcome must match the recorded vote majority",async()=>{
  const pool=poolFor("clerk",async(sql)=>{
   if(sql==="BEGIN")return {rows:[]};
   if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
-  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"committee_review",sitting_status:"in_progress",vote_opened_at:new Date(Date.now()-60000).toISOString(),vote_closed_at:new Date().toISOString()}]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"committee_review",sitting_status:"in_progress",vote_opened_at:new Date(Date.now()-60000).toISOString(),vote_closed_at:new Date().toISOString(),decision_category:"ordinary",decision_yes_required:3,decision_valid_votes:5,decision_passed:false}]};
   if(sql.includes("FROM votes WHERE motion_id"))return {rows:[{votes_cast:5,yes_count:2,no_count:3,abstain_count:0}]};
   if(sql.includes("INSERT INTO resolutions")){inserted=true;return {rows:[]};}
   throw Error("Unexpected query "+sql);
