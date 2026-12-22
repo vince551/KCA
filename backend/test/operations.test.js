@@ -1521,9 +1521,9 @@ test("statutory one-third quorum applies before a Clerk configures a higher rule
   assert.equal(res.status,200);
   const body=await res.json();
   assert.equal(body.quorum.configured,false);
-  assert.equal(body.quorum.satisfied,null);
-  assert.equal(body.quorum.requiredCount,null);
-  assert.match(sqlSeen,/role='delegate'/);
+  assert.equal(body.quorum.satisfied,false);
+  assert.equal(body.quorum.requiredCount,20);
+  assert.match(sqlSeen,/assembly_delegate_seats/);
  });
 });
 
