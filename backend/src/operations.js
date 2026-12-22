@@ -760,7 +760,7 @@ export function createOperationsRouter({ pool }) {
         eligibleDelegateCount: Number(row.eligible_delegate_count),
         presentDelegateCount: Number(row.present_delegate_count),
         requiredCount: required,
-        satisfied: configured ? Number(row.present_delegate_count) >= required : null,
+        satisfied: Number(row.eligible_delegate_count) > 0 && Number(row.present_delegate_count) >= required,
         configuredAt: row.quorum_configured_at,
         configuredBy: row.quorum_configured_by
       }});
@@ -1811,7 +1811,7 @@ export function createOperationsRouter({ pool }) {
       const manager=hasPermission(request.auth.role,"attendance:manage")||request.auth.role==="speaker";
       const active=await pool.query(
         `SELECT m.id,m.title,m.vote_opened_at,
-          (SELECT count(*)::int FROM sitting_attendance sa WHERE sa.sitting_id=m.sitting_id AND sa.left_at IS NULL AND EXISTS(SELECT 1 FROM users u WHERE u.id=sa.user_id AND u.role IN ('delegate','speaker'))) AS eligible_count,
+          (SELECT count(*)::int FROM assembly_delegate_seats ads JOIN users u ON u.id=ads.user_id WHERE u.role='delegate' AND u.status='active') AS eligible_count,
           (SELECT count(*)::int FROM votes v WHERE v.motion_id=m.id) AS votes_cast,
           (SELECT count(*)::int FROM votes v WHERE v.motion_id=m.id AND v.choice='yes') AS yes_count,
           (SELECT count(*)::int FROM votes v WHERE v.motion_id=m.id AND v.choice='no') AS no_count,
