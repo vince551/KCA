@@ -742,19 +742,19 @@ export function createOperationsRouter({ pool }) {
       const result = await pool.query(
         `SELECT s.id AS sitting_id,s.status,s.quorum_rule_type,s.quorum_rule_value,
           s.quorum_configured_at,s.quorum_configured_by,
-          (SELECT count(*)::int FROM users u WHERE u.role='delegate' AND u.status='active') AS eligible_delegate_count,
-          (SELECT count(DISTINCT sa.user_id)::int FROM sitting_attendance sa
-           JOIN users u ON u.id=sa.user_id
-           WHERE sa.sitting_id=s.id AND u.role='delegate' AND u.status='active' AND sa.left_at IS NULL) AS present_delegate_count
+          (SELECT count(*)::int FROM assembly_delegate_seats ads JOIN users u ON u.id=ads.user_id WHERE u.role='delegate' AND u.status='active') AS eligible_delegate_count,
+          (SELECT count(DISTINCT sa.user_id)::int FROM sitting_attendance sa JOIN users u ON u.id=sa.user_id JOIN assembly_delegate_seats ads ON ads.user_id=sa.user_id WHERE sa.sitting_id=s.id AND u.role='delegate' AND u.status='active' AND sa.left_at IS NULL) AS present_delegate_count
          FROM sittings s WHERE s.id=$1`,
         [params.data.sittingId]
       );
       if (!result.rowCount) return response.status(404).json({ error: "sitting_not_found" });
       const row = result.rows[0];
       const configured = Boolean(row.quorum_rule_type && row.quorum_rule_value !== null);
-      const required = !configured ? null : row.quorum_rule_type === "percentage"
+      const statutoryMinimum = Math.ceil(Number(row.eligible_delegate_count) / 3);
+      const configuredMinimum = !configured ? 0 : row.quorum_rule_type === "percentage"
         ? Math.ceil(Number(row.eligible_delegate_count) * Number(row.quorum_rule_value) / 100)
         : Number(row.quorum_rule_value);
+      const required = Math.max(statutoryMinimum, configuredMinimum);
       return response.json({ quorum: {
         configured, ruleType: row.quorum_rule_type, ruleValue: row.quorum_rule_value,
         eligibleDelegateCount: Number(row.eligible_delegate_count),
@@ -844,20 +844,24 @@ export function createOperationsRouter({ pool }) {
       }
       const quorum = await client.query(
         `SELECT
-          (SELECT count(*)::int FROM users WHERE role='delegate' AND status='active') AS eligible_count,
-          (SELECT count(DISTINCT sa.user_id)::int FROM sitting_attendance sa
-           JOIN users u ON u.id=sa.user_id
-           WHERE sa.sitting_id=$1 AND sa.left_at IS NULL AND u.role='delegate' AND u.status='active') AS present_count`,
+          (SELECT count(*)::int FROM assembly_delegate_seats ads JOIN users u ON u.id=ads.user_id WHERE u.role='delegate' AND u.status='active') AS eligible_count,
+          (SELECT count(DISTINCT sa.user_id)::int FROM sitting_attendance sa JOIN users u ON u.id=sa.user_id JOIN assembly_delegate_seats ads ON ads.user_id=sa.user_id WHERE sa.sitting_id=$1 AND sa.left_at IS NULL AND u.role='delegate' AND u.status='active') AS present_count`,
         [params.data.sittingId]
       );
       const rule = current.rows[0];
       const configured = Boolean(rule.quorum_rule_type && rule.quorum_rule_value !== null);
       const eligible = Number(quorum.rows[0]?.eligible_count || 0);
       const present = Number(quorum.rows[0]?.present_count || 0);
-      const required = !configured ? null : rule.quorum_rule_type === "percentage"
+      const statutoryMinimum = Math.ceil(eligible / 3);
+      const configuredMinimum = !configured ? 0 : rule.quorum_rule_type === "percentage"
         ? Math.ceil(eligible * Number(rule.quorum_rule_value) / 100)
         : Number(rule.quorum_rule_value);
-      const quorumSatisfied = configured ? present >= required : null;
+      const required = Math.max(statutoryMinimum, configuredMinimum);
+      const quorumSatisfied = eligible > 0 && present >= required;
+      if (!quorumSatisfied) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "quorum_not_met", eligibleDelegateCount: eligible, presentDelegateCount: present, requiredCount: required });
+      }
       const updated = await client.query(
         "UPDATE sittings SET status='in_progress',updated_at=now() WHERE id=$1 RETURNING id,status",
         [params.data.sittingId]
@@ -1179,12 +1183,13 @@ export function createOperationsRouter({ pool }) {
           count(v.id)::int AS votes_cast,
           count(v.id) FILTER (WHERE v.choice='yes')::int AS yes_count,
           count(v.id) FILTER (WHERE v.choice='no')::int AS no_count,
-          count(v.id) FILTER (WHERE v.choice='abstain')::int AS abstain_count
+          count(v.id) FILTER (WHERE v.choice='abstain')::int AS abstain_count,
+          COALESCE(bool_or(v.user_id=$2),false) AS own_has_voted
          FROM motions m JOIN sittings s ON s.id=m.sitting_id
          LEFT JOIN votes v ON v.motion_id=m.id
          WHERE (s.status <> 'draft' OR $1 = 'clerk')
          GROUP BY m.id,s.title ORDER BY m.created_at DESC LIMIT 100`
-      , [request.auth.role]
+      , [request.auth.role, request.auth.user_id]
       );
       return response.json({ motions: result.rows });
     } catch {
@@ -1374,7 +1379,7 @@ export function createOperationsRouter({ pool }) {
     try{
       client=await pool.connect(); await client.query("BEGIN");
       const selected=await client.query(
-        "SELECT m.id,m.sitting_id,m.status,m.vote_opened_at,m.vote_closed_at,s.status AS sitting_status FROM motions m JOIN sittings s ON s.id=m.sitting_id WHERE m.id=$1 FOR UPDATE OF m,s",
+        "SELECT m.id,m.sitting_id,m.status,m.vote_opened_at,m.vote_closed_at,s.status AS sitting_status,s.quorum_rule_type,s.quorum_rule_value FROM motions m JOIN sittings s ON s.id=m.sitting_id WHERE m.id=$1 FOR UPDATE OF m,s",
         [params.data.motionId]
       );
       const motion=selected.rows[0];
@@ -1382,6 +1387,19 @@ export function createOperationsRouter({ pool }) {
         await client.query("ROLLBACK");return response.status(409).json({error:"motion_not_open_for_division"});
       }
       if(body.data.action==="open"){
+        const quorum = await client.query(
+          "SELECT (SELECT count(*)::int FROM assembly_delegate_seats ads JOIN users u ON u.id=ads.user_id WHERE u.role='delegate' AND u.status='active') AS eligible_count, (SELECT count(DISTINCT sa.user_id)::int FROM sitting_attendance sa JOIN users u ON u.id=sa.user_id JOIN assembly_delegate_seats ads ON ads.user_id=sa.user_id WHERE sa.sitting_id=$1 AND sa.left_at IS NULL AND u.role='delegate' AND u.status='active') AS present_count",
+          [motion.sitting_id]
+        );
+        const eligible = Number(quorum.rows[0]?.eligible_count || 0);
+        const present = Number(quorum.rows[0]?.present_count || 0);
+        const statutoryMinimum = Math.ceil(eligible / 3);
+        const configuredMinimum = !motion.quorum_rule_type || motion.quorum_rule_value === null ? 0 : motion.quorum_rule_type === "percentage" ? Math.ceil(eligible * Number(motion.quorum_rule_value) / 100) : Number(motion.quorum_rule_value);
+        const required = Math.max(statutoryMinimum, configuredMinimum);
+        if (!eligible || present < required) {
+          await client.query("ROLLBACK");
+          return response.status(409).json({error:"quorum_not_met",eligibleDelegateCount:eligible,presentDelegateCount:present,requiredCount:required});
+        }
         if(motion.vote_opened_at&&!motion.vote_closed_at){await client.query("ROLLBACK");return response.status(409).json({error:"division_already_open"});}
         if(motion.vote_closed_at){await client.query("ROLLBACK");return response.status(409).json({error:"division_already_closed"});}
         const updated=await client.query("UPDATE motions SET vote_opened_at=now(),vote_opened_by=$1 WHERE id=$2 RETURNING id,vote_opened_at,vote_closed_at",[request.auth.user_id,motion.id]);
@@ -1424,6 +1442,24 @@ export function createOperationsRouter({ pool }) {
            AND user_id=$2 AND left_at IS NULL`,
         [params.data.motionId, request.auth.user_id]
       );
+      if (request.auth.role === "delegate") {
+        const seated = await client.query("SELECT 1 FROM assembly_delegate_seats WHERE user_id=$1", [request.auth.user_id]);
+        if (!seated.rowCount) {
+          await client.query("ROLLBACK");
+          return response.status(403).json({ error: "seated_delegate_required" });
+        }
+      }
+      const quorum = await client.query(
+        "SELECT (SELECT count(*)::int FROM assembly_delegate_seats ads JOIN users u ON u.id=ads.user_id WHERE u.role='delegate' AND u.status='active') AS eligible_count, (SELECT count(DISTINCT sa.user_id)::int FROM sitting_attendance sa JOIN users u ON u.id=sa.user_id JOIN assembly_delegate_seats ads ON ads.user_id=sa.user_id WHERE sa.sitting_id=(SELECT sitting_id FROM motions WHERE id=$1) AND sa.left_at IS NULL AND u.role='delegate' AND u.status='active') AS present_count",
+        [params.data.motionId]
+      );
+      const eligible = Number(quorum.rows[0]?.eligible_count || 0);
+      const present = Number(quorum.rows[0]?.present_count || 0);
+      const required = Math.ceil(eligible / 3);
+      if (!eligible || present < required) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "quorum_not_met", eligibleDelegateCount: eligible, presentDelegateCount: present, requiredCount: required });
+      }
       if (!attendance.rowCount) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "sitting_check_in_required" });
