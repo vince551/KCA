@@ -2331,7 +2331,7 @@ export function createOperationsRouter({ pool }) {
 
   const documentIntentSchema = z.object({
     title: z.string().trim().min(3).max(240),
-    documentType: z.enum(["agenda","minutes","resolution","official_notice","supporting_paper","other"]),
+    documentType: z.enum(["agenda","minutes","resolution","petition","committee_report","official_notice","supporting_paper","other"]),
     fileName: z.string().trim().min(1).max(240),
     contentType: z.literal("application/pdf"),
     byteSize: z.coerce.number().int().min(1).max(15728640),
