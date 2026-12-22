@@ -2784,7 +2784,7 @@ export function createOperationsRouter({ pool }) {
     if(!manager&&!hasPermission(request.auth.role,"petitions:create"))return response.status(403).json({error:"permission_denied"});
     try{
       const result=await pool.query(
-        `SELECT p.id,p.reference_code,p.title,p.status,p.review_decision,p.review_reason,
+        `SELECT p.id,p.reference_code,p.title,p.petition_text,p.status,p.review_decision,p.review_reason,
                 p.hearing_scheduled_at,p.hearing_summary,p.response_text,p.response_sent_at,
                 p.response_channel,p.created_at,p.updated_at,
                 CASE WHEN $1::boolean THEN u.full_name ELSE NULL END AS petitioner_name,
