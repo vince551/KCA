@@ -2394,10 +2394,10 @@ export function createOperationsRouter({ pool }) {
       await client.query("BEGIN");
       const created=await client.query(
         `INSERT INTO official_documents
-          (sitting_id,resolution_id,petition_id,uploaded_by,title,document_type,original_filename,object_key,content_type,byte_size)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'application/pdf',$9)
+          (sitting_id,resolution_id,uploaded_by,title,document_type,original_filename,object_key,content_type,byte_size,petition_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'application/pdf',$8,$9)
          RETURNING id,title,document_type,original_filename,byte_size,status,created_at`,
-        [input.sittingId??null,input.resolutionId??null,input.petitionId??null,request.auth.user_id,input.title,input.documentType,safeName,objectKey,input.byteSize]
+        [input.sittingId??null,input.resolutionId??null,request.auth.user_id,input.title,input.documentType,safeName,objectKey,input.byteSize,input.petitionId??null]
       );
       await audit(client,request.auth.user_id,"official_document_upload_started","official_document",created.rows[0].id,{document_type:input.documentType,byte_size:input.byteSize});
       await client.query("COMMIT");
@@ -2415,13 +2415,14 @@ export function createOperationsRouter({ pool }) {
     let client;
     try {
       const found=await pool.query(
-        "SELECT d.id,d.object_key,d.content_type,d.byte_size,d.status,d.petition_id,p.petitioner_id FROM official_documents d LEFT JOIN petitions p ON p.id=d.petition_id WHERE d.id=$1",
+        "SELECT id,object_key,content_type,byte_size,status,petition_id FROM official_documents WHERE id=$1",
         [params.data.documentId]
       );
       const document=found.rows[0];
       if (!document) return response.status(404).json({error:"document_not_found"});
       if (document.petition_id) {
-        if (!hasPermission(request.auth.role,"petitions:manage") && document.petitioner_id!==request.auth.user_id) return response.status(403).json({error:"petition_attachment_forbidden"});
+        const owner=await pool.query("SELECT petitioner_id FROM petitions WHERE id=$1",[document.petition_id]);
+        if (!hasPermission(request.auth.role,"petitions:manage") && owner.rows[0]?.petitioner_id!==request.auth.user_id) return response.status(403).json({error:"petition_attachment_forbidden"});
       } else if (!hasPermission(request.auth.role,"documents:manage")) return response.status(403).json({error:"permission_denied"});
       if (document.status!=="pending_upload") return response.status(409).json({error:"document_not_pending_upload"});
       const signed=presignObject({method:"HEAD",objectKey:document.object_key,expiresIn:120});
