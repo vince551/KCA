@@ -1313,7 +1313,7 @@ export function createOperationsRouter({ pool }) {
         return response.status(409).json({ error: "decision_classification_locked" });
       }
       const updated = await client.query("UPDATE motions SET decision_category=$1,decision_yes_required=NULL,decision_valid_votes=NULL,decision_passed=NULL,decision_recorded_at=NULL,updated_at=now() WHERE id=$2 RETURNING id,decision_category", [body.data.category, params.data.motionId]);
-      await client.query("INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ((SELECT sitting_id FROM motions WHERE id=$1),$1,$2,'decision_classification',$3,'recorded')", [params.data.motionId, request.auth.user_id, "The Clerk classified this motion as "+body.data.category.replaceAll("_"," ")+". The classification is locked when debate opens."]);
+      await client.query("INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ((SELECT sitting_id FROM motions WHERE id=$1),$1,$2,'decision_classification',$3,'recorded')", [params.data.motionId, request.auth.user_id, "The Clerk classified this motion as "+body.data.category.replaceAll("_"," ")+". The classification is locked when the House division opens."]);
       await audit(client, request.auth.user_id, "assembly_motion_decision_classified", "motion", params.data.motionId, { category: body.data.category, previous_category: current.rows[0].decision_category || null });
       await client.query("COMMIT");
       return response.json({ motion: updated.rows[0] });
