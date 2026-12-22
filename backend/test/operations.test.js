@@ -1344,7 +1344,7 @@ test("document publication commits visibility and audit in one transaction",asyn
   async query(sql){
    statements.push(sql);
    if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
-   if(sql.includes("SELECT id,status,visibility FROM official_documents"))return {rowCount:1,rows:[{id:documentId,status:"available",visibility:"internal"}]};
+   if(sql.includes("SELECT id,status,visibility,petition_id FROM official_documents"))return {rowCount:1,rows:[{id:documentId,status:"available",visibility:"internal",petition_id:null}]};
    if(sql.includes("UPDATE official_documents SET visibility='published'"))return {rowCount:1,rows:[{id:documentId,visibility:"published"}]};
    if(sql.includes("INSERT INTO audit_logs"))return {rowCount:1,rows:[]};
    throw Error("Unexpected transaction query "+sql);
@@ -1368,7 +1368,7 @@ test("document publication rolls back when its audit insert fails",async()=>{
   async query(sql){
    statements.push(sql);
    if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
-   if(sql.includes("SELECT id,status,visibility FROM official_documents"))return {rowCount:1,rows:[{id:documentId,status:"available",visibility:"internal"}]};
+   if(sql.includes("SELECT id,status,visibility,petition_id FROM official_documents"))return {rowCount:1,rows:[{id:documentId,status:"available",visibility:"internal",petition_id:null}]};
    if(sql.includes("UPDATE official_documents SET visibility='published'"))return {rowCount:1,rows:[{id:documentId,visibility:"published"}]};
    if(sql.includes("INSERT INTO audit_logs"))throw Error("audit unavailable");
    throw Error("Unexpected transaction query "+sql);
