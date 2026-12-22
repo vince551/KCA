@@ -1661,3 +1661,29 @@ test("Clerk publishes a draft sitting through the atomic publication path",async
   assert.equal(published,true);
  });
 });
+
+
+test("delegate can submit a signed petition and receives a reference code",async()=>{
+ let saved=false,audited=false;
+ const petition={id:"6f1e2d4c-5b6a-4789-8abc-1234567890ab",reference_code:"KCA-PET-2026-00001",title:"Improve access to safe drinking water",status:"submitted",created_at:new Date()};
+ const pool=poolFor("delegate",async(sql,params=[])=>{
+  if(sql.includes("INSERT INTO petitions")){saved=true;assert.equal(params[0],userId);assert.equal(params[1], "Improve access to safe drinking water");assert.equal(params[2],"Children in our ward need reliable access to safe drinking water.");return {rows:[petition]};}
+  if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+  if(sql.includes("INSERT INTO user_notifications"))return {rows:[]};
+  throw Error("Unexpected query "+sql);
+ });
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/petitions",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({title:petition.title,petitionText:"Children in our ward need reliable access to safe drinking water.",signedConfirmation:true})});
+  assert.equal(res.status,201);const data=await res.json();
+  assert.equal(data.petition.reference_code,petition.reference_code);
+  assert.equal(saved,true);assert.equal(audited,true);
+ });
+});
+
+test("public child cannot submit a formal Assembly petition",async()=>{
+ const pool=poolFor("public_child");
+ await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+  const res=await fetch(base+"/auth/operations/petitions",{method:"POST",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({title:"A petition",petitionText:"This is a sufficiently long petition statement.",signedConfirmation:true})});
+  assert.equal(res.status,403);
+ });
+});
