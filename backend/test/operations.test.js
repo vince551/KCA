@@ -467,6 +467,10 @@ test("document upload intent rejects non-PDF files and files over the size limit
   assert.equal(invalidType.status,400);
   const tooLarge=await fetch(base+"/auth/operations/documents/upload-intent",{method:"POST",headers,body:JSON.stringify({title:"Meeting minutes",documentType:"minutes",fileName:"minutes.pdf",contentType:"application/pdf",byteSize:15728641,sittingId:"6f1e2d4c-5b6a-4789-8abc-1234567890ab"})});
   assert.equal(tooLarge.status,400);
+  for (const documentType of ["petition","committee_report"]) {
+   const response=await fetch(base+"/auth/operations/documents/upload-intent",{method:"POST",headers,body:JSON.stringify({title:"Assembly record",documentType,fileName:"record.pdf",contentType:"application/pdf",byteSize:1024,sittingId:"6f1e2d4c-5b6a-4789-8abc-1234567890ab"})});
+   assert.notEqual(response.status,400,documentType+" must be accepted as an official document category");
+  }
  });
 });
 
