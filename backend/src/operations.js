@@ -2471,7 +2471,7 @@ export function createOperationsRouter({ pool }) {
   });
 
   router.get("/documents/:documentId/download", async (request,response) => {
-    if (!allowed(request,response,"documents:read") && !allowed(request,response,"petitions:create")) return;
+    if (!hasPermission(request.auth.role,"documents:read") && !hasPermission(request.auth.role,"petitions:create") && !hasPermission(request.auth.role,"petitions:manage")) return response.status(403).json({error:"permission_denied"});
     const params=z.object({documentId:uuid}).safeParse(request.params);
     if (!params.success) return response.status(400).json({error:"invalid_document_id"});
     try {
