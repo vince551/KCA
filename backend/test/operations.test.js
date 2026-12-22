@@ -874,7 +874,7 @@ test("only the Clerk can classify a motion before debate and the classification 
   if(sql==="BEGIN")return {rows:[]};
   if(sql==="COMMIT"){committed=true;return {rows:[]};}
   if(sql==="ROLLBACK")return {rows:[]};
-  if(sql.includes("FROM motions WHERE id=$1 FOR UPDATE"))return {rowCount:1,rows:[{id:motionId,status:"submitted",vote_opened_at:null,vote_closed_at:null,decision_category:null}]};
+  if(sql.includes("FROM motions WHERE id=$1 FOR UPDATE"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",vote_opened_at:null,vote_closed_at:null,decision_category:null}]};
   if(sql.includes("UPDATE motions SET decision_category")){updated=true;assert.deepEqual(params,["important",motionId]);return {rows:[{id:motionId,decision_category:"important"}],rowCount:1};}
   if(sql.includes("INSERT INTO assembly_proceedings"))return {rows:[]};
   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
@@ -887,7 +887,7 @@ test("only the Clerk can classify a motion before debate and the classification 
  });
 });
 
-test("motion cannot enter debate until the Clerk has classified it",async()=>{
+test("motion can enter debate before classification but division still requires a category",async()=>{
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,rolledBack=false;
  const pool=poolFor("speaker",async(sql)=>{
   if(sql==="BEGIN")return {rows:[]};
@@ -898,8 +898,8 @@ test("motion cannot enter debate until the Clerk has classified it",async()=>{
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
   const res=await fetch(base+"/auth/operations/motions/"+motionId+"/status",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({status:"under_debate"})});
-  assert.equal(res.status,409);assert.equal((await res.json()).error,"decision_classification_required");
-  assert.equal(rolledBack,true);assert.equal(updated,false);
+  assert.equal(res.status,200);assert.equal((await res.json()).motion.status,"under_debate");
+  assert.equal(rolledBack,false);assert.equal(updated,true);
  });
 });
 
