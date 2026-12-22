@@ -8,7 +8,9 @@ export default function PetitionWorkspace({role,csrfToken,notify}){
  const [petitions,setPetitions]=useState([]),[committees,setCommittees]=useState([]),[meetings,setMeetings]=useState({});
  const [form,setForm]=useState({title:"",petitionText:"",signedConfirmation:false});
  const [decision,setDecision]=useState({}),[hearing,setHearing]=useState({}),[outcome,setOutcome]=useState({}),[response,setResponse]=useState({}),[dispatch,setDispatch]=useState({});
- const [loading,setLoading]=useState(true),[busy,setBusy]=useState(""),[error,setError]=useState("");\n const [clock,setClock]=useState(Date.now());\n useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),1000);return ()=>clearInterval(timer);},[]);
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(""),[error,setError]=useState("");
+ const [clock,setClock]=useState(Date.now());
+ useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),1000);return ()=>clearInterval(timer);},[]);
  const call=async(path,options={})=>{const r=await fetch(API+"/auth/operations"+path,{credentials:"include",...options,headers:{"content-type":"application/json",...(options.method&&options.method!=="GET"?{"x-csrf-token":csrfToken}:{}),...(options.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"The request could not be completed.");return d;};
  const load=async()=>{setLoading(true);setError("");try{const d=await call("/petitions");setPetitions(d.petitions||[]);if(manager){const c=await call("/committees");const list=c.committees||[];setCommittees(list);const pairs=await Promise.all(list.map(async x=>[x.id,(await call("/committees/"+x.id+"/meetings")).meetings||[]]));setMeetings(Object.fromEntries(pairs));}}catch(e){setError(e.message);}finally{setLoading(false);}};
  useEffect(()=>{load();},[role]);
@@ -16,7 +18,8 @@ export default function PetitionWorkspace({role,csrfToken,notify}){
  const submit=e=>{e.preventDefault();act("submit",async()=>{await call("/petitions",{method:"POST",body:JSON.stringify({...form})});setForm({title:"",petitionText:"",signedConfirmation:false});});};
  const decide=(p,choice)=>act("decision-"+p.id,async()=>{const d=decision[p.id]||{};await call("/petitions/"+p.id+"/decision",{method:"PATCH",body:JSON.stringify({decision:choice,reason:d.reason||""})});});
  const schedule=p=>act("hearing-"+p.id,async()=>{const h=hearing[p.id]||{};await call("/petitions/"+p.id+"/hearing",{method:"PATCH",body:JSON.stringify({committeeId:h.committeeId,meetingId:h.meetingId})});});
- const startHearing=p=>act("start-"+p.id,async()=>{await call("/petitions/"+p.id+"/hearing/start",{method:"POST",body:JSON.stringify({})});});\n const recordHearing=p=>act("outcome-"+p.id,async()=>{await call("/petitions/"+p.id+"/hearing-outcome",{method:"PATCH",body:JSON.stringify({hearingSummary:outcome[p.id]||""})});});
+ const startHearing=p=>act("start-"+p.id,async()=>{await call("/petitions/"+p.id+"/hearing/start",{method:"POST",body:JSON.stringify({})});});
+ const recordHearing=p=>act("outcome-"+p.id,async()=>{await call("/petitions/"+p.id+"/hearing-outcome",{method:"PATCH",body:JSON.stringify({hearingSummary:outcome[p.id]||""})});});
  const submitResponse=p=>act("response-"+p.id,async()=>{await call("/petitions/"+p.id+"/committee-response",{method:"POST",body:JSON.stringify({responseText:response[p.id]||""})});});
  const sendResponse=p=>act("send-"+p.id,async()=>{const d=dispatch[p.id]||{};await call("/petitions/"+p.id+"/send-response",{method:"PATCH",body:JSON.stringify({channel:d.channel||"platform",reference:d.reference||""})});});
  const close=p=>act("close-"+p.id,async()=>{await call("/petitions/"+p.id+"/close",{method:"PATCH",body:JSON.stringify({})});});
