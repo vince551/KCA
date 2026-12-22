@@ -908,7 +908,7 @@ test("motion cannot enter debate until its sitting is in progress",async()=>{
  const pool=poolFor("clerk",async(sql)=>{
   if(sql==="BEGIN")return {rows:[]};
   if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
-  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"submitted",sitting_status:"published"}]};
+  if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"submitted",sitting_status:"published",decision_category:"ordinary"}]};
   if(sql.includes("UPDATE motions SET status")){updated=true;return {rowCount:1,rows:[{id:motionId,status:"under_debate"}]};}
   throw Error("Unexpected query "+sql);
  });
