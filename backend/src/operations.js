@@ -1308,7 +1308,7 @@ export function createOperationsRouter({ pool }) {
       await client.query("BEGIN");
       const current = await client.query("SELECT id,status,vote_opened_at,vote_closed_at,decision_category FROM motions WHERE id=$1 FOR UPDATE", [params.data.motionId]);
       if (!current.rowCount) { await client.query("ROLLBACK"); return response.status(404).json({ error: "motion_not_found" }); }
-      if (current.rows[0].status !== "submitted" || current.rows[0].vote_opened_at || current.rows[0].vote_closed_at) {
+      if (!["submitted","under_debate"].includes(current.rows[0].status) || current.rows[0].vote_opened_at || current.rows[0].vote_closed_at) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "decision_classification_locked" });
       }
@@ -1349,12 +1349,12 @@ export function createOperationsRouter({ pool }) {
       const sittingStatus = current.rows[0].sitting_status;
       const to = body.data.status;
       const valid =
-        (from === "submitted" && to === "under_debate" && sittingStatus === "in_progress" && Boolean(current.rows[0].decision_category)) ||
+        (from === "submitted" && to === "under_debate" && sittingStatus === "in_progress") ||
         (from === "under_debate" && to === "committee_review" && sittingStatus === "in_progress") ||
         (["submitted","under_debate","committee_review"].includes(from) && to === "withdrawn" && !["concluded","cancelled"].includes(sittingStatus));
       if (!valid) {
         await client.query("ROLLBACK");
-        return response.status(409).json({ error: from === "submitted" && to === "under_debate" && !current.rows[0].decision_category ? "decision_classification_required" : "invalid_motion_transition", currentStatus: from, sittingStatus });
+        return response.status(409).json({ error: "invalid_motion_transition", currentStatus: from, sittingStatus });
       }
       if (to === "committee_review") {
         const pendingAmendments = await client.query(
