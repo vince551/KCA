@@ -29,6 +29,7 @@ export default function PetitionWorkspace({role,csrfToken,notify}){
     <h3>Submit a written petition</h3>
     <label>Petition title</label><input required minLength={5} maxLength={240} value={form.title} onChange={e=>setForm(x=>({...x,title:e.target.value}))}/>
     <label>Petition text</label><textarea required minLength={20} maxLength={8000} rows={5} value={form.petitionText} onChange={e=>setForm(x=>({...x,petitionText:e.target.value}))} placeholder="Explain the matter being brought before the Assembly."/>
+    <label>Signed petition PDF (optional, maximum 15 MB)</label><input type="file" accept="application/pdf,.pdf" onChange={e=>setAttachmentFile(e.target.files?.[0]||null)}/><small className="muted">Attach a scan or electronic PDF copy of the signed written petition. Only PDF files are accepted.</small>
     <label className="checkbox-label"><input type="checkbox" checked={form.signedConfirmation} onChange={e=>setForm(x=>({...x,signedConfirmation:e.target.checked}))}/> I confirm that this is my written petition and that I have signed it.</label>
     <p className="muted small">This electronic confirmation records the submitter’s declaration. It does not replace any separate signature or supporting document required by the Secretariat.</p>
     <button className="button button-primary" disabled={busy==="submit"||!form.signedConfirmation}><Send size={15}/> Submit petition</button>
@@ -41,6 +42,7 @@ export default function PetitionWorkspace({role,csrfToken,notify}){
     <h3>{p.title}</h3><p className="petition-body">{p.petition_text}</p><small>{new Date(p.created_at).toLocaleString()}{manager&&p.petitioner_name?" · Submitted by "+p.petitioner_name:""}</small>
     {manager&&p.review_reason&&<p><b>Review reason:</b> {p.review_reason}</p>}
     {p.committee_name&&<p><b>Hearing:</b> {p.committee_name} · {p.committee_meeting_title||"Meeting"} · {p.committee_meeting_at?new Date(p.committee_meeting_at).toLocaleString():""}</p>}
+    {p.attachments?.length>0&&<div className="ops-review-controls"><b>Signed petition documents</b>{p.attachments.map(file=><div className="ops-actions" key={file.id}><span>{file.title} · {(Number(file.byteSize)/1024/1024).toFixed(2)} MB</span><button type="button" className="button button-light" onClick={async()=>{try{const d=await call("/documents/"+file.id+"/download");window.open(d.download.url,"_blank","noopener,noreferrer");}catch(e){setError(e.message);}}}>Download PDF</button></div>)}</div>}
     {p.hearing_summary&&<p><b>Hearing record:</b> {p.hearing_summary}</p>}
     {p.response_text&&(manager||["response_sent","closed"].includes(p.status))&&<p><b>Committee response:</b> {p.response_text}</p>}
     {p.response_sent_at&&<small>Response sent {new Date(p.response_sent_at).toLocaleString()} via {label(p.response_channel)}</small>}
