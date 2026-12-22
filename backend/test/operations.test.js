@@ -44,12 +44,12 @@ test("Clerk can see motions linked to draft sittings while other readers cannot"
  await serve(createApp({pool:poolFor("clerk",direct),fingerprintSecret:secret}),async base=>{
   const res=await fetch(base+"/auth/operations/motions",{headers:{cookie}});
   assert.equal(res.status,200);assert.equal((await res.json()).motions[0].title,motion.title);
-  assert.deepEqual(clerkParams,["clerk"]);
+  assert.deepEqual(clerkParams,["clerk",userId]);
  });
  await serve(createApp({pool:poolFor("speaker",async(sql,params=[])=>{if(sql.includes("FROM motions m JOIN sittings s")){speakerParams=params;return {rows:[]};}throw Error("Unexpected query "+sql);}),fingerprintSecret:secret}),async base=>{
   const res=await fetch(base+"/auth/operations/motions",{headers:{cookie}});
   assert.equal(res.status,200);assert.deepEqual((await res.json()).motions,[]);
-  assert.deepEqual(speakerParams,["speaker"]);
+  assert.deepEqual(speakerParams,["speaker",userId]);
  });
 });
 
@@ -1505,7 +1505,7 @@ test("Clerk cannot publish minutes before Speaker approval",async()=>{
 });
 
 
-test("quorum remains explicitly unconfigured until a Clerk sets an Assembly rule",async()=>{
+test("statutory one-third quorum applies before a Clerk configures a higher rule",async()=>{
  const sittingId="9f1e2d4c-5b6a-4789-8abc-1234567890ab";
  let sqlSeen="";
  const pool=poolFor("delegate",async(sql)=>{sqlSeen=sql;return {rows:[{
@@ -1570,7 +1570,7 @@ test("non-Clerk cannot configure quorum and invalid percentages are rejected",as
 });
 
 
-test("Speaker formally opens a published sitting and records quorum as unverified when no rule exists",async()=>{
+test("Speaker opens a published sitting only after statutory quorum is verified",async()=>{
  const sittingId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,audited=false;
  const pool=poolFor("speaker",async(sql,params=[])=>{
   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
@@ -1587,7 +1587,8 @@ test("Speaker formally opens a published sitting and records quorum as unverifie
   const body=await res.json();
   assert.equal(body.sitting.status,"in_progress");
   assert.equal(body.opening.quorumConfigured,false);
-  assert.equal(body.opening.quorumSatisfied,null);
+  assert.equal(body.opening.quorumSatisfied,true);
+  assert.equal(body.opening.requiredCount,20);
   assert.equal(body.opening.presentDelegateCount,22);
   assert.equal(updated,true);assert.equal(audited,true);
  });
