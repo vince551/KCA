@@ -890,10 +890,11 @@ test("only the Clerk can classify a motion before division and the classificatio
 test("motion can enter debate before classification but division still requires a category",async()=>{
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,rolledBack=false;
  const pool=poolFor("speaker",async(sql)=>{
-  if(sql==="BEGIN")return {rows:[]};
+  if(sql==="BEGIN"||sql==="COMMIT")return {rows:[]};
   if(sql==="ROLLBACK"){rolledBack=true;return {rows:[]};}
   if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"submitted",sitting_status:"in_progress",decision_category:null}]};
   if(sql.includes("UPDATE motions SET status")){updated=true;return {rows:[{id:motionId,status:"under_debate"}]};}
+  if(sql.includes("INSERT INTO assembly_proceedings")||sql.includes("INSERT INTO audit_logs"))return {rows:[]};
   throw Error("Unexpected query "+sql);
  });
  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
