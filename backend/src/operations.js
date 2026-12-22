@@ -963,6 +963,17 @@ export function createOperationsRouter({ pool }) {
           await client.query("ROLLBACK");
           return response.status(409).json({ error: "published_agenda_required" });
         }
+        const quorum = await client.query(
+          "SELECT (SELECT count(*)::int FROM assembly_delegate_seats ads JOIN users u ON u.id=ads.user_id WHERE u.role='delegate' AND u.status='active') AS eligible_count, (SELECT count(DISTINCT sa.user_id)::int FROM sitting_attendance sa JOIN users u ON u.id=sa.user_id JOIN assembly_delegate_seats ads ON ads.user_id=sa.user_id WHERE sa.sitting_id=$1 AND sa.left_at IS NULL AND u.role='delegate' AND u.status='active') AS present_count",
+          [params.data.sittingId]
+        );
+        const eligible = Number(quorum.rows[0]?.eligible_count || 0);
+        const present = Number(quorum.rows[0]?.present_count || 0);
+        const required = Math.ceil(eligible / 3);
+        if (!eligible || present < required) {
+          await client.query("ROLLBACK");
+          return response.status(409).json({ error: "quorum_not_met", eligibleDelegateCount: eligible, presentDelegateCount: present, requiredCount: required });
+        }
       }
       let closeoutSnapshot = null;
       if (to === "concluded") {
