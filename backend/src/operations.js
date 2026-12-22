@@ -1195,6 +1195,7 @@ export function createOperationsRouter({ pool }) {
           count(v.id) FILTER (WHERE v.choice='yes')::int AS yes_count,
           count(v.id) FILTER (WHERE v.choice='no')::int AS no_count,
           count(v.id) FILTER (WHERE v.choice='abstain')::int AS abstain_count,
+          m.decision_category,m.decision_yes_required,m.decision_valid_votes,m.decision_passed,m.decision_recorded_at,
           COALESCE(bool_or(v.user_id=$2),false) AS own_has_voted
          FROM motions m JOIN sittings s ON s.id=m.sitting_id
          LEFT JOIN votes v ON v.motion_id=m.id
@@ -1296,6 +1297,32 @@ export function createOperationsRouter({ pool }) {
     } finally { client?.release(); }
   });
 
+  router.patch("/motions/:motionId/classification", async (request, response) => {
+    if (!allowed(request, response, "motions:manage") || request.auth.role !== "clerk") return response.status(403).json({ error: "permission_denied" });
+    const params = z.object({ motionId: uuid }).safeParse(request.params);
+    const body = z.object({ category: z.enum(["ordinary","important","charter_amendment"]) }).strict().safeParse(request.body);
+    if (!params.success || !body.success) return response.status(400).json({ error: "invalid_decision_classification" });
+    let client;
+    try {
+      client = await pool.connect();
+      await client.query("BEGIN");
+      const current = await client.query("SELECT id,status,vote_opened_at,vote_closed_at,decision_category FROM motions WHERE id=$1 FOR UPDATE", [params.data.motionId]);
+      if (!current.rowCount) { await client.query("ROLLBACK"); return response.status(404).json({ error: "motion_not_found" }); }
+      if (current.rows[0].status !== "submitted" || current.rows[0].vote_opened_at || current.rows[0].vote_closed_at) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "decision_classification_locked" });
+      }
+      const updated = await client.query("UPDATE motions SET decision_category=$1,decision_yes_required=NULL,decision_valid_votes=NULL,decision_passed=NULL,decision_recorded_at=NULL,updated_at=now() WHERE id=$2 RETURNING id,decision_category", [body.data.category, params.data.motionId]);
+      await client.query("INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ((SELECT sitting_id FROM motions WHERE id=$1),$1,$2,'decision_classification',$3,'recorded')", [params.data.motionId, request.auth.user_id, "The Clerk classified this motion as "+body.data.category.replaceAll("_"," ")+". The classification is locked when debate opens."]);
+      await audit(client, request.auth.user_id, "assembly_motion_decision_classified", "motion", params.data.motionId, { category: body.data.category, previous_category: current.rows[0].decision_category || null });
+      await client.query("COMMIT");
+      return response.json({ motion: updated.rows[0] });
+    } catch (error) {
+      if (client) { try { await client.query("ROLLBACK"); } catch {} }
+      return response.status(503).json({ error: "decision_classification_unavailable" });
+    } finally { client?.release(); }
+  });
+
   router.patch("/motions/:motionId/status", async (request, response) => {
     if (!hasPermission(request.auth?.role, "motions:manage") && !hasPermission(request.auth?.role, "motions:preside")) return response.status(403).json({ error: "permission_denied" });
     const params = z.object({ motionId: uuid }).safeParse(request.params);
@@ -1309,7 +1336,7 @@ export function createOperationsRouter({ pool }) {
       await client.query("BEGIN");
       failureStage = "load_motion_and_sitting";
       const current = await client.query(
-        `SELECT m.id,m.status,m.vote_opened_at,m.vote_closed_at,s.status AS sitting_status
+        `SELECT m.id,m.status,m.vote_opened_at,m.vote_closed_at,m.decision_category,s.status AS sitting_status
          FROM motions m JOIN sittings s ON s.id=m.sitting_id
          WHERE m.id=$1 FOR UPDATE OF m,s`,
         [params.data.motionId]
@@ -1322,12 +1349,12 @@ export function createOperationsRouter({ pool }) {
       const sittingStatus = current.rows[0].sitting_status;
       const to = body.data.status;
       const valid =
-        (from === "submitted" && to === "under_debate" && sittingStatus === "in_progress") ||
+        (from === "submitted" && to === "under_debate" && sittingStatus === "in_progress" && Boolean(current.rows[0].decision_category)) ||
         (from === "under_debate" && to === "committee_review" && sittingStatus === "in_progress") ||
         (["submitted","under_debate","committee_review"].includes(from) && to === "withdrawn" && !["concluded","cancelled"].includes(sittingStatus));
       if (!valid) {
         await client.query("ROLLBACK");
-        return response.status(409).json({ error: "invalid_motion_transition", currentStatus: from, sittingStatus });
+        return response.status(409).json({ error: from === "submitted" && to === "under_debate" && !current.rows[0].decision_category ? "decision_classification_required" : "invalid_motion_transition", currentStatus: from, sittingStatus });
       }
       if (to === "committee_review") {
         const pendingAmendments = await client.query(
@@ -1390,7 +1417,7 @@ export function createOperationsRouter({ pool }) {
     try{
       client=await pool.connect(); await client.query("BEGIN");
       const selected=await client.query(
-        "SELECT m.id,m.sitting_id,m.status,m.vote_opened_at,m.vote_closed_at,s.status AS sitting_status,s.quorum_rule_type,s.quorum_rule_value FROM motions m JOIN sittings s ON s.id=m.sitting_id WHERE m.id=$1 FOR UPDATE OF m,s",
+        "SELECT m.id,m.sitting_id,m.status,m.vote_opened_at,m.vote_closed_at,m.decision_category,s.status AS sitting_status,s.quorum_rule_type,s.quorum_rule_value FROM motions m JOIN sittings s ON s.id=m.sitting_id WHERE m.id=$1 FOR UPDATE OF m,s",
         [params.data.motionId]
       );
       const motion=selected.rows[0];
@@ -1398,6 +1425,7 @@ export function createOperationsRouter({ pool }) {
         await client.query("ROLLBACK");return response.status(409).json({error:"motion_not_open_for_division"});
       }
       if(body.data.action==="open"){
+        if (!motion.decision_category) { await client.query("ROLLBACK"); return response.status(409).json({error:"decision_classification_required"}); }
         const quorum = await client.query(
           "SELECT (SELECT count(*)::int FROM assembly_delegate_seats ads JOIN users u ON u.id=ads.user_id WHERE u.role='delegate' AND u.status='active') AS eligible_count, (SELECT count(DISTINCT sa.user_id)::int FROM sitting_attendance sa JOIN users u ON u.id=sa.user_id JOIN assembly_delegate_seats ads ON ads.user_id=sa.user_id WHERE sa.sitting_id=$1 AND sa.left_at IS NULL AND u.role='delegate' AND u.status='active') AS present_count",
           [motion.sitting_id]
@@ -1421,10 +1449,16 @@ export function createOperationsRouter({ pool }) {
       if(!motion.vote_opened_at||motion.vote_closed_at){await client.query("ROLLBACK");return response.status(409).json({error:"division_not_open"});}
       const tally=await client.query("SELECT count(*) FILTER (WHERE choice='yes')::int AS yes_count,count(*) FILTER (WHERE choice='no')::int AS no_count,count(*) FILTER (WHERE choice='abstain')::int AS abstain_count,count(*)::int AS votes_cast FROM votes WHERE motion_id=$1",[motion.id]);
       const t=tally.rows[0]||{yes_count:0,no_count:0,abstain_count:0,votes_cast:0};
-      const updated=await client.query("UPDATE motions SET vote_closed_at=now(),vote_closed_by=$1 WHERE id=$2 RETURNING id,vote_opened_at,vote_closed_at",[request.auth.user_id,motion.id]);
-      await client.query("INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ($1,$2,$3,'vote_result',$4,'recorded')",[motion.sitting_id,motion.id,request.auth.user_id,"Official division result: "+t.yes_count+" in favour, "+t.no_count+" against, "+t.abstain_count+" abstentions; "+t.votes_cast+" votes recorded."]);
-      await audit(client,request.auth.user_id,"assembly_motion_division_closed","motion",motion.id,t);
-      await client.query("COMMIT");return response.json({division:updated.rows[0],tally:t});
+      const validVotes=Number(t.yes_count)+Number(t.no_count);
+      const threshold=motion.decision_category==="important"?{numerator:2,denominator:3,label:"Two-thirds"}:motion.decision_category==="charter_amendment"?{numerator:3,denominator:4,label:"Three-quarters"}:{numerator:1,denominator:2,label:"Simple majority"};
+      const requiredYes=validVotes>0?(motion.decision_category==="ordinary"?Math.floor(validVotes/2)+1:Math.ceil(validVotes*threshold.numerator/threshold.denominator)):0;
+      const passed=validVotes>0&&Number(t.yes_count)>=requiredYes;
+      const decision={category:motion.decision_category,threshold:threshold.label,validVotes,requiredYes,passed};
+      const updated=await client.query("UPDATE motions SET vote_closed_at=now(),vote_closed_by=$1,decision_yes_required=$3,decision_valid_votes=$4,decision_passed=$5,decision_recorded_at=now() WHERE id=$2 RETURNING id,vote_opened_at,vote_closed_at,decision_category,decision_yes_required,decision_valid_votes,decision_passed,decision_recorded_at",[request.auth.user_id,motion.id,requiredYes,validVotes,passed]);
+      const outcome=passed?"PASSED":"NOT PASSED";
+      await client.query("INSERT INTO assembly_proceedings (sitting_id,motion_id,actor_user_id,entry_type,content,status) VALUES ($1,$2,$3,'vote_result',$4,'recorded')",[motion.sitting_id,motion.id,request.auth.user_id,"Official division result: "+t.yes_count+" in favour, "+t.no_count+" against, "+t.abstain_count+" abstentions. "+threshold.label+" requirement: "+requiredYes+" of "+validVotes+" votes in favour. Motion "+outcome+". Abstentions are excluded from the majority denominator."]);
+      await audit(client,request.auth.user_id,"assembly_motion_division_closed","motion",motion.id,{...t,...decision});
+      await client.query("COMMIT");return response.json({division:updated.rows[0],tally:t,decision});
     }catch(error){if(client){try{await client.query("ROLLBACK");}catch{}}return response.status(503).json({error:"motion_vote_action_unavailable"});}
     finally{client?.release();}
   });
@@ -1508,7 +1542,7 @@ export function createOperationsRouter({ pool }) {
       client = await pool.connect();
       await client.query("BEGIN");
       const motion = await client.query(
-        `SELECT m.id,m.status,m.vote_opened_at,m.vote_closed_at,s.status AS sitting_status
+        `SELECT m.id,m.status,m.vote_opened_at,m.vote_closed_at,m.decision_category,m.decision_yes_required,m.decision_valid_votes,m.decision_passed,s.status AS sitting_status
          FROM motions m JOIN sittings s ON s.id=m.sitting_id
          WHERE m.id=$1 FOR UPDATE OF m,s`,
         [params.data.motionId]
@@ -1538,7 +1572,16 @@ export function createOperationsRouter({ pool }) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "recorded_vote_required" });
       }
-      const calculatedResult = Number(counts.yes_count) > Number(counts.no_count) ? "passed" : "not_passed";
+      const validVotes = Number(counts.yes_count) + Number(counts.no_count);
+      if (!motion.rows[0].decision_category || motion.rows[0].decision_yes_required === null || motion.rows[0].decision_valid_votes === null || motion.rows[0].decision_passed === null) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "official_decision_threshold_not_recorded" });
+      }
+      if (validVotes !== Number(motion.rows[0].decision_valid_votes) || (Number(counts.yes_count) >= Number(motion.rows[0].decision_yes_required)) !== Boolean(motion.rows[0].decision_passed)) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "recorded_decision_tally_mismatch" });
+      }
+      const calculatedResult = motion.rows[0].decision_passed ? "passed" : "not_passed";
       if (body.data.result !== calculatedResult) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "resolution_result_must_match_vote_tally", calculatedResult, tally: counts });
