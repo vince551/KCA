@@ -11,14 +11,14 @@ const ROLE_PERMISSIONS = Object.freeze({
   speaker: ["notifications:read_own", "consultations:respond", 
     "workspace:read", "forums:read", "proposals:read", "proposals:create",
     "profile:read_own", "assembly:read", "motions:read", "members:read",
-    "attendance:read_own", "debates:request", "motions:amend", "votes:cast", "records:read", "documents:read", "committees:read_own", "committees:report",
+    "attendance:read_own", "debates:request", "motions:amend", "votes:cast", "records:read", "documents:read", "committees:read_own", "committees:report", "petitions:create",
     "debates:manage", "sittings:preside", "sittings:open", "motions:preside", "minutes:read", "minutes:review", "petitions:manage"
   ],
   clerk: ["notifications:read_own", "gallery:manage", "consultations:manage", 
     "workspace:read", "assembly:read", "assembly:manage", "sittings:manage",
     "motions:read", "motions:manage", "members:read", "attendance:manage", "attendance:read_own", "committees:read_own", "committees:manage",
     "records:read", "records:manage", "resolutions:manage", "assignments:manage", "stakeholder:updates:review", "documents:read", "documents:manage", "minutes:read", "minutes:manage",
-    "forums:read", "proposals:read", "impact:read", "broadcast:manage", "profile:read_own", "petitions:manage"],
+    "forums:read", "proposals:read", "impact:read", "broadcast:manage", "profile:read_own", "petitions:manage", "petitions:create"],
   coordinator: ["notifications:read_own", "consultations:manage", 
     "workspace:read", "forums:read", "proposals:read", "children:review",
     "delegates:verify", "concerns:triage", "safeguarding:refer", "members:read", "impact:read", "assignments:read", "profile:read_own", "documents:read"],
@@ -27,7 +27,7 @@ const ROLE_PERMISSIONS = Object.freeze({
   admin: ["notifications:read_own", 
     "workspace:read", "accounts:manage", "roles:manage",
     "configuration:manage", "audit:read", "impact:read", "profile:read_own", "documents:read"],
-  secretariat: ["notifications:read_own", "workspace:read", "assembly:read", "gallery:manage", "minutes:read", "impact:read", "broadcast:manage", "profile:read_own", "documents:read"]
+  secretariat: ["notifications:read_own", "workspace:read", "assembly:read", "gallery:manage", "minutes:read", "impact:read", "broadcast:manage", "profile:read_own", "documents:read", "petitions:manage", "petitions:create"]
 });
 
 export function getPermissions(role) {
