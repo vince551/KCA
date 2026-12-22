@@ -1453,6 +1453,10 @@ export function createOperationsRouter({ pool }) {
            AND user_id=$2 AND left_at IS NULL`,
         [params.data.motionId, request.auth.user_id]
       );
+      if (!attendance.rowCount) {
+        await client.query("ROLLBACK");
+        return response.status(409).json({ error: "sitting_check_in_required" });
+      }
       if (request.auth.role === "delegate") {
         const seated = await client.query("SELECT 1 FROM assembly_delegate_seats WHERE user_id=$1", [request.auth.user_id]);
         if (!seated.rowCount) {
@@ -1470,10 +1474,6 @@ export function createOperationsRouter({ pool }) {
       if (!eligible || present < required) {
         await client.query("ROLLBACK");
         return response.status(409).json({ error: "quorum_not_met", eligibleDelegateCount: eligible, presentDelegateCount: present, requiredCount: required });
-      }
-      if (!attendance.rowCount) {
-        await client.query("ROLLBACK");
-        return response.status(409).json({ error: "sitting_check_in_required" });
       }
       const existing = await client.query("SELECT 1 FROM votes WHERE motion_id=$1 AND user_id=$2",
         [params.data.motionId, request.auth.user_id]);
