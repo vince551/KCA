@@ -2336,8 +2336,9 @@ export function createOperationsRouter({ pool }) {
     contentType: z.literal("application/pdf"),
     byteSize: z.coerce.number().int().min(1).max(15728640),
     sittingId: uuid.optional(),
-    resolutionId: uuid.optional()
-  }).strict().refine(value => Boolean(value.sittingId || value.resolutionId));
+    resolutionId: uuid.optional(),
+    petitionId: uuid.optional()
+  }).strict().refine(value => [value.sittingId,value.resolutionId,value.petitionId].filter(Boolean).length === 1);
 
   router.get("/documents", async (request, response) => {
     if (!allowed(request,response,"documents:read")) return;
@@ -2361,13 +2362,19 @@ export function createOperationsRouter({ pool }) {
   });
 
   router.post("/documents/upload-intent", async (request,response) => {
-    if (!allowed(request,response,"documents:manage")) return;
     const body=documentIntentSchema.safeParse(request.body);
     if (!body.success) return response.status(400).json({ error:"invalid_document_upload" });
     const input=body.data;
+    const petitionUpload=Boolean(input.petitionId);
+    if (!petitionUpload && !allowed(request,response,"documents:manage")) return;
     let client;
     try {
-      if (input.sittingId && input.resolutionId) {
+      if (petitionUpload) {
+        if (!hasPermission(request.auth.role,"petitions:create") && !hasPermission(request.auth.role,"petitions:manage")) return response.status(403).json({error:"permission_denied"});
+        const petition=await pool.query("SELECT id,petitioner_id FROM petitions WHERE id=$1",[input.petitionId]);
+        if (!petition.rowCount) return response.status(404).json({error:"petition_not_found"});
+        if (!hasPermission(request.auth.role,"petitions:manage") && petition.rows[0].petitioner_id!==request.auth.user_id) return response.status(403).json({error:"petition_attachment_forbidden"});
+      } else if (input.sittingId && input.resolutionId) {
         const linked=await pool.query(
           "SELECT r.id FROM resolutions r JOIN motions m ON m.id=r.motion_id WHERE r.id=$1 AND m.sitting_id=$2",
           [input.resolutionId,input.sittingId]
@@ -2387,10 +2394,10 @@ export function createOperationsRouter({ pool }) {
       await client.query("BEGIN");
       const created=await client.query(
         `INSERT INTO official_documents
-          (sitting_id,resolution_id,uploaded_by,title,document_type,original_filename,object_key,content_type,byte_size)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'application/pdf',$8)
+          (sitting_id,resolution_id,petition_id,uploaded_by,title,document_type,original_filename,object_key,content_type,byte_size)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'application/pdf',$9)
          RETURNING id,title,document_type,original_filename,byte_size,status,created_at`,
-        [input.sittingId??null,input.resolutionId??null,request.auth.user_id,input.title,input.documentType,safeName,objectKey,input.byteSize]
+        [input.sittingId??null,input.resolutionId??null,input.petitionId??null,request.auth.user_id,input.title,input.documentType,safeName,objectKey,input.byteSize]
       );
       await audit(client,request.auth.user_id,"official_document_upload_started","official_document",created.rows[0].id,{document_type:input.documentType,byte_size:input.byteSize});
       await client.query("COMMIT");
@@ -2403,17 +2410,19 @@ export function createOperationsRouter({ pool }) {
   });
 
   router.post("/documents/:documentId/confirm", async (request,response) => {
-    if (!allowed(request,response,"documents:manage")) return;
     const params=z.object({documentId:uuid}).safeParse(request.params);
     if (!params.success) return response.status(400).json({error:"invalid_document_id"});
     let client;
     try {
       const found=await pool.query(
-        "SELECT id,object_key,content_type,byte_size,status FROM official_documents WHERE id=$1",
+        "SELECT d.id,d.object_key,d.content_type,d.byte_size,d.status,d.petition_id,p.petitioner_id FROM official_documents d LEFT JOIN petitions p ON p.id=d.petition_id WHERE d.id=$1",
         [params.data.documentId]
       );
       const document=found.rows[0];
       if (!document) return response.status(404).json({error:"document_not_found"});
+      if (document.petition_id) {
+        if (!hasPermission(request.auth.role,"petitions:manage") && document.petitioner_id!==request.auth.user_id) return response.status(403).json({error:"petition_attachment_forbidden"});
+      } else if (!hasPermission(request.auth.role,"documents:manage")) return response.status(403).json({error:"permission_denied"});
       if (document.status!=="pending_upload") return response.status(409).json({error:"document_not_pending_upload"});
       const signed=presignObject({method:"HEAD",objectKey:document.object_key,expiresIn:120});
       const head=await fetch(signed.url,{method:"HEAD"});
@@ -2462,17 +2471,21 @@ export function createOperationsRouter({ pool }) {
   });
 
   router.get("/documents/:documentId/download", async (request,response) => {
-    if (!allowed(request,response,"documents:read")) return;
+    if (!allowed(request,response,"documents:read") && !allowed(request,response,"petitions:create")) return;
     const params=z.object({documentId:uuid}).safeParse(request.params);
     if (!params.success) return response.status(400).json({error:"invalid_document_id"});
     try {
       const canManage=hasPermission(request.auth.role,"documents:manage");
       const found=await pool.query(
-        "SELECT id,object_key,title,original_filename FROM official_documents WHERE id=$1 AND status='available' AND ($2::boolean OR visibility='published')",
-        [params.data.documentId,canManage]
+        "SELECT d.id,d.object_key,d.title,d.original_filename,d.petition_id,p.petitioner_id,d.visibility FROM official_documents d LEFT JOIN petitions p ON p.id=d.petition_id WHERE d.id=$1 AND d.status='available'",
+        [params.data.documentId]
       );
       if (!found.rowCount) return response.status(404).json({error:"document_not_found"});
-      const signed=presignObject({method:"GET",objectKey:found.rows[0].object_key,expiresIn:300});
+      const doc=found.rows[0];
+      if (doc.petition_id) {
+        if (!hasPermission(request.auth.role,"petitions:manage") && doc.petitioner_id!==request.auth.user_id) return response.status(404).json({error:"document_not_found"});
+      } else if (!canManage && doc.visibility!=="published") return response.status(404).json({error:"document_not_found"});
+      const signed=presignObject({method:"GET",objectKey:doc.object_key,expiresIn:300});
       await audit(pool,request.auth.user_id,"official_document_download_link_issued","official_document",found.rows[0].id,{});
       return response.json({download:{url:signed.url,expiresAt:signed.expiresAt},document:{id:found.rows[0].id,title:found.rows[0].title,fileName:found.rows[0].original_filename}});
     } catch(error) {
@@ -2790,7 +2803,8 @@ export function createOperationsRouter({ pool }) {
                 CASE WHEN $1::boolean THEN u.full_name ELSE NULL END AS petitioner_name,
                 CASE WHEN $1::boolean THEN p.petitioner_id ELSE NULL END AS petitioner_id,
                 c.name AS committee_name,cm.title AS committee_meeting_title,
-                cm.scheduled_at AS committee_meeting_at
+                cm.scheduled_at AS committee_meeting_at,
+                COALESCE((SELECT json_agg(json_build_object('id',d.id,'title',d.title,'fileName',d.original_filename,'byteSize',d.byte_size,'uploadedAt',d.uploaded_at) ORDER BY d.created_at) FROM official_documents d WHERE d.petition_id=p.id AND d.status='available'), '[]'::json) AS attachments
          FROM petitions p JOIN users u ON u.id=p.petitioner_id
          LEFT JOIN assembly_committees c ON c.id=p.committee_id
          LEFT JOIN committee_meetings cm ON cm.id=p.meeting_id
