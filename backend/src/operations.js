@@ -2785,7 +2785,7 @@ export function createOperationsRouter({ pool }) {
     try{
       const result=await pool.query(
         `SELECT p.id,p.reference_code,p.title,p.petition_text,p.status,p.review_decision,p.review_reason,
-                p.hearing_scheduled_at,p.hearing_summary,p.response_text,p.response_sent_at,
+                p.hearing_scheduled_at,p.hearing_started_at,p.hearing_deadline_at,p.hearing_ended_at,p.hearing_summary,p.response_text,p.response_sent_at,
                 p.response_channel,p.created_at,p.updated_at,
                 CASE WHEN $1::boolean THEN u.full_name ELSE NULL END AS petitioner_name,
                 CASE WHEN $1::boolean THEN p.petitioner_id ELSE NULL END AS petitioner_id,
@@ -2860,6 +2860,26 @@ export function createOperationsRouter({ pool }) {
     }catch{return response.status(503).json({error:"petition_hearing_unavailable"});}
   });
 
+  router.post("/petitions/:petitionId/hearing/start",async(request,response)=>{
+    if(!allowed(request,response,"petitions:manage"))return;
+    const params=z.object({petitionId:uuid}).safeParse(request.params);
+    if(!params.success)return response.status(400).json({error:"invalid_petition_id"});
+    try{
+      const result=await pool.query(
+        `UPDATE petitions p SET status='hearing_in_progress',hearing_started_at=now(),
+          hearing_deadline_at=now()+interval '5 minutes',updated_at=now()
+         FROM committee_meetings cm
+         WHERE p.id=$1 AND p.status='hearing_scheduled' AND cm.id=p.meeting_id
+           AND cm.status='in_progress'
+         RETURNING p.id,p.reference_code,p.status,p.hearing_started_at,p.hearing_deadline_at`,
+        [params.data.petitionId]
+      );
+      if(!result.rowCount)return response.status(409).json({error:"petition_or_committee_meeting_not_ready"});
+      await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'petition_hearing_started','petition',$2,$3::jsonb)",[request.auth.user_id,params.data.petitionId,JSON.stringify({maximum_seconds:300})]);
+      return response.json({petition:result.rows[0]});
+    }catch{return response.status(503).json({error:"petition_hearing_start_unavailable"});}
+  });
+
   router.patch("/petitions/:petitionId/hearing-outcome",async(request,response)=>{
     if(!allowed(request,response,"petitions:manage"))return;
     const params=z.object({petitionId:uuid}).safeParse(request.params);
@@ -2867,11 +2887,12 @@ export function createOperationsRouter({ pool }) {
     if(!params.success||!body.success)return response.status(400).json({error:"invalid_petition_hearing_outcome"});
     try{
       const result=await pool.query(
-        `UPDATE petitions SET status='heard',hearing_summary=$1,heard_at=now(),updated_at=now()
-         WHERE id=$2 AND status='hearing_scheduled' RETURNING id,reference_code,status,heard_at`,
+        `UPDATE petitions SET status='heard',hearing_summary=$1,hearing_ended_at=LEAST(now(),hearing_deadline_at),heard_at=now(),updated_at=now()
+         WHERE id=$2 AND status='hearing_in_progress' AND hearing_started_at IS NOT NULL
+           AND hearing_deadline_at IS NOT NULL RETURNING id,reference_code,status,heard_at,hearing_started_at,hearing_ended_at`,
         [body.data.hearingSummary,params.data.petitionId]
       );
-      if(!result.rowCount)return response.status(409).json({error:"petition_hearing_not_scheduled"});
+      if(!result.rowCount)return response.status(409).json({error:"petition_hearing_not_started"});
       await pool.query("INSERT INTO audit_logs (actor_user_id,action,entity_type,entity_id,metadata) VALUES ($1,'petition_hearing_recorded','petition',$2,'{}'::jsonb)",[request.auth.user_id,params.data.petitionId]);
       return response.json({petition:result.rows[0]});
     }catch{return response.status(503).json({error:"petition_hearing_outcome_unavailable"});}
