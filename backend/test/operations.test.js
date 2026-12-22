@@ -1011,6 +1011,37 @@ test("resolution cannot be recorded while the House division remains open",async
  });
 });
 
+
+for (const scenario of [
+ {category:"ordinary",yes:3,no:2,required:3,passed:true},
+ {category:"important",yes:2,no:2,required:3,passed:false},
+ {category:"charter_amendment",yes:3,no:1,required:3,passed:true}
+]) {
+ test("division close enforces "+scenario.category+" majority",async()=>{
+  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let snapshot=null,proceedings=false,audited=false;
+  const pool=poolFor("speaker",async(sql,params=[])=>{
+   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
+   if(sql.includes("SELECT m.id,m.sitting_id,m.status,m.vote_opened_at"))return {rowCount:1,rows:[{id:motionId,sitting_id:"5f1e2d4c-5b6a-4789-8abc-1234567890ab",status:"under_debate",vote_opened_at:new Date(Date.now()-60000).toISOString(),vote_closed_at:null,decision_category:scenario.category,sitting_status:"in_progress",quorum_rule_type:null,quorum_rule_value:null}]};
+   if(sql.includes("SELECT count(*) FILTER (WHERE choice='yes')"))return {rows:[{yes_count:scenario.yes,no_count:scenario.no,abstain_count:1,votes_cast:scenario.yes+scenario.no+1}]};
+   if(sql.includes("UPDATE motions SET vote_closed_at")){snapshot=params;return {rows:[{id:motionId,vote_closed_at:new Date(),decision_category:scenario.category,decision_yes_required:scenario.required,decision_valid_votes:scenario.yes+scenario.no,decision_passed:scenario.passed}]};}
+   if(sql.includes("INSERT INTO assembly_proceedings")){proceedings=true;assert.match(params[3],/Abstentions are excluded/);return {rows:[]};}
+   if(sql.includes("INSERT INTO audit_logs")){audited=true;return {rows:[]};}
+   throw Error("Unexpected query "+sql);
+  });
+  await serve(createApp({pool,fingerprintSecret:secret}),async base=>{
+   const res=await fetch(base+"/auth/operations/motions/"+motionId+"/vote",{method:"PATCH",headers:{cookie,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify({action:"close"})});
+   assert.equal(res.status,200);
+   const body=await res.json();
+   assert.equal(body.decision.requiredYes,scenario.required);
+   assert.equal(body.decision.passed,scenario.passed);
+   assert.equal(snapshot[2],scenario.required);
+   assert.equal(snapshot[3],scenario.yes+scenario.no);
+   assert.equal(snapshot[4],scenario.passed);
+   assert.equal(proceedings,true);assert.equal(audited,true);
+  });
+ });
+}
+
 test("resolution outcome must match the recorded vote majority",async()=>{
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let inserted=false,rolledBack=false;
  const pool=poolFor("clerk",async(sql)=>{
