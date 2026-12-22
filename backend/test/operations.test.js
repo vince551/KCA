@@ -868,7 +868,7 @@ test("Clerk cannot bypass the Speaker to open a sitting",async()=>{
 
 
 
-test("only the Clerk can classify a motion before debate and the classification is audited",async()=>{
+test("only the Clerk can classify a motion before division and the classification is audited",async()=>{
  const motionId="6f1e2d4c-5b6a-4789-8abc-1234567890ab";let updated=false,audited=false,committed=false;
  const pool=poolFor("clerk",async(sql,params=[])=>{
   if(sql==="BEGIN")return {rows:[]};
