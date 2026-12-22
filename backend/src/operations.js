@@ -2504,12 +2504,16 @@ export function createOperationsRouter({ pool }) {
       client=await pool.connect();
       await client.query("BEGIN");
       const locked=await client.query(
-        "SELECT id,status,visibility FROM official_documents WHERE id=$1 FOR UPDATE",
+        "SELECT id,status,visibility,petition_id FROM official_documents WHERE id=$1 FOR UPDATE",
         [params.data.documentId]
       );
       if (!locked.rowCount || locked.rows[0].status!=="available") {
         await client.query("ROLLBACK");
         return response.status(404).json({error:"available_document_not_found"});
+      }
+      if (locked.rows[0].petition_id) {
+        await client.query("ROLLBACK");
+        return response.status(403).json({error:"petition_attachments_cannot_be_published"});
       }
       const updated=await client.query(
         "UPDATE official_documents SET visibility='published',published_at=now() WHERE id=$1 AND status='available' RETURNING id,visibility,published_at",
