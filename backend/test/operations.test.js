@@ -1030,7 +1030,7 @@ test("checked-in delegate can cast one vote on an active motion",async()=>{
  const pool=poolFor("delegate",async(sql,params)=>{
   if(sql==="BEGIN"||sql==="COMMIT"||sql==="ROLLBACK")return {rows:[]};
   if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
-  if(sql.includes("FROM sitting_attendance")){assert.deepEqual(params,[motionId,userId]);return {rowCount:1,rows:[{ "?column?":1 }]};}
+  if(sql.includes("SELECT 1 FROM sitting_attendance")){assert.deepEqual(params,[motionId,userId]);return {rowCount:1,rows:[{ "?column?":1 }]};}
   if(sql.includes("FROM assembly_delegate_seats WHERE user_id"))return {rowCount:1,rows:[{"?column?":1}]};
   if(sql.includes("AS eligible_count"))return {rowCount:1,rows:[{eligible_count:3,present_count:1}]};
   if(sql.includes("FROM votes WHERE motion_id"))return {rowCount:0,rows:[]};
@@ -1050,7 +1050,7 @@ test("concurrent duplicate vote is reported as already cast",async()=>{
  const pool=poolFor("delegate",async(sql)=>{
   if(sql==="BEGIN"||sql==="ROLLBACK")return {rows:[]};
   if(sql.includes("FROM motions m JOIN sittings s"))return {rowCount:1,rows:[{id:motionId,status:"under_debate",sitting_status:"in_progress",vote_opened_at:new Date().toISOString(),vote_closed_at:null}]};
-  if(sql.includes("FROM sitting_attendance"))return {rowCount:1,rows:[{ "?column?":1 }]};
+  if(sql.includes("SELECT 1 FROM sitting_attendance"))return {rowCount:1,rows:[{ "?column?":1 }]};
   if(sql.includes("FROM assembly_delegate_seats WHERE user_id"))return {rowCount:1,rows:[{"?column?":1}]};
   if(sql.includes("AS eligible_count"))return {rowCount:1,rows:[{eligible_count:3,present_count:1}]};
   if(sql.includes("FROM votes WHERE motion_id"))return {rowCount:0,rows:[]};
