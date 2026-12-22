@@ -2338,7 +2338,7 @@ export function createOperationsRouter({ pool }) {
     sittingId: uuid.optional(),
     resolutionId: uuid.optional(),
     petitionId: uuid.optional()
-  }).strict().refine(value => [value.sittingId,value.resolutionId,value.petitionId].filter(Boolean).length === 1);
+  }).strict().refine(value => Boolean(value.sittingId || value.resolutionId || value.petitionId)).refine(value => !value.petitionId || value.documentType === "petition");
 
   router.get("/documents", async (request, response) => {
     if (!allowed(request,response,"documents:read")) return;
